@@ -5,6 +5,7 @@ interface Props {
   hitKey: number;
   muted: boolean;
   onPause: () => void;
+  onAdvance: () => void;
   waveBanner: { wave: number; key: number } | null;
   subtitle: { text: string; key: number } | null;
 }
@@ -14,7 +15,7 @@ interface Props {
  * (pointer-events: none); solo el botón de pausa los captura, así que nunca
  * provoca un disparo.
  */
-export function Hud({ hud, hitKey, muted, onPause, waveBanner, subtitle }: Props) {
+export function Hud({ hud, hitKey, muted, onPause, onAdvance, waveBanner, subtitle }: Props) {
   const hp = hud?.hp ?? 100;
   const max = hud?.maxHp ?? 100;
   const ratio = Math.max(0, hp / max);
@@ -26,7 +27,10 @@ export function Hud({ hud, hitKey, muted, onPause, waveBanner, subtitle }: Props
           <div className="hud-value">{hud?.wave || '—'}</div>
         </div>
         <div className="hud-right">
-          <div className="hud-label">Puntos{muted ? ' · sin sonido' : ''}</div>
+          <div className="hud-label">
+            Puntos{hud && hud.multiplier > 1 ? ` ×${hud.multiplier.toLocaleString('es-ES')}` : ''}
+            {muted ? ' · sin sonido' : ''}
+          </div>
           <div className="hud-value">{(hud?.score ?? 0).toLocaleString('es-ES')}</div>
         </div>
       </div>
@@ -43,6 +47,25 @@ export function Hud({ hud, hitKey, muted, onPause, waveBanner, subtitle }: Props
           {subtitle.text}
         </p>
       ) : null}
+
+      <div className="position-tag" aria-label={`Posición ${(hud?.position ?? 0) + 1} de 3: ${hud?.positionName ?? ''}`}>
+        {[0, 1, 2].map((i) => (
+          <span key={i} className={i <= (hud?.position ?? 0) ? 'done' : ''} />
+        ))}
+        <em>{hud?.positionName}</em>
+      </div>
+
+      {hud?.canAdvance ? (
+        <button type="button" className="advance-btn interactive" onClick={onAdvance}>
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path d="M5 15l7-7 7 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          Avanzar
+          <small>o desliza hacia arriba desde la barrera</small>
+        </button>
+      ) : null}
+
+      {hud?.moving ? <div className="moving-tag">Avanzando…</div> : null}
 
       {hud?.threat ? (
         <div className="threat" role="alert">

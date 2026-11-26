@@ -201,6 +201,18 @@ export class Sfx {
     this.tone({ dur: 0.12, gain: 0.15, type: 'triangle', freq: 900, freqEnd: 300, pan });
   }
 
+  /** Pisada sobre asfalto mojado (al avanzar). */
+  step(at = 0): void {
+    this.noiseBurst({ at, dur: 0.12, gain: 0.22, type: 'lowpass', freq: 700, freqEnd: 180 });
+    this.noiseBurst({ at: at + 0.02, dur: 0.08, gain: 0.08, type: 'highpass', freq: 2500 });
+  }
+
+  /** Suministros recogidos. */
+  pickup(): void {
+    this.tone({ dur: 0.18, gain: 0.18, type: 'triangle', freq: 440, freqEnd: 660 });
+    this.tone({ at: 0.12, dur: 0.25, gain: 0.14, type: 'triangle', freq: 660, freqEnd: 880 });
+  }
+
   /** Viento continuo de montaña. */
   startAmbient(): void {
     const n = this.nodes();

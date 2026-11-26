@@ -64,6 +64,9 @@ export function createGame(parent: HTMLElement): GameController {
       if (paused) sfx.suspend();
       else sfx.resume();
     },
+    advance() {
+      play()?.requestAdvance();
+    },
     setMuted(muted) {
       sfx.setMuted(muted);
     },
@@ -86,6 +89,7 @@ export function createGame(parent: HTMLElement): GameController {
       damage: (n: number) => play()?.debugDamage(n),
       spawn: (kind: 'walker' | 'runner' | 'brute' | 'thrower', distance: number, lane = 0) => play()?.debugSpawn(kind, distance, lane),
       projectiles: () => play()?.projectilesInfo() ?? [],
+      clearWave: () => play()?.debugClearWave(),
       gameEventListeners: () => game.events.listenerCount('lo:begin'),
       instances: () => document.querySelectorAll('canvas').length,
       /** Convierte coordenadas del lienzo en coordenadas de la página. */

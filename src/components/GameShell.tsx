@@ -171,6 +171,7 @@ export function GameShell() {
               hitKey={hitKey}
               muted={muted}
               onPause={() => pause(true)}
+              onAdvance={() => ctrlRef.current?.advance()}
               waveBanner={waveBanner}
               subtitle={subtitle}
             />

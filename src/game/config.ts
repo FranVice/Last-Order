@@ -77,6 +77,32 @@ export const GAME_CONFIG = {
     safeAt: 0.6,
   },
 
+  /**
+   * Avance entre coberturas. Tras despejar una oleada se puede avanzar a la
+   * siguiente posición: más cerca de la instalación los infectados aparecen
+   * antes (menos tiempo para reaccionar), pero se puntúa más y se recogen suministros.
+   */
+  advance: {
+    positions: [
+      { name: 'Barrera de hormigón', zoom: 1, spawnDistance: 46, scoreMult: 1, heal: 0, flip: false, tint: 0xffffff },
+      { name: 'Quitamiedos', zoom: 1.16, spawnDistance: 39, scoreMult: 1.5, heal: 25, flip: true, tint: 0xd8d4cc },
+      { name: 'Caseta', zoom: 1.33, spawnDistance: 32, scoreMult: 2, heal: 25, flip: false, tint: 0xf0d2a8 },
+    ],
+    /** Tiempo para decidir si avanzar al acabar una oleada (ms). */
+    offerMs: 6000,
+    /** Duración del desplazamiento (ms). */
+    transitionMs: 1500,
+    /** Deslizamiento hacia arriba desde la barrera para avanzar (px del lienzo). */
+    swipePx: 90,
+  },
+
+  /** Fogonazo de embestida al recibir un golpe cuerpo a cuerpo. */
+  lunge: {
+    showMs: 420,
+    /** Separación mínima entre fogonazos (ms) para que no canse. */
+    minGapMs: 3500,
+  },
+
   /** Objetos lanzados por el infectado lanzador. */
   projectile: {
     damage: 16,

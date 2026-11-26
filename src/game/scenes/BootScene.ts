@@ -17,6 +17,7 @@ export class BootScene extends Phaser.Scene {
     this.load.image('infected-runner', 'infected-runner.png');
     this.load.image('infected-brute', 'infected-brute.png');
     this.load.image('cover', 'cover-barrier.png');
+    this.load.image('lunge', 'lunge.jpg');
   }
 
   create(): void {

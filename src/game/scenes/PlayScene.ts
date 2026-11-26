@@ -9,7 +9,7 @@ import { canShootFromCover, fullMagazine, isProtected, projectileDamage, stepCov
 import { planWave, type SpawnOrder } from '../systems/waves';
 import { groundDistanceAt, project } from '../systems/perspective';
 
-type Phase = 'idle' | 'break' | 'spawning' | 'over';
+type Phase = 'idle' | 'break' | 'spawning' | 'moving' | 'over';
 
 const BEST_KEY = 'lastorder.best';
 const W = GAME_CONFIG.width;
@@ -17,6 +17,8 @@ const H = GAME_CONFIG.height;
 const CV = GAME_CONFIG.cover;
 /** Escala de la barrera a cubierto (está mucho más cerca de los ojos). */
 const COVER_SCALE = 1.9;
+const ADV = GAME_CONFIG.advance;
+const POSITIONS = ADV.positions;
 
 const SUBTITLES: Record<number, string> = {
   1: 'RADIO — «…repito: cortad la carretera de servicio. Nadie sube a la estación.»',
@@ -46,6 +48,9 @@ export interface PlayStats {
   blocked: number;
   windups: number;
   throws: number;
+  position: number;
+  canAdvance: boolean;
+  lunges: number;
 }
 
 let createCount = 0;
@@ -83,6 +88,11 @@ export class PlayScene extends Phaser.Scene {
   private shownThrowHint = false;
   private paused = false;
   private lastHudKey = '';
+  private positionIdx = 0;
+  private reached = 1;
+  private canAdvance = false;
+  private lastLungeAt = -Infinity;
+  private lunges = 0;
 
   private fogFar!: Phaser.GameObjects.TileSprite;
   private fogNear!: Phaser.GameObjects.TileSprite;
@@ -94,6 +104,8 @@ export class PlayScene extends Phaser.Scene {
   private barrier!: Phaser.GameObjects.Image;
   private barrierBase!: Phaser.GameObjects.Rectangle;
   private coverDim!: Phaser.GameObjects.Rectangle;
+  private bg!: Phaser.GameObjects.Image;
+  private lunge!: Phaser.GameObjects.Image;
 
   constructor() {
     super('Play');
@@ -124,6 +136,11 @@ export class PlayScene extends Phaser.Scene {
     this.shownThrowHint = false;
     this.paused = false;
     this.lastHudKey = '';
+    this.positionIdx = 0;
+    this.reached = 1;
+    this.canAdvance = false;
+    this.lastLungeAt = -Infinity;
+    this.lunges = 0;
     this.registry.set('autostart', !!data?.autostart);
   }
 
@@ -136,7 +153,9 @@ export class PlayScene extends Phaser.Scene {
     this.time.paused = false;
     this.tweens.resumeAll();
     this.cameras.main.setScroll(0, 0);
-    this.add.image(W / 2, H / 2, 'bg').setDepth(-100);
+    // El fondo se amplía desde el punto de fuga al avanzar entre coberturas.
+    const V = GAME_CONFIG.view;
+    this.bg = this.add.image(V.vanishX, V.horizonY, 'bg').setOrigin(V.vanishX / W, V.horizonY / H).setDepth(-100);
 
     // Niebla en dos capas: la lejana tapa a los infectados que aún están a más de ~28 m.
     this.fogFar = this.add.tileSprite(W / 2, GAME_CONFIG.view.horizonY - 30, W, 300, 'fog').setAlpha(0.75).setDepth(1000 - 28 * 10);
@@ -206,15 +225,18 @@ export class PlayScene extends Phaser.Scene {
     this.barrier = this.add.image(W / 2, CV.peekTop, 'cover').setOrigin(0.5, 0).setDepth(1550).setScrollFactor(0);
     this.barrierBase = this.add.rectangle(W / 2, H, W * 2, 10, 0x1d1c1a).setOrigin(0.5, 0).setDepth(1549).setScrollFactor(0);
 
+    this.lunge = this.add.image(W / 2, H / 2, 'lunge').setDisplaySize(W, H).setDepth(1690).setAlpha(0).setScrollFactor(0);
     this.add.image(W / 2, H / 2, 'vignette-dark').setDisplaySize(W, H).setDepth(1600).setScrollFactor(0);
     this.hurtVignette = this.add.image(W / 2, H / 2, 'vignette-red').setDisplaySize(W, H).setDepth(1700).setAlpha(0).setScrollFactor(0);
     this.flash = this.add.image(W / 2, H + 40, 'flash').setDepth(1650).setAlpha(0).setBlendMode(Phaser.BlendModes.ADD).setScale(2.4, 1.6).setScrollFactor(0);
+    this.applyPosition();
     this.layoutCover();
 
     this.input.mouse?.disableContextMenu();
     this.input.on(Phaser.Input.Events.POINTER_DOWN, this.onPointerDown, this);
     this.input.on(Phaser.Input.Events.POINTER_UP, this.onPointerUp, this);
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onPointerUp, this);
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, this.onPointerMove, this);
 
     // Escritorio: mantener Espacio o Mayúsculas para cubrirse.
     const keys = ['SPACE', 'SHIFT'].map((k) => this.input.keyboard?.addKey(k)).filter((k): k is Phaser.Input.Keyboard.Key => !!k);
@@ -224,6 +246,10 @@ export class PlayScene extends Phaser.Scene {
         if (!keys.some((k) => k.isDown)) this.endCover('key');
       });
     }
+    // Escritorio: W o flecha arriba para avanzar.
+    const advKeys = ['W', 'UP'].map((k) => this.input.keyboard?.addKey(k)).filter((k): k is Phaser.Input.Keyboard.Key => !!k);
+    for (const key of advKeys) key.on('down', () => this.requestAdvance());
+    keys.push(...advKeys);
 
     const onBegin = () => this.begin();
     const onBlur = () => this.releaseCover();
@@ -233,6 +259,7 @@ export class PlayScene extends Phaser.Scene {
       this.input.off(Phaser.Input.Events.POINTER_DOWN, this.onPointerDown, this);
       this.input.off(Phaser.Input.Events.POINTER_UP, this.onPointerUp, this);
       this.input.off(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onPointerUp, this);
+      this.input.off(Phaser.Input.Events.POINTER_MOVE, this.onPointerMove, this);
       for (const key of keys) {
         key.removeAllListeners();
         this.input.keyboard?.removeKey(key, true);
@@ -304,12 +331,16 @@ export class PlayScene extends Phaser.Scene {
     if (this.phase === 'idle' || this.phase === 'over') return;
     this.elapsed += dt;
     const now = this.elapsed;
+    if (this.phase === 'moving') return;
 
     stepCover(this.cover, dt);
     this.layoutCover();
     if (stepReload(this.mag, this.cover, dt)) this.sfx.reload();
 
-    if (this.phase === 'break' && now >= this.breakUntil) this.startWave();
+    if (this.phase === 'break' && now >= this.breakUntil) {
+      this.canAdvance = false;
+      this.startWave();
+    }
 
     if (this.phase === 'spawning') {
       while (this.queue.length && now >= this.nextSpawnAt && this.aliveCount() < GAME_CONFIG.waves.maxAlive) {
@@ -320,7 +351,12 @@ export class PlayScene extends Phaser.Scene {
         this.nextSpawnAt = now + (this.queue[0]?.delayMs ?? 0);
       }
       if (!this.queue.length && this.aliveCount() === 0 && this.projectiles.length === 0) {
-        this.startBreak(GAME_CONFIG.waves.breakMs);
+        // Oleada despejada: si queda una cobertura por delante, se ofrece avanzar.
+        if (this.positionIdx < POSITIONS.length - 1) {
+          this.canAdvance = true;
+          this.startBreak(ADV.offerMs);
+          this.events$.emit('subtitle', { text: 'Despejado. Puedes avanzar a la siguiente cobertura: desliza hacia arriba o pulsa «Avanzar».', ms: 3600 });
+        } else this.startBreak(GAME_CONFIG.waves.breakMs);
       }
     }
 
@@ -337,7 +373,7 @@ export class PlayScene extends Phaser.Scene {
       if (p.update(dt)) this.arrive(p);
     }
     this.projectiles = this.projectiles.filter((p) => !p.done);
-    if (damage > 0) this.takeDamage(damage);
+    if (damage > 0 && this.takeDamage(damage) > 0) this.lungeFlash();
 
     if (now >= this.nextGroanAt && this.enemies.length) {
       const e = this.enemies[Math.floor(Math.random() * this.enemies.length)];
@@ -386,6 +422,92 @@ export class PlayScene extends Phaser.Scene {
     this.barrierBase.setPosition(W / 2, bottom).setSize(W * 2, Math.max(0, H - bottom + 60));
     this.coverDim.setFillStyle(0x05070a, 0.32 * e);
     this.cameras.main.setScroll(0, 34 * e);
+  }
+
+  // ---------- Avance entre coberturas ----------
+
+  private onPointerMove(pointer: Phaser.Input.Pointer): void {
+    // Deslizar hacia arriba desde la barrera = avanzar (si se ofrece).
+    if (this.canAdvance && this.coverOwner === pointer.id && pointer.isDown && pointer.downY - pointer.y >= ADV.swipePx) {
+      this.requestAdvance();
+    }
+  }
+
+  /** Avanza a la siguiente cobertura si se está ofreciendo (entre oleadas). */
+  requestAdvance(): void {
+    if (!this.canAdvance || this.phase !== 'break' || this.paused) return;
+    this.canAdvance = false;
+    this.releaseCover();
+    this.cover.t = 0;
+    this.phase = 'moving';
+    this.emitHud(true);
+    const from = POSITIONS[this.positionIdx];
+    const to = POSITIONS[this.positionIdx + 1];
+    const steps = 6;
+    for (let i = 0; i < steps; i++) this.time.delayedCall(80 + i * (ADV.transitionMs / steps), () => this.sfx.step());
+    let swapped = false;
+    const prog = { k: 0 };
+    this.tweens.add({
+      targets: prog,
+      k: 1,
+      duration: ADV.transitionMs,
+      ease: 'Sine.InOut',
+      onUpdate: () => {
+        const k = prog.k;
+        this.bg.setScale(Phaser.Math.Linear(from.zoom, to.zoom, k));
+        this.cameras.main.setScroll(0, Math.sin(k * Math.PI * steps) * 7);
+        // La barrera queda atrás y aparece la nueva cobertura.
+        if (k < 0.4) this.barrier.setY(Phaser.Math.Linear(CV.peekTop, H + 30, k / 0.4));
+        else if (k > 0.7) {
+          if (!swapped) {
+            swapped = true;
+            this.positionIdx += 1;
+            this.applyPosition();
+          }
+          this.barrier.setY(Phaser.Math.Linear(H + 30, CV.peekTop, (k - 0.7) / 0.3));
+        }
+        this.barrierBase.setPosition(W / 2, this.barrier.y + this.barrier.displayHeight - 4);
+      },
+      onComplete: () => this.arriveAtPosition(),
+    });
+  }
+
+  private arriveAtPosition(): void {
+    const pos = POSITIONS[this.positionIdx];
+    this.reached = Math.max(this.reached, this.positionIdx + 1);
+    this.cameras.main.setScroll(0, 0);
+    this.player.hp = Math.min(GAME_CONFIG.player.maxHp, this.player.hp + pos.heal);
+    this.mag = fullMagazine();
+    if (this.player.hp > 30) this.hurtVignette.setAlpha(0);
+    this.sfx.pickup();
+    const mult = pos.scoreMult.toLocaleString('es-ES');
+    this.events$.emit('subtitle', {
+      text: `${pos.name}. Suministros: +${pos.heal} de salud y cargador lleno. Puntos ×${mult}; aquí aparecen más cerca.`,
+      ms: 4000,
+    });
+    this.phase = 'break';
+    this.breakUntil = this.elapsed + 1600;
+    this.layoutCover();
+    this.emitHud(true);
+  }
+
+  /** Aspecto de la cobertura y encuadre de la posición actual. */
+  private applyPosition(): void {
+    const pos = POSITIONS[this.positionIdx];
+    this.barrier.setFlipX(pos.flip).setTint(pos.tint);
+    this.bg.setScale(pos.zoom);
+  }
+
+  /** Fogonazo a pantalla completa del infectado que se te echa encima. */
+  private lungeFlash(): void {
+    if (this.elapsed - this.lastLungeAt < GAME_CONFIG.lunge.minGapMs) return;
+    this.lastLungeAt = this.elapsed;
+    this.lunges += 1;
+    this.tweens.killTweensOf(this.lunge);
+    const sx = W / this.lunge.width;
+    const sy = H / this.lunge.height;
+    this.lunge.setAlpha(0.92).setScale(sx * 1.1, sy * 1.1);
+    this.tweens.add({ targets: this.lunge, alpha: 0, scaleX: sx, scaleY: sy, duration: GAME_CONFIG.lunge.showMs, ease: 'Quad.easeIn' });
   }
 
   // ---------- Lanzador y objetos ----------
@@ -451,7 +573,7 @@ export class PlayScene extends Phaser.Scene {
       if (proj) {
         this.hits += 1;
         this.blocked += 1;
-        this.score += 50;
+        this.score += Math.round(50 * POSITIONS[this.positionIdx].scoreMult);
         this.sfx.shatter(pan);
         this.debris.explode(14, proj.x, proj.y - this.cameras.main.scrollY);
         this.reticle(x, y, true, false);
@@ -480,7 +602,7 @@ export class PlayScene extends Phaser.Scene {
     this.reticle(x, y, true, result.headshot);
     if (died) {
       this.kills += 1;
-      this.score += enemy.stats.score * (result.headshot ? 2 : 1);
+      this.score += Math.round(enemy.stats.score * (result.headshot ? 2 : 1) * POSITIONS[this.positionIdx].scoreMult);
       this.time.delayedCall(60, () => this.sfx.kill(pan));
     }
     this.emitHud(true);
@@ -539,9 +661,9 @@ export class PlayScene extends Phaser.Scene {
 
   // ---------- Daño y fin ----------
 
-  private takeDamage(damage: number): void {
+  private takeDamage(damage: number): number {
     const applied = hurtPlayer(this.player, damage, this.elapsed);
-    if (!applied) return;
+    if (!applied) return 0;
     this.sfx.hurt();
     this.cameras.main.shake(180, 0.012);
     this.tweens.killTweensOf(this.hurtVignette);
@@ -550,11 +672,13 @@ export class PlayScene extends Phaser.Scene {
     this.events$.emit('hurt', { damage: applied, hp: this.player.hp });
     this.emitHud(true);
     if (this.player.hp <= 0) this.gameOver();
+    return applied;
   }
 
   private gameOver(): void {
     this.phase = 'over';
     this.queue = [];
+    this.canAdvance = false;
     this.releaseCover();
     for (const p of this.projectiles) p.destroy();
     this.projectiles = [];
@@ -585,6 +709,7 @@ export class PlayScene extends Phaser.Scene {
       shots: this.shots,
       hits: this.hits,
       headshots: this.headshots,
+      reached: this.reached,
       blocked: this.blocked,
       best,
       newBest,
@@ -594,7 +719,7 @@ export class PlayScene extends Phaser.Scene {
   // ---------- Utilidades ----------
 
   private spawn(order: SpawnOrder): void {
-    this.enemies.push(new Infected(this, order.kind, order.lane, this.waveSpeed));
+    this.enemies.push(new Infected(this, order.kind, order.lane, this.waveSpeed, POSITIONS[this.positionIdx].spawnDistance));
     this.spawnedThisWave += 1;
     this.emitHud(true);
   }
@@ -631,6 +756,11 @@ export class PlayScene extends Phaser.Scene {
       reloading: this.cover.t >= 1 && this.mag.rounds < GAME_CONFIG.weapon.magazine,
       threat,
       coverHint: !this.usedCover,
+      canAdvance: this.canAdvance && this.phase === 'break',
+      moving: this.phase === 'moving',
+      position: this.positionIdx,
+      positionName: POSITIONS[this.positionIdx].name,
+      multiplier: POSITIONS[this.positionIdx].scoreMult,
     };
     const key = JSON.stringify(hud);
     if (!force && key === this.lastHudKey) return;
@@ -644,6 +774,15 @@ export class PlayScene extends Phaser.Scene {
   debugDamage(amount: number): void {
     this.player.lastHurtAt = -Infinity;
     this.takeDamage(amount);
+  }
+
+  /** Solo pruebas: elimina a los infectados y la cola para despejar la oleada. */
+  debugClearWave(): void {
+    this.queue = [];
+    for (const e of this.enemies) e.destroy();
+    this.enemies = [];
+    for (const p of this.projectiles) p.destroy();
+    this.projectiles = [];
   }
 
   /** Solo pruebas: hace aparecer un infectado a una distancia dada. */
@@ -676,6 +815,9 @@ export class PlayScene extends Phaser.Scene {
       blocked: this.blocked,
       windups: this.windups,
       throws: this.throws,
+      position: this.positionIdx,
+      canAdvance: this.canAdvance,
+      lunges: this.lunges,
     };
   }
 

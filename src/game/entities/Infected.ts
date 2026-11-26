@@ -67,14 +67,16 @@ export class Infected {
     kind: InfectedKind,
     lane: number,
     speedMultiplier: number,
+    spawnDistance: number = GAME_CONFIG.spawn.farDistance,
   ) {
     this.kind = kind;
     this.stats = GAME_CONFIG.infected[kind];
     this.hp = this.stats.hp;
     this.lane = lane;
-    this.distance = GAME_CONFIG.spawn.farDistance;
+    this.distance = spawnDistance;
     this.speed = this.stats.speed * speedMultiplier * (0.9 + Math.random() * 0.2);
-    this.holdDistance = P.holdMin + Math.random() * (P.holdMax - P.holdMin);
+    // Se planta a media distancia, siempre por delante de donde aparece.
+    this.holdDistance = Math.min(spawnDistance * 0.55, P.holdMin + Math.random() * (P.holdMax - P.holdMin));
     const look = LOOK[kind];
     this.ground = scene.add.graphics();
     this.sprite = scene.add.image(0, 0, look.texture).setOrigin(0.5, 1).setFlipX(look.flip);

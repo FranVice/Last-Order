@@ -22,6 +22,15 @@ export interface HudState {
   threat: boolean;
   /** Aún no se ha usado la cobertura en esta partida. */
   coverHint: boolean;
+  /** Se puede avanzar a la siguiente cobertura ahora. */
+  canAdvance: boolean;
+  /** Desplazándose entre coberturas. */
+  moving: boolean;
+  /** Posición actual (0 = la primera) y su nombre. */
+  position: number;
+  positionName: string;
+  /** Multiplicador de puntos de la posición. */
+  multiplier: number;
 }
 
 export interface RunSummary {
@@ -31,6 +40,8 @@ export interface RunSummary {
   shots: number;
   hits: number;
   headshots: number;
+  /** Posición más avanzada alcanzada (1 = la primera). */
+  reached: number;
   /** Objetos detenidos con la barrera o derribados en el aire. */
   blocked: number;
   best: number;
@@ -87,6 +98,8 @@ export interface GameController {
   /** Reinicia de inmediato tras el fin de partida. */
   restart(): void;
   setPaused(paused: boolean): void;
+  /** Avanza a la siguiente cobertura si está disponible. */
+  advance(): void;
   setMuted(muted: boolean): void;
   destroy(): void;
 }
