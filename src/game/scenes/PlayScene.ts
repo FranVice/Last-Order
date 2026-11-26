@@ -1,9 +1,11 @@
 import * as Phaser from 'phaser';
-import { GAME_CONFIG } from '../config';
+import { GAME_CONFIG, type InfectedKind } from '../config';
 import type { Emitter, GameEvents, HudState } from '../bridge';
 import type { Sfx } from '../audio/Sfx';
 import { Infected } from '../entities/Infected';
+import { Projectile } from '../entities/Projectile';
 import { canFire, hurtPlayer, resolveShot, type PlayerState } from '../systems/combat';
+import { canShootFromCover, fullMagazine, isProtected, projectileDamage, stepCover, stepReload, spendRound, type CoverState, type Magazine } from '../systems/cover';
 import { planWave, type SpawnOrder } from '../systems/waves';
 import { groundDistanceAt, project } from '../systems/perspective';
 
@@ -12,6 +14,9 @@ type Phase = 'idle' | 'break' | 'spawning' | 'over';
 const BEST_KEY = 'lastorder.best';
 const W = GAME_CONFIG.width;
 const H = GAME_CONFIG.height;
+const CV = GAME_CONFIG.cover;
+/** Escala de la barrera a cubierto (está mucho más cerca de los ojos). */
+const COVER_SCALE = 1.9;
 
 const SUBTITLES: Record<number, string> = {
   1: 'RADIO — «…repito: cortad la carretera de servicio. Nadie sube a la estación.»',
@@ -34,18 +39,22 @@ export interface PlayStats {
   spawnedThisWave: number;
   elapsed: number;
   creates: number;
-  updates: number;
-  ageMs: number;
+  ammo: number;
+  cover: number;
+  coverHeld: boolean;
+  projectiles: number;
+  blocked: number;
+  windups: number;
+  throws: number;
 }
 
 let createCount = 0;
-let updates = 0;
-let createdAt = 0;
 
 export class PlayScene extends Phaser.Scene {
   private events$!: Emitter<GameEvents>;
   private sfx!: Sfx;
   private enemies: Infected[] = [];
+  private projectiles: Projectile[] = [];
   private queue: SpawnOrder[] = [];
   private phase: Phase = 'idle';
   private wave = 0;
@@ -56,13 +65,24 @@ export class PlayScene extends Phaser.Scene {
   private elapsed = 0;
   private lastShotAt = -Infinity;
   private player: PlayerState = { hp: GAME_CONFIG.player.maxHp, lastHurtAt: -Infinity };
+  private cover: CoverState = { held: false, t: 0 };
+  private mag: Magazine = fullMagazine();
+  /** Quién mantiene la cobertura: id de puntero, 'key' o null. */
+  private coverOwner: number | 'key' | null = null;
+  private usedCover = false;
   private score = 0;
   private kills = 0;
   private shots = 0;
   private hits = 0;
   private headshots = 0;
+  private blocked = 0;
+  private windups = 0;
+  private throws = 0;
   private nextGroanAt = 0;
+  private nextAmmoHintAt = 0;
+  private shownThrowHint = false;
   private paused = false;
+  private lastHudKey = '';
 
   private fogFar!: Phaser.GameObjects.TileSprite;
   private fogNear!: Phaser.GameObjects.TileSprite;
@@ -70,6 +90,10 @@ export class PlayScene extends Phaser.Scene {
   private flash!: Phaser.GameObjects.Image;
   private blood!: Phaser.GameObjects.Particles.ParticleEmitter;
   private dust!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private debris!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private barrier!: Phaser.GameObjects.Image;
+  private barrierBase!: Phaser.GameObjects.Rectangle;
+  private coverDim!: Phaser.GameObjects.Rectangle;
 
   constructor() {
     super('Play');
@@ -78,6 +102,7 @@ export class PlayScene extends Phaser.Scene {
   init(data: { autostart?: boolean }): void {
     // Estado limpio en cada (re)inicio: nada se arrastra de la partida anterior.
     this.enemies = [];
+    this.projectiles = [];
     this.queue = [];
     this.phase = 'idle';
     this.wave = 0;
@@ -88,22 +113,29 @@ export class PlayScene extends Phaser.Scene {
     this.elapsed = 0;
     this.lastShotAt = -Infinity;
     this.player = { hp: GAME_CONFIG.player.maxHp, lastHurtAt: -Infinity };
+    this.cover = { held: false, t: 0 };
+    this.mag = fullMagazine();
+    this.coverOwner = null;
+    this.usedCover = false;
     this.score = this.kills = this.shots = this.hits = this.headshots = 0;
+    this.blocked = this.windups = this.throws = 0;
     this.nextGroanAt = 0;
+    this.nextAmmoHintAt = 0;
+    this.shownThrowHint = false;
     this.paused = false;
+    this.lastHudKey = '';
     this.registry.set('autostart', !!data?.autostart);
   }
 
   create(): void {
     createCount += 1;
-    updates = 0;
-    createdAt = performance.now();
     this.events$ = this.registry.get('events');
     this.sfx = this.registry.get('sfx');
 
     // El reloj y las interpolaciones sobreviven al reinicio: se dejan siempre en marcha.
     this.time.paused = false;
     this.tweens.resumeAll();
+    this.cameras.main.setScroll(0, 0);
     this.add.image(W / 2, H / 2, 'bg').setDepth(-100);
 
     // Niebla en dos capas: la lejana tapa a los infectados que aún están a más de ~28 m.
@@ -125,7 +157,8 @@ export class PlayScene extends Phaser.Scene {
         frequency: 22,
         rotate: 5,
       })
-      .setDepth(1500);
+      .setDepth(1500)
+      .setScrollFactor(0);
 
     this.blood = this.add
       .particles(0, 0, 'dot', {
@@ -153,23 +186,67 @@ export class PlayScene extends Phaser.Scene {
       })
       .setDepth(1390);
 
-    this.add.image(W / 2, H / 2, 'vignette-dark').setDisplaySize(W, H).setDepth(1600);
-    this.hurtVignette = this.add.image(W / 2, H / 2, 'vignette-red').setDisplaySize(W, H).setDepth(1700).setAlpha(0);
-    this.flash = this.add.image(W / 2, H + 40, 'flash').setDepth(1650).setAlpha(0).setBlendMode(Phaser.BlendModes.ADD).setScale(2.4, 1.6);
+    // Esquirlas de hormigón y piedra (bloqueos y objetos derribados).
+    this.debris = this.add
+      .particles(0, 0, 'dot', {
+        lifespan: { min: 350, max: 800 },
+        speed: { min: 160, max: 620 },
+        angle: { min: 190, max: 350 },
+        gravityY: 1500,
+        scale: { start: 0.7, end: 0.2 },
+        alpha: { start: 1, end: 0.2 },
+        tint: [0x5d5850, 0x8a8478, 0x3c3934],
+        emitting: false,
+      })
+      .setDepth(1560)
+      .setScrollFactor(0);
 
+    // Cobertura: barrera de hormigón en primer plano (fija a la pantalla).
+    this.coverDim = this.add.rectangle(W / 2, H / 2, W, H, 0x05070a, 0).setDepth(1520).setScrollFactor(0);
+    this.barrier = this.add.image(W / 2, CV.peekTop, 'cover').setOrigin(0.5, 0).setDepth(1550).setScrollFactor(0);
+    this.barrierBase = this.add.rectangle(W / 2, H, W * 2, 10, 0x1d1c1a).setOrigin(0.5, 0).setDepth(1549).setScrollFactor(0);
+
+    this.add.image(W / 2, H / 2, 'vignette-dark').setDisplaySize(W, H).setDepth(1600).setScrollFactor(0);
+    this.hurtVignette = this.add.image(W / 2, H / 2, 'vignette-red').setDisplaySize(W, H).setDepth(1700).setAlpha(0).setScrollFactor(0);
+    this.flash = this.add.image(W / 2, H + 40, 'flash').setDepth(1650).setAlpha(0).setBlendMode(Phaser.BlendModes.ADD).setScale(2.4, 1.6).setScrollFactor(0);
+    this.layoutCover();
+
+    this.input.mouse?.disableContextMenu();
     this.input.on(Phaser.Input.Events.POINTER_DOWN, this.onPointerDown, this);
+    this.input.on(Phaser.Input.Events.POINTER_UP, this.onPointerUp, this);
+    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onPointerUp, this);
+
+    // Escritorio: mantener Espacio o Mayúsculas para cubrirse.
+    const keys = ['SPACE', 'SHIFT'].map((k) => this.input.keyboard?.addKey(k)).filter((k): k is Phaser.Input.Keyboard.Key => !!k);
+    for (const key of keys) {
+      key.on('down', () => this.startCover('key'));
+      key.on('up', () => {
+        if (!keys.some((k) => k.isDown)) this.endCover('key');
+      });
+    }
 
     const onBegin = () => this.begin();
+    const onBlur = () => this.releaseCover();
     this.game.events.on('lo:begin', onBegin);
+    this.game.events.on(Phaser.Core.Events.BLUR, onBlur);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.input.off(Phaser.Input.Events.POINTER_DOWN, this.onPointerDown, this);
+      this.input.off(Phaser.Input.Events.POINTER_UP, this.onPointerUp, this);
+      this.input.off(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onPointerUp, this);
+      for (const key of keys) {
+        key.removeAllListeners();
+        this.input.keyboard?.removeKey(key, true);
+      }
       this.game.events.off('lo:begin', onBegin);
+      this.game.events.off(Phaser.Core.Events.BLUR, onBlur);
       for (const e of this.enemies) e.destroy();
+      for (const p of this.projectiles) p.destroy();
       this.enemies = [];
+      this.projectiles = [];
       this.sfx.stopAmbient();
     });
 
-    this.emitHud();
+    this.emitHud(true);
     if (this.registry.get('autostart')) this.begin();
   }
 
@@ -181,8 +258,10 @@ export class PlayScene extends Phaser.Scene {
     if (this.paused === paused) return;
     this.paused = paused;
     this.time.paused = paused;
-    if (paused) this.tweens.pauseAll();
-    else this.tweens.resumeAll();
+    if (paused) {
+      this.releaseCover();
+      this.tweens.pauseAll();
+    } else this.tweens.resumeAll();
   }
 
   /** Arranca la partida (desde la pantalla de título o tras reiniciar). */
@@ -190,6 +269,10 @@ export class PlayScene extends Phaser.Scene {
     if (this.phase !== 'idle') return;
     this.sfx.startAmbient();
     this.startBreak(900);
+  }
+
+  private get active(): boolean {
+    return !this.paused && (this.phase === 'spawning' || this.phase === 'break');
   }
 
   private startBreak(ms: number): void {
@@ -209,13 +292,12 @@ export class PlayScene extends Phaser.Scene {
     this.events$.emit('wave', { wave: this.wave });
     const sub = SUBTITLES[this.wave];
     if (sub) this.events$.emit('subtitle', { text: sub, ms: 4200 });
-    this.emitHud();
+    this.emitHud(true);
   }
 
   update(_time: number, deltaMs: number): void {
-    updates += 1;
-    // Se limita el paso para que una pestaña en segundo plano no provoque saltos.
     if (this.paused) return;
+    // Se limita el paso para que una pestaña en segundo plano no provoque saltos.
     const dt = Math.min(deltaMs, 50);
     this.fogFar.tilePositionX += dt * 0.012;
     this.fogNear.tilePositionX -= dt * 0.02;
@@ -223,22 +305,38 @@ export class PlayScene extends Phaser.Scene {
     this.elapsed += dt;
     const now = this.elapsed;
 
+    stepCover(this.cover, dt);
+    this.layoutCover();
+    if (stepReload(this.mag, this.cover, dt)) this.sfx.reload();
+
     if (this.phase === 'break' && now >= this.breakUntil) this.startWave();
 
     if (this.phase === 'spawning') {
       while (this.queue.length && now >= this.nextSpawnAt && this.aliveCount() < GAME_CONFIG.waves.maxAlive) {
+        // Si ya hay demasiados lanzadores, el siguiente llega como caminante.
         const order = this.queue.shift()!;
+        if (order.kind === 'thrower' && this.countKind('thrower') >= GAME_CONFIG.waves.maxThrowers) order.kind = 'walker';
         this.spawn(order);
         this.nextSpawnAt = now + (this.queue[0]?.delayMs ?? 0);
       }
-      if (!this.queue.length && this.aliveCount() === 0) {
+      if (!this.queue.length && this.aliveCount() === 0 && this.projectiles.length === 0) {
         this.startBreak(GAME_CONFIG.waves.breakMs);
       }
     }
 
     let damage = 0;
-    for (const e of this.enemies) damage += e.update(dt, now);
+    for (const e of this.enemies) {
+      const step = e.update(dt, now);
+      damage += step.damage;
+      if (step.windup) this.onWindup(e);
+      if (step.release) this.launch(e, step.release.distance, step.release.lane);
+    }
     this.enemies = this.enemies.filter((e) => e.state !== 'dead');
+
+    for (const p of this.projectiles) {
+      if (p.update(dt)) this.arrive(p);
+    }
+    this.projectiles = this.projectiles.filter((p) => !p.done);
     if (damage > 0) this.takeDamage(damage);
 
     if (now >= this.nextGroanAt && this.enemies.length) {
@@ -251,35 +349,118 @@ export class PlayScene extends Phaser.Scene {
     if (this.player.hp > 0 && this.player.hp <= 30 && !this.tweens.isTweening(this.hurtVignette)) {
       this.hurtVignette.setAlpha(0.28 + 0.12 * Math.sin(now / 260));
     }
-  }
-
-  private spawn(order: SpawnOrder): void {
-    this.enemies.push(new Infected(this, order.kind, order.lane, this.waveSpeed));
-    this.spawnedThisWave += 1;
     this.emitHud();
   }
 
-  private aliveCount(): number {
-    let n = 0;
-    for (const e of this.enemies) if (e.alive) n++;
-    return n;
+  // ---------- Cobertura ----------
+
+  private startCover(owner: number | 'key'): void {
+    if (!this.active || this.coverOwner !== null) return;
+    this.coverOwner = owner;
+    this.cover.held = true;
+    if (!this.usedCover) this.usedCover = true;
+    this.sfx.cover(true);
+    this.emitHud(true);
   }
 
-  private panFor(x: number): number {
-    return Phaser.Math.Clamp((x - W / 2) / (W / 2), -1, 1) * 0.7;
+  private endCover(owner: number | 'key'): void {
+    if (this.coverOwner !== owner) return;
+    this.releaseCover();
   }
+
+  private releaseCover(): void {
+    if (this.coverOwner === null) return;
+    this.coverOwner = null;
+    this.cover.held = false;
+    this.sfx.cover(false);
+    this.emitHud(true);
+  }
+
+  /** Barrera, oscurecimiento y leve descenso de la cámara según el progreso de la cobertura. */
+  private layoutCover(): void {
+    const e = Phaser.Math.Easing.Sine.InOut(this.cover.t);
+    const top = Phaser.Math.Linear(CV.peekTop, CV.coverTop, e);
+    const scale = Phaser.Math.Linear(1, COVER_SCALE, e);
+    this.barrier.setScale(scale).setPosition(W / 2, top);
+    const bottom = top + this.barrier.displayHeight - 4;
+    this.barrierBase.setPosition(W / 2, bottom).setSize(W * 2, Math.max(0, H - bottom + 60));
+    this.coverDim.setFillStyle(0x05070a, 0.32 * e);
+    this.cameras.main.setScroll(0, 34 * e);
+  }
+
+  // ---------- Lanzador y objetos ----------
+
+  private onWindup(e: Infected): void {
+    this.windups += 1;
+    this.sfx.windup(this.panFor(e.sprite.x));
+    if (!this.shownThrowHint) {
+      this.shownThrowHint = true;
+      this.events$.emit('subtitle', { text: '¡Va a lanzar algo! Mantén pulsada la barrera para cubrirte… o derríbalo antes.', ms: 4200 });
+    }
+  }
+
+  private launch(e: Infected, distance: number, lane: number): void {
+    this.throws += 1;
+    this.projectiles.push(new Projectile(this, distance, lane));
+    this.sfx.whoosh(this.panFor(e.sprite.x));
+  }
+
+  private arrive(p: Projectile): void {
+    const dmg = projectileDamage(this.cover);
+    if (dmg === 0) {
+      this.blocked += 1;
+      this.sfx.block();
+      this.cameras.main.shake(120, 0.006);
+      this.debris.explode(18, Phaser.Math.Clamp(p.x, 80, W - 80), this.barrier.y + 18);
+    } else {
+      this.debris.explode(10, W / 2, H * 0.55);
+      this.takeDamage(dmg);
+    }
+    p.destroy();
+  }
+
+  // ---------- Disparo ----------
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
-    if (this.paused || (this.phase !== 'spawning' && this.phase !== 'break')) return;
+    if (!this.active) return;
+    // Mantener pulsada la barrera (o el botón derecho) = cubrirse. Nunca dispara.
+    if (pointer.y >= CV.zoneTop || pointer.rightButtonDown()) {
+      this.startCover(pointer.id);
+      return;
+    }
+    if (!canShootFromCover(this.cover)) return;
     const now = this.elapsed;
     if (!canFire(this.lastShotAt, now)) return;
     this.lastShotAt = now;
+    if (!spendRound(this.mag)) {
+      this.sfx.dryFire();
+      this.ammoHint(true);
+      return;
+    }
     this.shots += 1;
-    const x = pointer.x;
-    const y = pointer.y;
+    const x = pointer.worldX;
+    const y = pointer.worldY;
     const pan = this.panFor(x);
     this.sfx.shot(pan * 0.4);
     this.muzzle();
+    if (this.mag.rounds === 0) this.ammoHint(false);
+
+    // Un objeto en el aire está delante de todo: se puede derribar.
+    if (GAME_CONFIG.projectile.shootable) {
+      const proj = this.projectiles.find((p) => p.progress > 0.08 && Phaser.Math.Distance.Between(p.x, p.y, x, y) <= p.radius + 18);
+      if (proj) {
+        this.hits += 1;
+        this.blocked += 1;
+        this.score += 50;
+        this.sfx.shatter(pan);
+        this.debris.explode(14, proj.x, proj.y - this.cameras.main.scrollY);
+        this.reticle(x, y, true, false);
+        proj.destroy();
+        this.projectiles = this.projectiles.filter((p) => !p.done);
+        this.emitHud(true);
+        return;
+      }
+    }
 
     const targets = this.enemies.filter((e) => e.alive).map((e) => e.target());
     const result = resolveShot(targets, x, y);
@@ -287,7 +468,7 @@ export class PlayScene extends Phaser.Scene {
       this.missFx(x, y);
       this.sfx.miss(pan);
       this.reticle(x, y, false, false);
-      this.emitHud();
+      this.emitHud(true);
       return;
     }
     const enemy = this.enemies.find((e) => e.id === result.targetId)!;
@@ -302,7 +483,20 @@ export class PlayScene extends Phaser.Scene {
       this.score += enemy.stats.score * (result.headshot ? 2 : 1);
       this.time.delayedCall(60, () => this.sfx.kill(pan));
     }
-    this.emitHud();
+    this.emitHud(true);
+  }
+
+  private onPointerUp(pointer: Phaser.Input.Pointer): void {
+    this.endCover(pointer.id);
+  }
+
+  private ammoHint(empty: boolean): void {
+    if (this.elapsed < this.nextAmmoHintAt) return;
+    this.nextAmmoHintAt = this.elapsed + 5000;
+    this.events$.emit('subtitle', {
+      text: empty ? 'Sin balas. Mantén pulsada la barrera para recargar.' : 'Cargador vacío: cúbrete para recargar.',
+      ms: 2600,
+    });
   }
 
   private muzzle(): void {
@@ -343,6 +537,8 @@ export class PlayScene extends Phaser.Scene {
     this.tweens.add({ targets: g, alpha: 0, duration: hit ? 260 : 200, delay: 60, onComplete: () => g.destroy() });
   }
 
+  // ---------- Daño y fin ----------
+
   private takeDamage(damage: number): void {
     const applied = hurtPlayer(this.player, damage, this.elapsed);
     if (!applied) return;
@@ -352,13 +548,16 @@ export class PlayScene extends Phaser.Scene {
     this.hurtVignette.setAlpha(0.95);
     this.tweens.add({ targets: this.hurtVignette, alpha: this.player.hp <= 30 ? 0.3 : 0, duration: 650, ease: 'Quad.easeOut' });
     this.events$.emit('hurt', { damage: applied, hp: this.player.hp });
-    this.emitHud();
+    this.emitHud(true);
     if (this.player.hp <= 0) this.gameOver();
   }
 
   private gameOver(): void {
     this.phase = 'over';
     this.queue = [];
+    this.releaseCover();
+    for (const p of this.projectiles) p.destroy();
+    this.projectiles = [];
     this.sfx.stopAmbient();
     this.sfx.gameOver();
     this.cameras.main.shake(400, 0.02);
@@ -386,12 +585,39 @@ export class PlayScene extends Phaser.Scene {
       shots: this.shots,
       hits: this.hits,
       headshots: this.headshots,
+      blocked: this.blocked,
       best,
       newBest,
     });
   }
 
-  private emitHud(): void {
+  // ---------- Utilidades ----------
+
+  private spawn(order: SpawnOrder): void {
+    this.enemies.push(new Infected(this, order.kind, order.lane, this.waveSpeed));
+    this.spawnedThisWave += 1;
+    this.emitHud(true);
+  }
+
+  private aliveCount(): number {
+    let n = 0;
+    for (const e of this.enemies) if (e.alive) n++;
+    return n;
+  }
+
+  private countKind(kind: InfectedKind): number {
+    let n = 0;
+    for (const e of this.enemies) if (e.alive && e.kind === kind) n++;
+    return n;
+  }
+
+  private panFor(x: number): number {
+    return Phaser.Math.Clamp((x - W / 2) / (W / 2), -1, 1) * 0.7;
+  }
+
+  /** Envía el HUD solo cuando cambia algo visible (evita renders de React en cada fotograma). */
+  private emitHud(force = false): void {
+    const threat = !isProtected(this.cover) && (this.projectiles.length > 0 || this.enemies.some((e) => e.alive && e.windingUp));
     const hud: HudState = {
       hp: this.player.hp,
       maxHp: GAME_CONFIG.player.maxHp,
@@ -399,14 +625,32 @@ export class PlayScene extends Phaser.Scene {
       score: this.score,
       kills: this.kills,
       alive: this.aliveCount(),
+      ammo: this.mag.rounds,
+      magazine: GAME_CONFIG.weapon.magazine,
+      covered: this.cover.held,
+      reloading: this.cover.t >= 1 && this.mag.rounds < GAME_CONFIG.weapon.magazine,
+      threat,
+      coverHint: !this.usedCover,
     };
+    const key = JSON.stringify(hud);
+    if (!force && key === this.lastHudKey) return;
+    this.lastHudKey = key;
     this.events$?.emit('hud', hud);
   }
+
+  // ---------- Pruebas ----------
 
   /** Solo pruebas: aplica daño directo para llegar rápido al fin de partida. */
   debugDamage(amount: number): void {
     this.player.lastHurtAt = -Infinity;
     this.takeDamage(amount);
+  }
+
+  /** Solo pruebas: hace aparecer un infectado a una distancia dada. */
+  debugSpawn(kind: InfectedKind, distance: number, lane = 0): void {
+    const e = new Infected(this, kind, lane, 1);
+    e.distance = distance;
+    this.enemies.push(e);
   }
 
   /** Estado para pruebas automatizadas. */
@@ -425,13 +669,23 @@ export class PlayScene extends Phaser.Scene {
       spawnedThisWave: this.spawnedThisWave,
       elapsed: this.elapsed,
       creates: createCount,
-      updates,
-      ageMs: Math.round(performance.now() - createdAt),
+      ammo: this.mag.rounds,
+      cover: this.cover.t,
+      coverHeld: this.cover.held,
+      projectiles: this.projectiles.length,
+      blocked: this.blocked,
+      windups: this.windups,
+      throws: this.throws,
     };
   }
 
   /** Cajas de impacto actuales en coordenadas del lienzo (para pruebas). */
   targets() {
-    return this.enemies.filter((e) => e.alive).map((e) => ({ ...e.target(), kind: e.kind }));
+    return this.enemies.filter((e) => e.alive).map((e) => ({ ...e.target(), kind: e.kind, state: e.state, windingUp: e.windingUp }));
+  }
+
+  /** Objetos en el aire (para pruebas). */
+  projectilesInfo() {
+    return this.projectiles.map((p) => ({ id: p.id, x: p.x, y: p.y, r: p.radius, progress: p.progress }));
   }
 }

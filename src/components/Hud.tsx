@@ -44,6 +44,16 @@ export function Hud({ hud, hitKey, muted, onPause, waveBanner, subtitle }: Props
         </p>
       ) : null}
 
+      {hud?.threat ? (
+        <div className="threat" role="alert">
+          ¡Cúbrete!
+        </div>
+      ) : null}
+
+      <div className={`cover-hint${hud?.covered ? ' on' : ''}${hud?.coverHint || hud?.threat ? ' show' : ''}`} aria-hidden>
+        {hud?.covered ? (hud.reloading ? 'Recargando…' : 'A cubierto') : 'Mantén la barrera para cubrirte'}
+      </div>
+
       <div className="hud-bottom">
         <div key={`hp-${hitKey}`} className={`health${hitKey ? ' hit' : ''}`} role="meter" aria-label="Salud" aria-valuemin={0} aria-valuemax={max} aria-valuenow={hp}>
           <svg viewBox="0 0 24 24" aria-hidden>
@@ -54,6 +64,14 @@ export function Hud({ hud, hitKey, muted, onPause, waveBanner, subtitle }: Props
           </svg>
           <div className="health-track">
             <div className={`health-fill${ratio <= 0.3 ? ' low' : ''}`} style={{ transform: `scaleX(${ratio})` }} />
+          </div>
+        </div>
+        <div className={`ammo${hud && hud.ammo === 0 ? ' empty' : ''}`} role="meter" aria-label="Munición" aria-valuemin={0} aria-valuemax={hud?.magazine ?? 8} aria-valuenow={hud?.ammo ?? 8}>
+          {hud?.reloading ? <div key="reload" className="reload-bar" /> : null}
+          <div className="pips">
+            {Array.from({ length: hud?.magazine ?? 8 }, (_, i) => (
+              <span key={i} className={i < (hud?.ammo ?? 8) ? 'full' : ''} />
+            ))}
           </div>
         </div>
         <button type="button" className="icon-btn interactive" onClick={onPause} aria-label="Pausa">

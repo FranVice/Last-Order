@@ -38,8 +38,9 @@ export function TitleScreen(props: {
       </div>
       <div className="menu-actions">
         <p className="hint">
-          Toca a un infectado para disparar.
-          <br />A la cabeza hace más daño. Que no lleguen hasta ti.
+          Toca a un infectado para disparar; a la cabeza hace más daño.
+          <br />
+          Mantén pulsada la barrera para cubrirte y recargar.
         </p>
         {props.loading ? (
           <div className="progress" role="progressbar" aria-label="Cargando" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(props.progress * 100)}>
@@ -115,6 +116,10 @@ export function GameOverScreen({ summary, onRestart }: { summary: RunSummary; on
           <div>
             <dt>A la cabeza</dt>
             <dd>{summary.headshots}</dd>
+          </div>
+          <div className="wide">
+            <dt>Objetos esquivados o derribados</dt>
+            <dd>{summary.blocked}</dd>
           </div>
         </dl>
       </div>

@@ -213,7 +213,101 @@ button {
   outline-offset: 3px;
 }
 
+/* Munición: una muesca por bala; barra de recarga encima */
+.ammo {
+  position: relative;
+  flex: none;
+  padding: 0.35em 0.2em;
+}
+
+.pips {
+  display: flex;
+  gap: 0.22em;
+}
+
+.pips span {
+  width: 0.42em;
+  height: 1.15em;
+  border-radius: 2px 2px 1px 1px;
+  background: rgba(233, 228, 218, 0.18);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+
+.pips span.full {
+  background: linear-gradient(180deg, #f3c27a, var(--amber) 40%, var(--amber-deep));
+}
+
+.ammo.empty .pips span {
+  background: rgba(200, 53, 43, 0.45);
+  animation: blink 700ms steps(2) infinite;
+}
+
+.reload-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -0.35em;
+  height: 3px;
+  background: var(--amber);
+  transform-origin: left;
+  animation: reload 950ms linear forwards;
+}
+
+@keyframes reload {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 /* ---------- Avisos ---------- */
+.threat {
+  position: absolute;
+  top: 17%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.35em 0.9em;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 900;
+  font-size: 1.6em;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #1a1206;
+  background: var(--amber);
+  box-shadow: 0 0 30px rgba(232, 163, 61, 0.55);
+  animation: blink 360ms steps(2) infinite;
+}
+
+.cover-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--safe-bottom) + 4.1em);
+  text-align: center;
+  font-size: 0.72em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--bone);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+  opacity: 0;
+  transition: opacity 250ms;
+}
+
+.cover-hint.show,
+.cover-hint.on {
+  opacity: 0.9;
+}
+
+.cover-hint.on {
+  color: var(--amber);
+}
+
 .wave-banner {
   position: absolute;
   top: 30%;

@@ -11,6 +11,17 @@ export interface HudState {
   kills: number;
   /** Infectados vivos en la carretera. */
   alive: number;
+  /** Balas en el cargador y capacidad. */
+  ammo: number;
+  magazine: number;
+  /** A cubierto tras la barrera. */
+  covered: boolean;
+  /** Recargando (a cubierto con el cargador incompleto). */
+  reloading: boolean;
+  /** Hay un objeto a punto de salir o en el aire y no estás protegido. */
+  threat: boolean;
+  /** Aún no se ha usado la cobertura en esta partida. */
+  coverHint: boolean;
 }
 
 export interface RunSummary {
@@ -20,6 +31,8 @@ export interface RunSummary {
   shots: number;
   hits: number;
   headshots: number;
+  /** Objetos detenidos con la barrera o derribados en el aire. */
+  blocked: number;
   best: number;
   newBest: boolean;
 }

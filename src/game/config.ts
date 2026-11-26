@@ -4,7 +4,7 @@
  * Este módulo no depende de Phaser (lo usan también las pruebas).
  */
 
-export type InfectedKind = 'walker' | 'runner' | 'brute';
+export type InfectedKind = 'walker' | 'runner' | 'brute' | 'thrower';
 
 export interface InfectedStats {
   /** Puntos de vida (un disparo al cuerpo quita 1). */
@@ -57,6 +57,42 @@ export const GAME_CONFIG = {
     hurtGraceMs: 260,
   },
 
+  /** Pistola: cargador y recarga (solo se recarga a cubierto). */
+  weapon: {
+    magazine: 8,
+    /** Tiempo continuo a cubierto para recargar el cargador entero (ms). */
+    reloadMs: 950,
+  },
+
+  /** Cobertura tras la barrera de hormigón. */
+  cover: {
+    /** Zona táctil: desde esta Y del lienzo hacia abajo, mantener pulsado = cubrirse. */
+    zoneTop: 1090,
+    /** Borde superior de la barrera asomado / a cubierto (Y del lienzo). */
+    peekTop: 1150,
+    coverTop: 690,
+    /** Duración de la transición (ms). */
+    transitionMs: 170,
+    /** Fracción de la transición a partir de la cual los objetos ya rebotan en la barrera. */
+    safeAt: 0.6,
+  },
+
+  /** Objetos lanzados por el infectado lanzador. */
+  projectile: {
+    damage: 16,
+    /** Tiempo de vuelo (ms) desde que suelta el objeto hasta que llega. */
+    flightMs: 1250,
+    /** Preparación visible antes de lanzar (ms): el aviso para cubrirse. */
+    windupMs: 1000,
+    /** Pausa entre lanzamientos (ms). */
+    cooldownMs: 2600,
+    /** Distancia (m) a la que se detiene para lanzar. */
+    holdMin: 13,
+    holdMax: 19,
+    /** Se puede derribar en el aire de un disparo. */
+    shootable: true,
+  },
+
   spawn: {
     /** Distancia a la que aparecen (metros). */
     farDistance: 46,
@@ -80,12 +116,15 @@ export const GAME_CONFIG = {
     maxSpeedBonus: 0.6,
     /** Máximo de infectados vivos a la vez. */
     maxAlive: 9,
+    /** Máximo de lanzadores vivos a la vez. */
+    maxThrowers: 2,
   },
 
   infected: {
     walker: { hp: 3, speed: 1.9, damage: 12, attackEvery: 1.25, knockback: 0.55, sway: 0.05, height: 1, score: 100 },
     runner: { hp: 2, speed: 3.9, damage: 8, attackEvery: 0.9, knockback: 0.9, sway: 0.12, height: 0.86, score: 150 },
     brute: { hp: 8, speed: 1.15, damage: 22, attackEvery: 1.6, knockback: 0.22, sway: 0.03, height: 1.08, score: 300 },
+    thrower: { hp: 3, speed: 1.7, damage: 10, attackEvery: 1.3, knockback: 0.5, sway: 0.04, height: 1.02, score: 250 },
   } satisfies Record<InfectedKind, InfectedStats>,
 } as const;
 

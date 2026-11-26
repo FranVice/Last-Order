@@ -16,6 +16,7 @@ export class BootScene extends Phaser.Scene {
     this.load.image('infected-walker', 'infected-walker.png');
     this.load.image('infected-runner', 'infected-runner.png');
     this.load.image('infected-brute', 'infected-brute.png');
+    this.load.image('cover', 'cover-barrier.png');
   }
 
   create(): void {
@@ -32,6 +33,16 @@ export class BootScene extends Phaser.Scene {
     // Gota de lluvia.
     g.fillStyle(0xffffff, 1).fillRect(0, 0, 2, 26);
     g.generateTexture('drop', 2, 26);
+    g.clear();
+    // Piedra irregular con luz desde arriba (objeto lanzado).
+    const pts = [
+      [10, 34], [4, 22], [9, 9], [22, 3], [37, 6], [45, 18], [43, 32], [31, 41], [18, 42],
+    ].map(([x, y]) => new Phaser.Math.Vector2(x, y));
+    g.fillStyle(0x3a3631, 1).fillPoints(pts, true);
+    g.fillStyle(0x6b655c, 1).fillPoints(pts.slice(1, 6).concat([new Phaser.Math.Vector2(30, 22), new Phaser.Math.Vector2(16, 24)]), true);
+    g.fillStyle(0x8f887c, 1).fillCircle(20, 12, 4).fillCircle(30, 10, 3);
+    g.lineStyle(2, 0x1c1a17, 1).strokePoints(pts, true);
+    g.generateTexture('rock', 48, 46);
     g.destroy();
 
     // Viñeta roja de daño y destello del cañón con degradado radial (canvas).

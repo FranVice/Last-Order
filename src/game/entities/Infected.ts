@@ -4,17 +4,39 @@ import { project } from '../systems/perspective';
 import type { Box, Target } from '../systems/combat';
 
 /** Cajas de impacto normalizadas sobre cada sprite (0..1 desde la esquina superior izquierda). */
-const HITBOXES: Record<InfectedKind, { body: Box; head: Box }> = {
+const HITBOXES: Record<'walker' | 'runner' | 'brute', { body: Box; head: Box }> = {
   walker: { body: { x: 0.12, y: 0.13, w: 0.78, h: 0.87 }, head: { x: 0.46, y: 0.0, w: 0.33, h: 0.15 } },
   runner: { body: { x: 0.08, y: 0.14, w: 0.82, h: 0.86 }, head: { x: 0.6, y: 0.0, w: 0.27, h: 0.17 } },
   brute: { body: { x: 0.12, y: 0.12, w: 0.8, h: 0.88 }, head: { x: 0.66, y: 0.0, w: 0.32, h: 0.15 } },
 };
 
+/**
+ * Aspecto de cada tipo. El lanzador reutiliza la figura del caminante en espejo,
+ * con un tono frío y un objeto en la mano: se distingue por silueta y por lo que hace.
+ */
+const LOOK: Record<InfectedKind, { texture: string; box: keyof typeof HITBOXES; flip: boolean; color: [number, number, number] }> = {
+  walker: { texture: 'infected-walker', box: 'walker', flip: false, color: [232, 228, 222] },
+  runner: { texture: 'infected-runner', box: 'runner', flip: false, color: [232, 228, 222] },
+  brute: { texture: 'infected-brute', box: 'brute', flip: false, color: [232, 228, 222] },
+  thrower: { texture: 'infected-walker', box: 'walker', flip: true, color: [178, 196, 204] },
+};
+
 /** Altura real aproximada de una persona (m). */
 const BODY_METERS = 1.74;
 const FOG = Phaser.Display.Color.ValueToColor(0x6f7880);
+const P = GAME_CONFIG.projectile;
 
-export type InfectedState = 'walking' | 'attacking' | 'dying' | 'dead';
+export type InfectedState = 'walking' | 'attacking' | 'holding' | 'dying' | 'dead';
+
+/** Lo que pide un infectado a la escena en un paso de simulación. */
+export interface InfectedStep {
+  /** Golpe cuerpo a cuerpo al jugador. */
+  damage: number;
+  /** Empieza a preparar un lanzamiento (aviso). */
+  windup?: boolean;
+  /** Suelta un objeto desde esta posición de pantalla. */
+  release?: { x: number; y: number; distance: number; lane: number };
+}
 
 let nextId = 1;
 
@@ -24,6 +46,7 @@ export class Infected {
   readonly stats: InfectedStats;
   readonly sprite: Phaser.GameObjects.Image;
   private readonly ground: Phaser.GameObjects.Graphics;
+  private readonly rock: Phaser.GameObjects.Image | null = null;
   hp: number;
   distance: number;
   lane: number;
@@ -34,6 +57,10 @@ export class Infected {
   private nextAttackAt = 0;
   private flashUntil = 0;
   private lunge = 0;
+  private holdDistance: number;
+  private windupStart: number | null = null;
+  private nextThrowAt = 0;
+  private handEmptyUntil = 0;
 
   constructor(
     private scene: Phaser.Scene,
@@ -47,14 +74,21 @@ export class Infected {
     this.lane = lane;
     this.distance = GAME_CONFIG.spawn.farDistance;
     this.speed = this.stats.speed * speedMultiplier * (0.9 + Math.random() * 0.2);
+    this.holdDistance = P.holdMin + Math.random() * (P.holdMax - P.holdMin);
+    const look = LOOK[kind];
     this.ground = scene.add.graphics();
-    this.sprite = scene.add.image(0, 0, `infected-${kind}`).setOrigin(0.5, 1);
-    if (Math.random() < 0.5) this.sprite.setFlipX(false);
+    this.sprite = scene.add.image(0, 0, look.texture).setOrigin(0.5, 1).setFlipX(look.flip);
+    if (kind === 'thrower') this.rock = scene.add.image(0, 0, 'rock').setOrigin(0.5);
     this.layout(0);
   }
 
   get alive(): boolean {
-    return this.state === 'walking' || this.state === 'attacking';
+    return this.state === 'walking' || this.state === 'attacking' || this.state === 'holding';
+  }
+
+  /** Preparando un lanzamiento: el momento de cubrirse (o de abatirlo). */
+  get windingUp(): boolean {
+    return this.windupStart !== null;
   }
 
   /** Datos para la resolución del disparo (en coordenadas del lienzo). */
@@ -64,7 +98,7 @@ export class Infected {
     const h = s.displayHeight;
     const left = s.x - w * s.originX;
     const top = s.y - h;
-    const hb = HITBOXES[this.kind];
+    const hb = HITBOXES[LOOK[this.kind].box];
     const flip = s.flipX;
     const box = (b: Box): Box => ({
       x: left + (flip ? 1 - b.x - b.w : b.x) * w,
@@ -75,16 +109,19 @@ export class Infected {
     return { id: this.id, distance: this.distance, alive: this.alive, body: box(hb.body), head: box(hb.head) };
   }
 
-  /** Avanza la simulación. Devuelve el daño a aplicar al jugador en este paso (0 si ninguno). */
-  update(dtMs: number, now: number): number {
-    if (this.state === 'dead') return 0;
+  update(dtMs: number, now: number): InfectedStep {
+    const step: InfectedStep = { damage: 0 };
+    if (this.state === 'dead') return step;
     this.phase += dtMs * 0.001 * (this.kind === 'runner' ? 9 : this.kind === 'brute' ? 3.4 : 4.6);
-    let damage = 0;
     const atk = GAME_CONFIG.spawn.attackDistance;
 
     if (this.state === 'walking') {
       if (now >= this.staggerUntil) this.distance -= (this.speed * dtMs) / 1000;
-      if (this.distance <= atk) {
+      if (this.kind === 'thrower' && this.distance <= this.holdDistance) {
+        // El lanzador se planta a media distancia y lanza desde ahí.
+        this.state = 'holding';
+        this.nextThrowAt = Math.max(this.nextThrowAt, now + 350);
+      } else if (this.distance <= atk) {
         this.distance = atk;
         this.state = 'attacking';
         // Breve preparación antes del primer golpe: última oportunidad para reaccionar.
@@ -92,17 +129,29 @@ export class Infected {
       }
     } else if (this.state === 'attacking') {
       if (now >= this.nextAttackAt && now >= this.staggerUntil) {
-        damage = this.stats.damage;
+        step.damage = this.stats.damage;
         this.nextAttackAt = now + this.stats.attackEvery * 1000;
         this.lunge = 1;
+      }
+    } else if (this.state === 'holding') {
+      if (this.windupStart === null && now >= this.nextThrowAt && now >= this.staggerUntil) {
+        this.windupStart = now;
+        step.windup = true;
+      } else if (this.windupStart !== null && now - this.windupStart >= P.windupMs) {
+        this.windupStart = null;
+        this.nextThrowAt = now + P.cooldownMs;
+        this.handEmptyUntil = now + 700;
+        this.lunge = 0.7;
+        const hand = this.handPoint(1);
+        step.release = { x: hand.x, y: hand.y, distance: this.distance, lane: this.lane };
       }
     }
     this.lunge = Math.max(0, this.lunge - dtMs / 260);
     this.layout(now);
-    return damage;
+    return step;
   }
 
-  /** Recibe un impacto. Devuelve true si muere. */
+  /** Recibe un impacto. Devuelve true si muere. Interrumpe un lanzamiento en preparación. */
   hit(damage: number, now: number): boolean {
     if (!this.alive) return false;
     this.hp -= damage;
@@ -111,6 +160,10 @@ export class Infected {
     if (this.state === 'attacking') {
       // Un impacto le hace retroceder y retrasa su siguiente golpe.
       this.state = 'walking';
+    }
+    if (this.windupStart !== null) {
+      this.windupStart = null;
+      this.nextThrowAt = now + 900;
     }
     this.distance = Math.min(GAME_CONFIG.spawn.farDistance, this.distance + this.stats.knockback);
     if (this.hp <= 0) {
@@ -121,9 +174,23 @@ export class Infected {
     return false;
   }
 
+  /** Posición de la mano con el objeto: 0 = abajo, 1 = alzado sobre la cabeza. */
+  private handPoint(raise: number): { x: number; y: number } {
+    const s = this.sprite;
+    const w = s.displayWidth;
+    const h = s.displayHeight;
+    const left = s.x - w / 2;
+    const top = s.y - h;
+    const nx = Phaser.Math.Linear(0.1, 0.3, raise);
+    const ny = Phaser.Math.Linear(0.56, -0.04, raise);
+    return { x: left + nx * w, y: top + ny * h };
+  }
+
   private die(): void {
     this.state = 'dying';
+    this.windupStart = null;
     this.ground.clear();
+    this.rock?.setVisible(false);
     const s = this.sprite;
     s.setTint(0x7a2a24);
     const dir = this.lane >= 0 ? 1 : -1;
@@ -141,16 +208,17 @@ export class Infected {
   private layout(now: number): void {
     if (this.state === 'dying' || this.state === 'dead') return;
     const st = this.stats;
-    const sway = Math.sin(this.phase * 0.5) * st.sway;
+    const holding = this.state === 'holding';
+    const sway = Math.sin(this.phase * 0.5) * st.sway * (holding ? 0.4 : 1);
     const p = project(this.distance, this.lane + sway);
     const s = this.sprite;
     const h = BODY_METERS * st.height * p.pxPerMeter;
     const scale = h / s.height;
-    const bob = Math.abs(Math.sin(this.phase)) * h * 0.012;
+    const bob = Math.abs(Math.sin(this.phase)) * h * (holding ? 0.004 : 0.012);
     const lungeScale = 1 + this.lunge * 0.09;
     s.setScale(scale * lungeScale * (1 + Math.sin(this.phase * 2) * 0.008), scale * lungeScale);
     s.setPosition(p.x, p.y - bob + this.lunge * h * 0.04);
-    s.setAngle(Math.sin(this.phase) * (this.kind === 'runner' ? 4 : 2.5));
+    s.setAngle(Math.sin(this.phase) * (this.kind === 'runner' ? 4 : holding ? 1.2 : 2.5) + (this.windingUp ? -4 : 0));
     s.setDepth(1000 - this.distance * 10);
     this.ground.setDepth(s.depth - 0.5);
 
@@ -160,21 +228,59 @@ export class Infected {
     if (now < this.flashUntil) {
       s.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     } else {
-      const c = Phaser.Display.Color.Interpolate.ColorWithColor(new Phaser.Display.Color(232, 228, 222), FOG, 100, far * 100);
+      let [r, g, b] = LOOK[this.kind].color;
+      if (this.windupStart !== null) {
+        // Preparando un lanzamiento: la figura se tiñe de ámbar y late.
+        const k = 0.5 + 0.5 * Math.sin(now / 70);
+        r = Phaser.Math.Linear(r, 255, 0.55 * k);
+        g = Phaser.Math.Linear(g, 190, 0.45 * k);
+        b = Phaser.Math.Linear(b, 90, 0.6 * k);
+      }
+      const c = Phaser.Display.Color.Interpolate.ColorWithColor(new Phaser.Display.Color(r, g, b), FOG, 100, far * 100 * (this.windupStart !== null ? 0.4 : 1));
       s.setTint(Phaser.Display.Color.GetColor(c.r, c.g, c.b)).setTintMode(Phaser.TintModes.MULTIPLY);
     }
 
-    // Sombra en el suelo y aviso rojo cuando está a punto de golpear.
-    const g = this.ground;
-    g.clear();
+    // Objeto en la mano del lanzador: se alza durante la preparación.
+    if (this.rock) {
+      const raise = this.windupStart === null ? 0 : Phaser.Math.Easing.Back.Out(Math.min(1, (now - this.windupStart) / (P.windupMs * 0.55)));
+      const hand = this.handPoint(raise);
+      this.rock
+        .setVisible(now >= this.handEmptyUntil)
+        .setPosition(hand.x, hand.y)
+        .setScale(Math.max((h / 520) * 0.9, 0.5))
+        .setAngle(this.phase * 20)
+        .setAlpha(s.alpha)
+        .setDepth(s.depth + 0.2);
+    }
+
+    // Sombra en el suelo, aviso rojo cuando va a golpear y ámbar cuando va a lanzar.
+    const gr = this.ground;
+    gr.clear();
     const shadowW = h * 0.42;
-    g.fillStyle(0x000000, 0.45 * (1 - far));
-    g.fillEllipse(p.x, p.y, shadowW, shadowW * 0.22);
+    gr.fillStyle(0x000000, 0.45 * (1 - far));
+    gr.fillEllipse(p.x, p.y, shadowW, shadowW * 0.22);
     if (this.distance < 7) {
       const danger = 1 - (this.distance - GAME_CONFIG.spawn.attackDistance) / (7 - GAME_CONFIG.spawn.attackDistance);
       const pulse = 0.55 + 0.45 * Math.sin(now / 90);
-      g.lineStyle(Math.max(2, h * 0.008), 0xd6342b, Phaser.Math.Clamp(danger, 0, 1) * pulse * 0.85);
-      g.strokeEllipse(p.x, p.y, shadowW * 1.25, shadowW * 0.3);
+      gr.lineStyle(Math.max(2, h * 0.008), 0xd6342b, Phaser.Math.Clamp(danger, 0, 1) * pulse * 0.85);
+      gr.strokeEllipse(p.x, p.y, shadowW * 1.25, shadowW * 0.3);
+    }
+    if (this.windupStart !== null) {
+      const k = Math.min(1, (now - this.windupStart) / P.windupMs);
+      const pulse = 0.6 + 0.4 * Math.sin(now / 60);
+      const top = s.y - s.displayHeight;
+      const cx = s.x;
+      const r = Math.max(17, h * 0.07);
+      // Indicador sobre la cabeza que se llena: cuando se cierra, el objeto sale.
+      gr.lineStyle(Math.max(3, r * 0.22), 0x2b1a06, 0.7);
+      gr.strokeCircle(cx, top - r * 1.8, r);
+      gr.lineStyle(Math.max(3, r * 0.22), 0xf2a33a, pulse);
+      gr.beginPath();
+      gr.arc(cx, top - r * 1.8, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k, false);
+      gr.strokePath();
+      gr.fillStyle(0xf2a33a, pulse);
+      gr.fillRect(cx - r * 0.12, top - r * 2.35, r * 0.24, r * 0.7);
+      gr.fillCircle(cx, top - r * 1.38, r * 0.13);
     }
   }
 
@@ -183,5 +289,6 @@ export class Infected {
     this.state = 'dead';
     this.sprite.destroy();
     this.ground.destroy();
+    this.rock?.destroy();
   }
 }

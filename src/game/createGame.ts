@@ -84,7 +84,8 @@ export function createGame(parent: HTMLElement): GameController {
       targets: () => play()?.targets() ?? [],
       listeners: () => events.listenerCount(),
       damage: (n: number) => play()?.debugDamage(n),
-      sceneStatus: () => ({ status: play()?.sys.settings.status, active: play()?.sys.settings.active, loop: game.loop.running, frame: game.loop.frame, scenes: game.scene.getScenes(false).map((s) => s.sys.settings.key + ':' + s.sys.settings.status) }),
+      spawn: (kind: 'walker' | 'runner' | 'brute' | 'thrower', distance: number, lane = 0) => play()?.debugSpawn(kind, distance, lane),
+      projectiles: () => play()?.projectilesInfo() ?? [],
       gameEventListeners: () => game.events.listenerCount('lo:begin'),
       instances: () => document.querySelectorAll('canvas').length,
       /** Convierte coordenadas del lienzo en coordenadas de la página. */

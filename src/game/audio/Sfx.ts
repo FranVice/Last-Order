@@ -158,6 +158,49 @@ export class Sfx {
     this.tone({ dur: 2.2, gain: 0.1, type: 'sawtooth', freq: 146, freqEnd: 60, lowpass: 400 });
   }
 
+  /** Gatillo sin balas. */
+  dryFire(): void {
+    this.tone({ dur: 0.05, gain: 0.25, type: 'square', freq: 1800, freqEnd: 1200, lowpass: 4000 });
+    this.noiseBurst({ dur: 0.04, gain: 0.18, type: 'highpass', freq: 3500 });
+  }
+
+  /** Recarga completada: cargador dentro y corredera. */
+  reload(): void {
+    this.noiseBurst({ dur: 0.06, gain: 0.35, type: 'bandpass', freq: 2200, q: 2 });
+    this.tone({ dur: 0.05, gain: 0.2, type: 'square', freq: 900, freqEnd: 600, lowpass: 2500 });
+    this.noiseBurst({ at: 0.16, dur: 0.09, gain: 0.4, type: 'bandpass', freq: 1500, q: 1.5 });
+    this.tone({ at: 0.17, dur: 0.06, gain: 0.25, type: 'square', freq: 700, freqEnd: 420, lowpass: 2000 });
+  }
+
+  /** Agacharse tras la barrera / asomarse. */
+  cover(down: boolean): void {
+    this.noiseBurst({ dur: 0.16, gain: 0.12, type: 'bandpass', freq: down ? 500 : 800, q: 0.8 });
+  }
+
+  /** El lanzador prepara un objeto: gruñido corto y áspero. */
+  windup(pan = 0): void {
+    this.tone({ dur: 0.45, gain: 0.2, type: 'sawtooth', freq: 160, freqEnd: 240, pan, lowpass: 900 });
+    this.noiseBurst({ dur: 0.35, gain: 0.12, type: 'bandpass', freq: 900, q: 2, pan });
+  }
+
+  /** Objeto en el aire. */
+  whoosh(pan = 0): void {
+    this.noiseBurst({ dur: 0.9, gain: 0.14, type: 'bandpass', freq: 300, freqEnd: 1400, q: 2.5, pan });
+  }
+
+  /** El objeto rebota en el hormigón. */
+  block(): void {
+    this.tone({ dur: 0.2, gain: 0.55, type: 'triangle', freq: 180, freqEnd: 70, lowpass: 1200 });
+    this.noiseBurst({ dur: 0.25, gain: 0.45, type: 'lowpass', freq: 2500, freqEnd: 400 });
+    this.noiseBurst({ at: 0.08, dur: 0.4, gain: 0.12, type: 'highpass', freq: 2500 });
+  }
+
+  /** El objeto se rompe de un disparo en el aire. */
+  shatter(pan = 0): void {
+    this.noiseBurst({ dur: 0.3, gain: 0.4, type: 'highpass', freq: 2000, pan });
+    this.tone({ dur: 0.12, gain: 0.15, type: 'triangle', freq: 900, freqEnd: 300, pan });
+  }
+
   /** Viento continuo de montaña. */
   startAmbient(): void {
     const n = this.nodes();

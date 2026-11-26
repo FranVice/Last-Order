@@ -37,9 +37,12 @@ test('oleadas: crecen en número y cadencia', () => {
 test('oleadas: la primera solo trae caminantes y luego entran los demás', () => {
   assert.ok(planWave(1).spawns.every((s) => s.kind === 'walker'));
   assert.ok(planWave(2).spawns.some((s) => s.kind === 'runner'));
-  assert.ok(planWave(3).spawns.some((s) => s.kind === 'brute'));
+  assert.ok(planWave(3).spawns.some((s) => s.kind === 'thrower'));
+  assert.ok(planWave(3).spawns.every((s) => s.kind !== 'brute'));
+  assert.ok(planWave(4).spawns.some((s) => s.kind === 'brute'));
   const s = kindShares(10);
-  assert.ok(Math.abs(s.walker + s.runner + s.brute - 1) < 1e-9);
+  assert.ok(Math.abs(s.walker + s.runner + s.thrower + s.brute - 1) < 1e-9);
+  assert.ok(s.walker > 0.25);
 });
 
 test('oleadas: deterministas y con carriles dentro de rango', () => {
@@ -84,4 +87,43 @@ test('jugador: daño con invulnerabilidad breve y sin bajar de cero', () => {
 test('arma: cadencia mínima', () => {
   assert.equal(canFire(0, GAME_CONFIG.player.fireCooldownMs - 1), false);
   assert.equal(canFire(0, GAME_CONFIG.player.fireCooldownMs), true);
+});
+
+import { stepCover, isProtected, canShootFromCover, fullMagazine, spendRound, stepReload, projectileDamage, type CoverState } from '../src/game/systems/cover.ts';
+
+test('cobertura: transición gradual al mantener y al soltar', () => {
+  const c: CoverState = { held: true, t: 0 };
+  stepCover(c, GAME_CONFIG.cover.transitionMs / 2);
+  assert.ok(c.t > 0.4 && c.t < 0.6);
+  assert.equal(canShootFromCover(c), false);
+  stepCover(c, GAME_CONFIG.cover.transitionMs);
+  assert.equal(c.t, 1);
+  assert.equal(isProtected(c), true);
+  c.held = false;
+  stepCover(c, GAME_CONFIG.cover.transitionMs * 2);
+  assert.equal(c.t, 0);
+  assert.equal(canShootFromCover(c), true);
+});
+
+test('cobertura: los objetos rebotan solo si ya está protegido', () => {
+  assert.equal(projectileDamage({ held: false, t: 0 }), GAME_CONFIG.projectile.damage);
+  assert.equal(projectileDamage({ held: true, t: 0.2 }), GAME_CONFIG.projectile.damage);
+  assert.equal(projectileDamage({ held: true, t: 1 }), 0);
+});
+
+test('cargador: se vacía y solo recarga a cubierto el tiempo completo', () => {
+  const m = fullMagazine();
+  for (let i = 0; i < GAME_CONFIG.weapon.magazine; i++) assert.equal(spendRound(m), true);
+  assert.equal(spendRound(m), false);
+  const out: CoverState = { held: false, t: 0 };
+  assert.equal(stepReload(m, out, 5000), false);
+  assert.equal(m.rounds, 0);
+  const inCover: CoverState = { held: true, t: 1 };
+  assert.equal(stepReload(m, inCover, GAME_CONFIG.weapon.reloadMs - 10), false);
+  // Asomarse antes de terminar pierde el progreso.
+  stepReload(m, out, 16);
+  assert.equal(m.reloadMs, 0);
+  stepReload(m, inCover, GAME_CONFIG.weapon.reloadMs - 10);
+  assert.equal(stepReload(m, inCover, 20), true);
+  assert.equal(m.rounds, GAME_CONFIG.weapon.magazine);
 });

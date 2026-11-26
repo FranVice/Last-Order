@@ -1,7 +1,7 @@
 /* Service worker de Last Order: juego disponible sin conexión tras la primera visita.
  * - Recursos estáticos con huella (/_next/static, /assets, /icons): primero caché.
  * - Navegación: primero red; si no hay conexión, la última página guardada. */
-const VERSION = 'lo-v0.1.0';
+const VERSION = 'lo-v0.2.0';
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 const PRECACHE = [
@@ -12,6 +12,7 @@ const PRECACHE = [
   '/assets/infected-walker.png',
   '/assets/infected-runner.png',
   '/assets/infected-brute.png',
+  '/assets/cover-barrier.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
 ];

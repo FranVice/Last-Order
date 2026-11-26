@@ -44,11 +44,15 @@ export function speedMultiplier(wave: number): number {
   return 1 + Math.min(W.maxSpeedBonus, W.speedPerWave * (wave - 1));
 }
 
-/** Proporción de corredores y brutos según la oleada. La primera solo trae caminantes. */
+/**
+ * Proporción de cada tipo según la oleada. La 1 solo trae caminantes; la 2
+ * presenta a la corredora, la 3 al lanzador (obliga a cubrirse) y la 4 al bruto.
+ */
 export function kindShares(wave: number): Record<InfectedKind, number> {
-  const runner = wave < 2 ? 0 : Math.min(0.35, 0.12 * (wave - 1));
-  const brute = wave < 3 ? 0 : Math.min(0.22, 0.08 * (wave - 2));
-  return { walker: 1 - runner - brute, runner, brute };
+  const runner = wave < 2 ? 0 : Math.min(0.32, 0.12 * (wave - 1));
+  const thrower = wave < 3 ? 0 : Math.min(0.18, 0.07 * (wave - 2));
+  const brute = wave < 4 ? 0 : Math.min(0.2, 0.08 * (wave - 3));
+  return { walker: 1 - runner - thrower - brute, runner, thrower, brute };
 }
 
 export function planWave(wave: number, seed = wave * 7919): WavePlan {
@@ -62,7 +66,8 @@ export function planWave(wave: number, seed = wave * 7919): WavePlan {
   // Se garantiza al menos un tipo nuevo cuando aparece por primera vez.
   const forced: InfectedKind[] = [];
   if (wave === 2) forced.push('runner');
-  if (wave === 3) forced.push('brute');
+  if (wave === 3) forced.push('thrower');
+  if (wave === 4) forced.push('brute');
 
   let lastLane = 0;
   for (let i = 0; i < count; i++) {
@@ -71,7 +76,15 @@ export function planWave(wave: number, seed = wave * 7919): WavePlan {
     if (f) kind = f;
     else {
       const r = rng();
-      kind = r < shares.brute ? 'brute' : r < shares.brute + shares.runner ? 'runner' : 'walker';
+      let acc = 0;
+      kind = 'walker';
+      for (const k of ['brute', 'thrower', 'runner'] as const) {
+        acc += shares[k];
+        if (r < acc) {
+          kind = k;
+          break;
+        }
+      }
     }
     // Carriles alternos para que no se tapen unos a otros.
     let lane = (rng() * 2 - 1) * spread;
