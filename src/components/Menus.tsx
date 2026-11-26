@@ -24,25 +24,25 @@ export function TitleScreen(props: {
   progress: number;
   best: number;
   muted: boolean;
+  introSeen: boolean;
   onStart: () => void;
+  onWatchIntro: () => void;
   onToggleMute: () => void;
 }) {
   const startRef = useAutoFocus<HTMLButtonElement>(!props.loading);
   return (
     <section className="menu title-screen" aria-label="Inicio">
       <div>
-        <p className="kicker">Carretera de servicio · Km 14</p>
+        <p className="kicker">Misión 1 · Carretera de servicio</p>
         <h1 className="logo">
           Last <span>Order</span>
         </h1>
       </div>
       <div className="menu-actions">
         <p className="hint">
-          Toca a un infectado para disparar; a la cabeza hace más daño.
+          Toca para disparar. Arma y recarga abajo a la izquierda; cuchillo abajo a la derecha.
           <br />
-          Mantén pulsada la barrera para cubrirte y recargar.
-          <br />
-          Entre oleadas, desliza hacia arriba para avanzar.
+          Mantén la barrera para cubrirte.
         </p>
         {props.loading ? (
           <div className="progress" role="progressbar" aria-label="Cargando" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(props.progress * 100)}>
@@ -50,10 +50,13 @@ export function TitleScreen(props: {
           </div>
         ) : null}
         <button ref={startRef} type="button" className="btn primary" onClick={props.onStart} disabled={props.loading}>
-          {props.loading ? 'Cargando…' : 'Empezar'}
+          {props.loading ? 'Cargando…' : props.introSeen ? 'Empezar misión' : 'Empezar'}
         </button>
         <div className="row">
-          <span className="best-badge">{props.best > 0 ? `Mejor: ${props.best.toLocaleString('es-ES')}` : ' '}</span>
+          <button type="button" className="small-link" onClick={props.onWatchIntro} disabled={props.loading}>
+            ▶ Ver introducción
+          </button>
+          <span className="best-badge">{props.best > 0 ? `Mejor: ${props.best.toLocaleString('es-ES')}` : ''}</span>
           <button type="button" className="icon-btn" onClick={props.onToggleMute} aria-label={props.muted ? 'Activar sonido' : 'Silenciar'} aria-pressed={props.muted}>
             <SoundIcon muted={props.muted} />
           </button>
@@ -63,7 +66,7 @@ export function TitleScreen(props: {
   );
 }
 
-export function PauseScreen(props: { muted: boolean; onResume: () => void; onRestart: () => void; onToggleMute: () => void }) {
+export function PauseScreen(props: { muted: boolean; onResume: () => void; onRestart: () => void; onMenu: () => void; onToggleMute: () => void }) {
   const ref = useAutoFocus<HTMLButtonElement>();
   return (
     <section className="menu dim" aria-label="Pausa">
@@ -72,32 +75,50 @@ export function PauseScreen(props: { muted: boolean; onResume: () => void; onRes
         <h2 className="logo" style={{ fontSize: '4em' }}>
           Pausa
         </h2>
+        <p className="hint" style={{ textAlign: 'left', marginTop: '1.4em' }}>
+          Escritorio: clic = disparar · Q = arma · R = recargar · F = cuchillo · Espacio = cubrirse · W = avanzar
+        </p>
       </div>
       <div className="menu-actions">
         <button ref={ref} type="button" className="btn primary" onClick={props.onResume}>
           Reanudar
         </button>
         <button type="button" className="btn" onClick={props.onRestart}>
-          Reiniciar
+          Reiniciar misión
         </button>
-        <button type="button" className="btn" onClick={props.onToggleMute} aria-pressed={props.muted}>
-          {props.muted ? 'Activar sonido' : 'Silenciar'}
-        </button>
+        <div className="row">
+          <button type="button" className="small-link" onClick={props.onMenu}>
+            Menú principal
+          </button>
+          <button type="button" className="small-link" onClick={props.onToggleMute} aria-pressed={props.muted}>
+            {props.muted ? 'Activar sonido' : 'Silenciar'}
+          </button>
+        </div>
       </div>
     </section>
   );
 }
 
-export function GameOverScreen({ summary, onRestart }: { summary: RunSummary; onRestart: () => void }) {
+export function GameOverScreen({ summary, onRestart, onMenu }: { summary: RunSummary; onRestart: () => void; onMenu: () => void }) {
   const ref = useAutoFocus<HTMLButtonElement>();
   const accuracy = summary.shots ? Math.round((summary.hits / summary.shots) * 100) : 0;
+  const won = summary.outcome === 'complete';
   return (
-    <section className="menu over" aria-label="Fin de partida">
+    <section className={`menu over${won ? ' won' : ''}`} aria-label={won ? 'Misión completada' : 'Fin de partida'}>
       <div>
-        <p className="kicker">Fin de la partida</p>
+        <p className="kicker">{won ? 'Misión 1 · Carretera de servicio' : 'Fin de la partida'}</p>
         <h2 className="over-title">
-          Has <span>caído</span>
+          {won ? (
+            <>
+              Misión <span className="ok">completada</span>
+            </>
+          ) : (
+            <>
+              Has <span>caído</span>
+            </>
+          )}
         </h2>
+        {won ? <p className="hint" style={{ textAlign: 'left', marginTop: '0.8em' }}>La carretera hasta la caseta está despejada. La radio sigue en silencio.</p> : null}
         <dl className="stats">
           <div className="wide">
             <dt>Puntos {summary.newBest ? '· nuevo récord' : ''}</dt>
@@ -105,7 +126,9 @@ export function GameOverScreen({ summary, onRestart }: { summary: RunSummary; on
           </div>
           <div>
             <dt>Oleada</dt>
-            <dd>{summary.wave}</dd>
+            <dd>
+              {summary.wave} / {summary.totalWaves}
+            </dd>
           </div>
           <div>
             <dt>Abatidos</dt>
@@ -120,19 +143,22 @@ export function GameOverScreen({ summary, onRestart }: { summary: RunSummary; on
             <dd>{summary.headshots}</dd>
           </div>
           <div>
-            <dt>Posición alcanzada</dt>
-            <dd>{summary.reached} / 3</dd>
+            <dt>Con cuchillo</dt>
+            <dd>{summary.knifeKills}</dd>
           </div>
           <div>
-            <dt>Objetos esquivados o derribados</dt>
-            <dd>{summary.blocked}</dd>
+            <dt>Posición</dt>
+            <dd>{summary.reached} / 3</dd>
           </div>
         </dl>
       </div>
       <div className="menu-actions">
         <p className="hint">Mejor puntuación: {summary.best.toLocaleString('es-ES')}</p>
         <button ref={ref} type="button" className="btn primary" onClick={onRestart}>
-          Reintentar
+          {won ? 'Repetir misión' : 'Reintentar'}
+        </button>
+        <button type="button" className="small-link" onClick={onMenu}>
+          Menú principal
         </button>
       </div>
     </section>

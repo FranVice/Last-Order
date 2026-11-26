@@ -30,8 +30,10 @@ export type InfectedState = 'walking' | 'attacking' | 'holding' | 'dying' | 'dea
 
 /** Lo que pide un infectado a la escena en un paso de simulación. */
 export interface InfectedStep {
-  /** Golpe cuerpo a cuerpo al jugador. */
+  /** Golpe cuerpo a cuerpo al jugador (se aplica una sola vez por embestida). */
   damage: number;
+  /** Empieza a preparar una embestida (aviso visible). */
+  prep?: boolean;
   /** Empieza a preparar un lanzamiento (aviso). */
   windup?: boolean;
   /** Suelta un objeto desde esta posición de pantalla. */
@@ -54,7 +56,10 @@ export class Infected {
   private speed: number;
   private phase = Math.random() * Math.PI * 2;
   private staggerUntil = 0;
-  private nextAttackAt = 0;
+  /** Embestida: preparación (con su inicio) o recuperación hasta un instante. */
+  private meleePhase: 'prep' | 'recover' = 'prep';
+  private prepStart = 0;
+  private recoverUntil = 0;
   private flashUntil = 0;
   private lunge = 0;
   private holdDistance: number;
@@ -93,6 +98,17 @@ export class Infected {
     return this.windupStart !== null;
   }
 
+  /** Progreso 0..1 de la embestida en preparación, o null si no está preparando. */
+  meleePrep(now: number): number | null {
+    if (this.state !== 'attacking' || this.meleePhase !== 'prep') return null;
+    return Phaser.Math.Clamp((now - this.prepStart) / this.stats.prepMs, 0, 1);
+  }
+
+  /** Dentro del alcance del cuchillo. */
+  get inKnifeRange(): boolean {
+    return this.alive && this.distance <= GAME_CONFIG.weapons.knife.range;
+  }
+
   /** Datos para la resolución del disparo (en coordenadas del lienzo). */
   target(): Target {
     const s = this.sprite;
@@ -126,14 +142,22 @@ export class Infected {
       } else if (this.distance <= atk) {
         this.distance = atk;
         this.state = 'attacking';
-        // Breve preparación antes del primer golpe: última oportunidad para reaccionar.
-        this.nextAttackAt = now + 380;
+        this.startPrep(now);
+        step.prep = true;
       }
     } else if (this.state === 'attacking') {
-      if (now >= this.nextAttackAt && now >= this.staggerUntil) {
+      if (now < this.staggerUntil) {
+        // Tambaleándose: la preparación se reinicia al recuperarse.
+        this.prepStart = Math.max(this.prepStart, now);
+      } else if (this.meleePhase === 'prep' && now - this.prepStart >= this.stats.prepMs) {
+        // Embestida completada: un golpe y a recuperarse.
         step.damage = this.stats.damage;
-        this.nextAttackAt = now + this.stats.attackEvery * 1000;
+        this.meleePhase = 'recover';
+        this.recoverUntil = now + this.stats.attackEvery * 1000;
         this.lunge = 1;
+      } else if (this.meleePhase === 'recover' && now >= this.recoverUntil) {
+        this.startPrep(now);
+        step.prep = true;
       }
     } else if (this.state === 'holding') {
       if (this.windupStart === null && now >= this.nextThrowAt && now >= this.staggerUntil) {
@@ -153,21 +177,38 @@ export class Infected {
     return step;
   }
 
+  private startPrep(now: number): void {
+    this.meleePhase = 'prep';
+    this.prepStart = now;
+  }
+
+  /**
+   * Cuchillazo: daño, retroceso y tambaleo. Interrumpe la embestida en
+   * preparación (el golpe se cancela). Devuelve true si muere.
+   */
+  knifeHit(now: number): boolean {
+    if (!this.alive) return false;
+    const k = GAME_CONFIG.weapons.knife;
+    const died = this.hit(k.damage, now, k.knockback);
+    if (!died) this.staggerUntil = now + k.staggerMs;
+    return died;
+  }
+
   /** Recibe un impacto. Devuelve true si muere. Interrumpe un lanzamiento en preparación. */
-  hit(damage: number, now: number): boolean {
+  hit(damage: number, now: number, knockback: number = this.stats.knockback): boolean {
     if (!this.alive) return false;
     this.hp -= damage;
     this.flashUntil = now + 70;
     this.staggerUntil = now + (this.kind === 'brute' ? 120 : 260);
-    if (this.state === 'attacking') {
-      // Un impacto le hace retroceder y retrasa su siguiente golpe.
+    if (this.state === 'attacking' && knockback > 0.05) {
+      // Un impacto le hace retroceder: la embestida en curso se pierde.
       this.state = 'walking';
     }
     if (this.windupStart !== null) {
       this.windupStart = null;
       this.nextThrowAt = now + 900;
     }
-    this.distance = Math.min(GAME_CONFIG.spawn.farDistance, this.distance + this.stats.knockback);
+    this.distance = Math.min(GAME_CONFIG.spawn.farDistance + 20, this.distance + knockback);
     if (this.hp <= 0) {
       this.die();
       return true;
@@ -217,10 +258,11 @@ export class Infected {
     const h = BODY_METERS * st.height * p.pxPerMeter;
     const scale = h / s.height;
     const bob = Math.abs(Math.sin(this.phase)) * h * (holding ? 0.004 : 0.012);
-    const lungeScale = 1 + this.lunge * 0.09;
+    const prep = this.meleePrep(now);
+    const lungeScale = 1 + this.lunge * 0.09 + (prep ?? 0) * 0.07;
     s.setScale(scale * lungeScale * (1 + Math.sin(this.phase * 2) * 0.008), scale * lungeScale);
     s.setPosition(p.x, p.y - bob + this.lunge * h * 0.04);
-    s.setAngle(Math.sin(this.phase) * (this.kind === 'runner' ? 4 : holding ? 1.2 : 2.5) + (this.windingUp ? -4 : 0));
+    s.setAngle(Math.sin(this.phase) * (this.kind === 'runner' ? 4 : holding ? 1.2 : 2.5) + (this.windingUp ? -4 : 0) + (prep ?? 0) * 5);
     s.setDepth(1000 - this.distance * 10);
     this.ground.setDepth(s.depth - 0.5);
 
@@ -231,6 +273,12 @@ export class Infected {
       s.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     } else {
       let [r, g, b] = LOOK[this.kind].color;
+      if (prep !== null) {
+        // Preparando la embestida: se tiñe de rojo y late cada vez más rápido.
+        const k = 0.5 + 0.5 * Math.sin(now / (90 - prep * 50));
+        g = Phaser.Math.Linear(g, 120, 0.5 * k * (0.4 + prep));
+        b = Phaser.Math.Linear(b, 110, 0.5 * k * (0.4 + prep));
+      }
       if (this.windupStart !== null) {
         // Preparando un lanzamiento: la figura se tiñe de ámbar y late.
         const k = 0.5 + 0.5 * Math.sin(now / 70);
@@ -267,6 +315,7 @@ export class Infected {
       gr.lineStyle(Math.max(2, h * 0.008), 0xd6342b, Phaser.Math.Clamp(danger, 0, 1) * pulse * 0.85);
       gr.strokeEllipse(p.x, p.y, shadowW * 1.25, shadowW * 0.3);
     }
+    if (prep !== null) this.drawIndicator(gr, prep, 0xe03a2f, h, now);
     if (this.windupStart !== null) {
       const k = Math.min(1, (now - this.windupStart) / P.windupMs);
       const pulse = 0.6 + 0.4 * Math.sin(now / 60);
@@ -284,6 +333,24 @@ export class Infected {
       gr.fillRect(cx - r * 0.12, top - r * 2.35, r * 0.24, r * 0.7);
       gr.fillCircle(cx, top - r * 1.38, r * 0.13);
     }
+  }
+
+  /** Indicador circular sobre la cabeza que se llena: al cerrarse llega el golpe. */
+  private drawIndicator(gr: Phaser.GameObjects.Graphics, k: number, color: number, h: number, now: number): void {
+    const s = this.sprite;
+    const pulse = 0.6 + 0.4 * Math.sin(now / 55);
+    const r = Phaser.Math.Clamp(h * 0.05, 18, 34);
+    const cx = s.x;
+    const cy = Math.max(r * 2.2, s.y - s.displayHeight - r * 1.8);
+    gr.lineStyle(Math.max(4, r * 0.24), 0x1a0606, 0.7);
+    gr.strokeCircle(cx, cy, r);
+    gr.lineStyle(Math.max(4, r * 0.24), color, pulse);
+    gr.beginPath();
+    gr.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k, false);
+    gr.strokePath();
+    gr.fillStyle(color, pulse);
+    gr.fillRect(cx - r * 0.12, cy - r * 0.55, r * 0.24, r * 0.7);
+    gr.fillCircle(cx, cy + r * 0.42, r * 0.13);
   }
 
   destroy(): void {

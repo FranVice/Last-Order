@@ -4,6 +4,7 @@ import { Emitter, type GameController, type GameEvents } from './bridge';
 import { Sfx } from './audio/Sfx';
 import { BootScene } from './scenes/BootScene';
 import { PlayScene } from './scenes/PlayScene';
+import { IntroScene } from './scenes/IntroScene';
 
 /**
  * Crea la instancia de Phaser dentro de `parent` y devuelve el controlador que
@@ -30,7 +31,8 @@ export function createGame(parent: HTMLElement): GameController {
     render: { antialias: true, powerPreference: 'high-performance' },
     fps: { target: 60, smoothStep: true },
     banner: false,
-    scene: [BootScene, PlayScene],
+    // La intro va después de Play: se dibuja encima y Play espera debajo con el mismo encuadre.
+    scene: [BootScene, PlayScene, IntroScene],
     callbacks: {
       preBoot: (g) => {
         g.registry.set('events', events);
@@ -44,20 +46,57 @@ export function createGame(parent: HTMLElement): GameController {
   });
 
   const play = () => game.scene.getScene('Play') as PlayScene | null;
+  const intro = () => game.scene.getScene('Intro') as IntroScene | null;
+  const introRunning = () => game.scene.isActive('Intro');
   let destroyed = false;
+  /** La misión arrancará cuando la intro termine o se salte (una sola vez). */
+  let beginAfterIntro = false;
+  events.on('introEnd', () => {
+    if (!beginAfterIntro) return;
+    beginAfterIntro = false;
+    game.events.emit('lo:begin');
+  });
+  const stopIntro = () => {
+    beginAfterIntro = false;
+    if (introRunning()) game.scene.stop('Intro');
+    sfx.stopIntro();
+  };
 
   const controller: GameController = {
     events,
-    start() {
+    startMission({ intro: withIntro }) {
       sfx.unlock();
-      game.events.emit('lo:begin');
+      sfx.resume();
+      if (introRunning()) return;
+      if (withIntro) {
+        beginAfterIntro = true;
+        game.scene.start('Intro');
+      } else game.events.emit('lo:begin');
+    },
+    skipIntro() {
+      if (introRunning()) intro()?.finish();
     },
     restart() {
       sfx.unlock();
+      stopIntro();
       const scene = play();
       if (!scene) return;
       sfx.resume();
       scene.scene.restart({ autostart: true });
+    },
+    toMenu() {
+      stopIntro();
+      sfx.resume();
+      play()?.scene.restart({ autostart: false });
+    },
+    knife() {
+      play()?.knife();
+    },
+    reload() {
+      play()?.reload();
+    },
+    switchWeapon() {
+      play()?.switchWeapon();
     },
     setPaused(paused) {
       play()?.setPaused(paused);
@@ -90,6 +129,9 @@ export function createGame(parent: HTMLElement): GameController {
       spawn: (kind: 'walker' | 'runner' | 'brute' | 'thrower', distance: number, lane = 0) => play()?.debugSpawn(kind, distance, lane),
       projectiles: () => play()?.projectilesInfo() ?? [],
       clearWave: () => play()?.debugClearWave(),
+      holdWaves: (hold = true) => play()?.debugHoldWaves(hold),
+      ammo: (mag: number, reserve: number) => play()?.debugAmmo(mag, reserve),
+      intro: () => ({ running: introRunning(), frame: intro()?.frameIndex ?? -1, audio: sfx.introActive }),
       gameEventListeners: () => game.events.listenerCount('lo:begin'),
       instances: () => document.querySelectorAll('canvas').length,
       /** Convierte coordenadas del lienzo en coordenadas de la página. */

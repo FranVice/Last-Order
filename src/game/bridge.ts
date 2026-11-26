@@ -3,21 +3,32 @@
  * El juego emite estado; la interfaz envía órdenes a través del controlador.
  */
 
+export type GunId = 'pistol' | 'shotgun';
+
 export interface HudState {
   hp: number;
   maxHp: number;
   wave: number;
+  totalWaves: number;
   score: number;
   kills: number;
   /** Infectados vivos en la carretera. */
   alive: number;
-  /** Balas en el cargador y capacidad. */
-  ammo: number;
-  magazine: number;
+  /** Arma activa y munición de cada arma (cargador / reserva). */
+  weapon: GunId;
+  ammo: Record<GunId, { mag: number; reserve: number; magazine: number }>;
+  /** Recarga en curso: arma y duración total (para la animación). */
+  reloading: { gun: GunId; ms: number } | null;
+  /** Se puede iniciar una recarga del arma activa. */
+  canReload: boolean;
+  /** El cuchillo está listo (no en recuperación). */
+  knifeReady: boolean;
+  /** Hay un infectado dentro del alcance del cuchillo. */
+  knifeInRange: boolean;
+  /** Un infectado está preparando una embestida. */
+  meleeThreat: boolean;
   /** A cubierto tras la barrera. */
   covered: boolean;
-  /** Recargando (a cubierto con el cargador incompleto). */
-  reloading: boolean;
   /** Hay un objeto a punto de salir o en el aire y no estás protegido. */
   threat: boolean;
   /** Aún no se ha usado la cobertura en esta partida. */
@@ -34,12 +45,15 @@ export interface HudState {
 }
 
 export interface RunSummary {
+  outcome: 'dead' | 'complete';
   score: number;
   wave: number;
+  totalWaves: number;
   kills: number;
   shots: number;
   hits: number;
   headshots: number;
+  knifeKills: number;
   /** Posición más avanzada alcanzada (1 = la primera). */
   reached: number;
   /** Objetos detenidos con la barrera o derribados en el aire. */
@@ -48,18 +62,30 @@ export interface RunSummary {
   newBest: boolean;
 }
 
+/** Fotograma de la introducción que se está mostrando. */
+export interface IntroFrame {
+  index: number;
+  total: number;
+  /** Subtítulo (texto de interfaz) y quién habla, si procede. */
+  caption: string;
+  speaker?: string;
+}
+
 export interface GameEvents {
   /** Recursos cargados: se puede empezar. */
   ready: void;
   loadProgress: number;
   hud: HudState;
   /** Comienza una oleada (aviso en pantalla). */
-  wave: { wave: number };
+  wave: { wave: number; total: number };
   /** El jugador recibe un golpe. */
   hurt: { damage: number; hp: number };
   gameOver: RunSummary;
   /** Subtítulo narrativo breve (opcional, no bloquea). */
   subtitle: { text: string; ms: number } | null;
+  /** Introducción: fotograma actual y final. */
+  intro: IntroFrame;
+  introEnd: void;
 }
 
 type Handler<T> = (payload: T) => void;
@@ -93,13 +119,24 @@ export class Emitter<E extends object> {
 
 export interface GameController {
   events: Emitter<GameEvents>;
-  /** Empieza una partida (debe llamarse desde un gesto para desbloquear el audio). */
-  start(): void;
-  /** Reinicia de inmediato tras el fin de partida. */
+  /**
+   * Empieza la misión desde el menú (debe llamarse desde un gesto para el audio).
+   * Con `intro`, primero se reproduce la introducción; al terminarla o saltarla
+   * se carga la misión una sola vez.
+   */
+  startMission(opts: { intro: boolean }): void;
+  /** Salta la introducción en curso. */
+  skipIntro(): void;
+  /** Reinicia la misión de inmediato (sin introducción). */
   restart(): void;
+  /** Vuelve al menú principal (partida detenida y limpia). */
+  toMenu(): void;
   setPaused(paused: boolean): void;
   /** Avanza a la siguiente cobertura si está disponible. */
   advance(): void;
+  knife(): void;
+  reload(): void;
+  switchWeapon(): void;
   setMuted(muted: boolean): void;
   destroy(): void;
 }

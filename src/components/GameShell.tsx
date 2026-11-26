@@ -1,14 +1,16 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { GameController, HudState, RunSummary } from '@/game/bridge';
+import type { GameController, HudState, IntroFrame, RunSummary } from '@/game/bridge';
 import { Hud } from './Hud';
+import { IntroOverlay } from './IntroOverlay';
 import { TitleScreen, PauseScreen, GameOverScreen } from './Menus';
 
-type Screen = 'loading' | 'title' | 'playing' | 'paused' | 'over';
+type Screen = 'loading' | 'title' | 'intro' | 'playing' | 'paused' | 'over';
 
 const MUTE_KEY = 'lastorder.muted';
 const BEST_KEY = 'lastorder.best';
+const INTRO_KEY = 'lastorder.introSeen';
 
 /** Instancia única: evita lienzos duplicados con StrictMode o recarga en caliente. */
 let active: GameController | null = null;
@@ -19,12 +21,14 @@ export function GameShell() {
   const [screen, setScreen] = useState<Screen>('loading');
   const [progress, setProgress] = useState(0);
   const [hud, setHud] = useState<HudState | null>(null);
-  const [waveBanner, setWaveBanner] = useState<{ wave: number; key: number } | null>(null);
+  const [waveBanner, setWaveBanner] = useState<{ wave: number; total: number; key: number } | null>(null);
   const [subtitle, setSubtitle] = useState<{ text: string; key: number } | null>(null);
+  const [introFrame, setIntroFrame] = useState<IntroFrame | null>(null);
   const [hitKey, setHitKey] = useState(0);
   const [summary, setSummary] = useState<RunSummary | null>(null);
   const [muted, setMuted] = useState(false);
   const [best, setBest] = useState(0);
+  const [introSeen, setIntroSeen] = useState(false);
   const screenRef = useRef<Screen>('loading');
   useEffect(() => {
     screenRef.current = screen;
@@ -34,15 +38,18 @@ export function GameShell() {
   useEffect(() => {
     let m = false;
     let b = 0;
+    let seen = false;
     try {
       m = localStorage.getItem(MUTE_KEY) === '1';
       b = Number(localStorage.getItem(BEST_KEY) ?? 0) || 0;
+      seen = localStorage.getItem(INTRO_KEY) === '1';
     } catch {
       /* sin almacenamiento */
     }
     queueMicrotask(() => {
       setMuted(m);
       setBest(b);
+      setIntroSeen(seen);
     });
   }, []);
 
@@ -69,8 +76,20 @@ export function GameShell() {
         ev.on('loadProgress', setProgress),
         ev.on('ready', () => setScreen((s) => (s === 'loading' ? 'title' : s))),
         ev.on('hud', setHud),
-        ev.on('wave', ({ wave }) => setWaveBanner({ wave, key: Date.now() })),
+        ev.on('wave', ({ wave, total }) => setWaveBanner({ wave, total, key: Date.now() })),
         ev.on('hurt', () => setHitKey((k) => k + 1)),
+        ev.on('intro', setIntroFrame),
+        ev.on('introEnd', () => {
+          // Completada o saltada: se entra en la misión (una sola vez, la carga Play).
+          setIntroFrame(null);
+          setScreen((s) => (s === 'intro' ? 'playing' : s));
+          try {
+            localStorage.setItem(INTRO_KEY, '1');
+          } catch {
+            /* sin almacenamiento */
+          }
+          setIntroSeen(true);
+        }),
         ev.on('subtitle', (s) => {
           clearTimeout(subtitleTimer);
           if (!s) return setSubtitle(null);
@@ -97,21 +116,38 @@ export function GameShell() {
     };
   }, []);
 
-  const start = useCallback(() => {
-    if (!ctrlRef.current) return;
-    setWaveBanner(null);
-    setScreen('playing');
-    ctrlRef.current.start();
-  }, []);
-
-  const restart = useCallback(() => {
-    if (!ctrlRef.current) return;
+  const resetUi = useCallback(() => {
     setSummary(null);
     setSubtitle(null);
     setWaveBanner(null);
+    setIntroFrame(null);
+  }, []);
+
+  /** Empezar desde el menú: la primera vez con introducción (saltable). */
+  const start = useCallback(
+    (withIntro: boolean) => {
+      if (!ctrlRef.current) return;
+      resetUi();
+      setScreen(withIntro ? 'intro' : 'playing');
+      ctrlRef.current.startMission({ intro: withIntro });
+    },
+    [resetUi],
+  );
+
+  const restart = useCallback(() => {
+    if (!ctrlRef.current) return;
+    resetUi();
     setScreen('playing');
     ctrlRef.current.restart();
-  }, []);
+  }, [resetUi]);
+
+  const toMenu = useCallback(() => {
+    if (!ctrlRef.current) return;
+    resetUi();
+    setHud(null);
+    ctrlRef.current.toMenu();
+    setScreen('title');
+  }, [resetUi]);
 
   const pause = useCallback((paused: boolean) => {
     if (!ctrlRef.current) return;
@@ -139,6 +175,10 @@ export function GameShell() {
     };
     const onKey = (e: KeyboardEvent) => {
       const s = screenRef.current;
+      if (s === 'intro') {
+        if (e.key === 'Escape') ctrlRef.current?.skipIntro();
+        return;
+      }
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
         if (s === 'playing') pause(true);
         else if (s === 'paused') pause(false);
@@ -147,7 +187,7 @@ export function GameShell() {
       } else if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
         // Los botones enfocados ya responden a Enter/Espacio por sí mismos.
         if (document.activeElement instanceof HTMLButtonElement) return;
-        if (s === 'title') start();
+        if (s === 'title') start(!introSeen);
         else if (s === 'over') restart();
       }
     };
@@ -157,7 +197,7 @@ export function GameShell() {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('keydown', onKey);
     };
-  }, [pause, restart, start, toggleMute]);
+  }, [pause, restart, start, toggleMute, introSeen]);
 
   return (
     <main className="screen" onContextMenu={(e) => e.preventDefault()}>
@@ -172,17 +212,28 @@ export function GameShell() {
               muted={muted}
               onPause={() => pause(true)}
               onAdvance={() => ctrlRef.current?.advance()}
+              onKnife={() => ctrlRef.current?.knife()}
+              onReload={() => ctrlRef.current?.reload()}
+              onSwitch={() => ctrlRef.current?.switchWeapon()}
               waveBanner={waveBanner}
               subtitle={subtitle}
             />
           ) : null}
+          {screen === 'intro' ? <IntroOverlay frame={introFrame} onSkip={() => ctrlRef.current?.skipIntro()} /> : null}
           {screen === 'loading' || screen === 'title' ? (
-            <TitleScreen loading={screen === 'loading'} progress={progress} best={best} muted={muted} onStart={start} onToggleMute={toggleMute} />
+            <TitleScreen
+              loading={screen === 'loading'}
+              progress={progress}
+              best={best}
+              muted={muted}
+              introSeen={introSeen}
+              onStart={() => start(!introSeen)}
+              onWatchIntro={() => start(true)}
+              onToggleMute={toggleMute}
+            />
           ) : null}
-          {screen === 'paused' ? (
-            <PauseScreen muted={muted} onResume={() => pause(false)} onRestart={restart} onToggleMute={toggleMute} />
-          ) : null}
-          {screen === 'over' && summary ? <GameOverScreen summary={summary} onRestart={restart} /> : null}
+          {screen === 'paused' ? <PauseScreen muted={muted} onResume={() => pause(false)} onRestart={restart} onMenu={toMenu} onToggleMute={toggleMute} /> : null}
+          {screen === 'over' && summary ? <GameOverScreen summary={summary} onRestart={restart} onMenu={toMenu} /> : null}
         </div>
       </div>
     </main>

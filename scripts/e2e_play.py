@@ -63,6 +63,8 @@ def run_desktop(p):
     check('una sola instancia de lienzo', page.evaluate('window.__lastOrder.instances()') == 1)
     page.screenshot(path=f'{SHOTS}/01-titulo-escritorio.png')
     start.click()
+    page.get_by_role('button', name='Saltar intro').click()
+    page.wait_for_timeout(600)  # el toque que cierra la intro no dispara: la entrada se arma a los 450 ms
     check('la partida empieza con un clic', wait_for(page, 'window.__lastOrder.stats().phase !== "idle"', 5))
     check('aparece la oleada 1', wait_for(page, 'window.__lastOrder.stats().wave === 1', 5))
     check('aparece un infectado', wait_for(page, 'window.__lastOrder.targets().length > 0', 10))
@@ -123,12 +125,12 @@ def run_desktop(p):
     def clean_wave_one(label, creates_before):
         # Espera a la escena nueva: justo tras el clic aún se lee la partida anterior.
         check(f'{label}: se crea una sola escena nueva', wait_for(page, f'window.__lastOrder.stats().creates === {creates_before + 1}', 3), stats(page))
-        wait_for(page, 'window.__lastOrder.stats().wave === 1 && window.__lastOrder.stats().spawnedThisWave >= 2', 12)
+        wait_for(page, 'window.__lastOrder.stats().wave === 1 && window.__lastOrder.stats().spawnedThisWave >= 1', 12)
         st = stats(page)
         if st['wave'] != 1:
             f1 = page.evaluate('window.__lastOrder.sceneStatus()'); page.wait_for_timeout(500)
             st['diag'] = [f1, page.evaluate('window.__lastOrder.sceneStatus()'), page.evaluate('window.__lastOrder.stats()'), page.evaluate('document.visibilityState'), page.evaluate('document.querySelector("section")?.getAttribute("aria-label")')]
-        check(f'{label}: oleada 1 sin duplicar apariciones', st['wave'] == 1 and st['spawnedThisWave'] + st['pendingSpawns'] == 5 and st['alive'] <= 5 and st['kills'] == 0 and st['creates'] == creates_before + 1, st)
+        check(f'{label}: oleada 1 sin duplicar apariciones', st['wave'] == 1 and st['spawnedThisWave'] + st['pendingSpawns'] == 1 and st['alive'] <= 1 and st['kills'] == 0 and st['creates'] == creates_before + 1, st)
         check(f'{label}: mismos oyentes', page.evaluate('window.__lastOrder.listeners()') == before['listeners'] and page.evaluate('window.__lastOrder.gameEventListeners()') == before['game'])
         check(f'{label}: un solo lienzo', page.evaluate('window.__lastOrder.instances()') == 1)
 
@@ -167,6 +169,8 @@ def run_mobile(p):
     check('el lienzo ocupa el ancho del móvil', abs(cb['width'] - vw['width']) < 2, (cb, vw))
     check('sin desplazamiento de página', page.evaluate('document.scrollingElement.scrollHeight <= innerHeight + 1'))
     start.tap()
+    page.get_by_role('button', name='Saltar intro').tap()
+    page.wait_for_timeout(600)
     check('la partida empieza con un toque', wait_for(page, 'window.__lastOrder.stats().phase !== "idle"', 5))
     wait_for(page, 'window.__lastOrder.targets().some(t => t.distance < 30)', 30)
     s0 = stats(page)

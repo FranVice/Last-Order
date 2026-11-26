@@ -11,13 +11,18 @@ export class BootScene extends Phaser.Scene {
     const events = this.registry.get('events') as Emitter<GameEvents>;
     this.load.on('progress', (v: number) => events.emit('loadProgress', v));
     this.load.setPath('/assets');
-    this.load.image('bg', 'bg-mountain-road.jpg');
+    this.load.image('bg', 'bg-mission.jpg');
     this.load.image('fog', 'fog.png');
     this.load.image('infected-walker', 'infected-walker.png');
     this.load.image('infected-runner', 'infected-runner.png');
     this.load.image('infected-brute', 'infected-brute.png');
     this.load.image('cover', 'cover-barrier.png');
-    this.load.image('lunge', 'lunge.jpg');
+    // Ataque físico en primera persona: preparación, golpe y retirada.
+    this.load.image('lunge-prep', 'lunge-prep.jpg');
+    this.load.image('lunge-hit', 'lunge-hit.jpg');
+    this.load.image('lunge-recover', 'lunge-recover.jpg');
+    // Introducción: 4 fotogramas de la lámina del helicóptero.
+    for (const k of ['approach', 'descent', 'radio', 'first']) this.load.image(`intro-${k}`, `intro/${k}.jpg`);
   }
 
   create(): void {

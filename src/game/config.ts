@@ -13,7 +13,9 @@ export interface InfectedStats {
   speed: number;
   /** Daño de cada golpe al jugador. */
   damage: number;
-  /** Segundos entre golpes cuando ya está encima. */
+  /** Preparación visible de la embestida antes del golpe (ms): margen para responder. */
+  prepMs: number;
+  /** Recuperación tras un golpe antes de volver a preparar otro (s). */
   attackEvery: number;
   /** Retroceso (metros) al recibir un impacto. */
   knockback: number;
@@ -32,8 +34,10 @@ export const GAME_CONFIG = {
 
   /** Perspectiva: punto de fuga y suelo del encuadre (coordenadas del lienzo). */
   view: {
-    vanishX: 292,
-    horizonY: 552,
+    // Calibrado con el panel 4 de la introducción: el horizonte pasa por la cabeza
+    // de la silueta (la carretera se pierde antes tras un cambio de rasante).
+    vanishX: 305,
+    horizonY: 596,
     /** Distancia focal: a `focal` metros la escala es 1. */
     focal: 6,
     /** Píxeles por metro a escala 1. */
@@ -46,22 +50,60 @@ export const GAME_CONFIG = {
 
   player: {
     maxHp: 100,
-    /** Tiempo mínimo entre disparos (ms). */
-    fireCooldownMs: 210,
-    /** Daño de un disparo al cuerpo / a la cabeza. */
-    bodyDamage: 1,
-    headDamage: 3,
     /** Holgura del área de impacto en píxeles (ayuda en pantallas táctiles). */
     touchSlopPx: 14,
     /** Invulnerabilidad breve tras recibir un golpe (ms) para no encadenar golpes en el mismo fotograma. */
     hurtGraceMs: 260,
   },
 
-  /** Pistola: cargador y recarga (solo se recarga a cubierto). */
-  weapon: {
-    magazine: 8,
-    /** Tiempo continuo a cubierto para recargar el cargador entero (ms). */
-    reloadMs: 950,
+  /**
+   * Armas. Todo ajustable: daño, alcance, cadencia, recarga y recuperación.
+   * Cambiar de arma a mitad de una recarga la cancela sin transferir balas.
+   */
+  weapons: {
+    /** Tiempo para tener lista el arma tras cambiar (ms). */
+    switchMs: 280,
+    pistol: {
+      label: 'Pistola',
+      magazine: 8,
+      /** Munición de reserva inicial y máxima. */
+      reserve: 32,
+      maxReserve: 64,
+      fireCooldownMs: 210,
+      reloadMs: 1100,
+      damage: 1,
+      headDamage: 3,
+    },
+    shotgun: {
+      label: 'Escopeta',
+      magazine: 5,
+      reserve: 10,
+      maxReserve: 20,
+      fireCooldownMs: 850,
+      /** Recarga completa (se cargan todos los cartuchos que quepan de una vez). */
+      reloadMs: 1900,
+      /** Perdigones por cartucho y radio de dispersión en pantalla (px del lienzo). */
+      pellets: 8,
+      spreadPx: 82,
+      pelletDamage: 1,
+      headPelletDamage: 2,
+      /** Daño completo hasta `fullRange` m; baja hasta `minFactor` a `falloffRange` m. */
+      fullRange: 6,
+      falloffRange: 22,
+      minFactor: 0.2,
+    },
+    knife: {
+      label: 'Cuchillo',
+      damage: 2,
+      /** Alcance cuerpo a cuerpo (m). */
+      range: 3.4,
+      /** Retroceso (m) y tambaleo (ms) del infectado al acertar. */
+      knockback: 1.5,
+      staggerMs: 650,
+      /** Recuperación tras acertar / tras fallar (ms). */
+      hitCooldownMs: 380,
+      missRecoveryMs: 800,
+    },
   },
 
   /** Cobertura tras la barrera de hormigón. */
@@ -84,9 +126,9 @@ export const GAME_CONFIG = {
    */
   advance: {
     positions: [
-      { name: 'Barrera de hormigón', zoom: 1, spawnDistance: 46, scoreMult: 1, heal: 0, flip: false, tint: 0xffffff },
-      { name: 'Quitamiedos', zoom: 1.16, spawnDistance: 39, scoreMult: 1.5, heal: 25, flip: true, tint: 0xd8d4cc },
-      { name: 'Caseta', zoom: 1.33, spawnDistance: 32, scoreMult: 2, heal: 25, flip: false, tint: 0xf0d2a8 },
+      { name: 'Barrera de hormigón', zoom: 1, spawnDistance: 30, scoreMult: 1, heal: 0, flip: false, tint: 0xffffff },
+      { name: 'Quitamiedos', zoom: 1.14, spawnDistance: 26, scoreMult: 1.5, heal: 25, flip: true, tint: 0xd8d4cc },
+      { name: 'Caseta', zoom: 1.28, spawnDistance: 22, scoreMult: 2, heal: 25, flip: false, tint: 0xf0d2a8 },
     ],
     /** Tiempo para decidir si avanzar al acabar una oleada (ms). */
     offerMs: 6000,
@@ -94,13 +136,21 @@ export const GAME_CONFIG = {
     transitionMs: 1500,
     /** Deslizamiento hacia arriba desde la barrera para avanzar (px del lienzo). */
     swipePx: 90,
+    /** Suministros al llegar a una cobertura nueva. */
+    pistolAmmo: 16,
+    shells: 4,
   },
 
-  /** Fogonazo de embestida al recibir un golpe cuerpo a cuerpo. */
+  /**
+   * Ataque físico en primera persona (lámina «Embestida»): preparación tenue,
+   * golpe al bajar la vida y retirada de vuelta a la vista normal.
+   */
   lunge: {
-    showMs: 420,
-    /** Separación mínima entre fogonazos (ms) para que no canse. */
-    minGapMs: 3500,
+    /** Opacidad máxima del panel de preparación (debe dejar ver al infectado y el aviso). */
+    prepAlpha: 0.2,
+    /** Duración del fotograma del golpe y de la retirada (ms). */
+    hitMs: 230,
+    recoverMs: 420,
   },
 
   /** Objetos lanzados por el infectado lanzador. */
@@ -121,7 +171,7 @@ export const GAME_CONFIG = {
 
   spawn: {
     /** Distancia a la que aparecen (metros). */
-    farDistance: 46,
+    farDistance: 30,
     /** Distancia a la que golpean. */
     attackDistance: 1.9,
     /** Margen lateral de aparición (unidades de carril). */
@@ -147,10 +197,10 @@ export const GAME_CONFIG = {
   },
 
   infected: {
-    walker: { hp: 3, speed: 1.9, damage: 12, attackEvery: 1.25, knockback: 0.55, sway: 0.05, height: 1, score: 100 },
-    runner: { hp: 2, speed: 3.9, damage: 8, attackEvery: 0.9, knockback: 0.9, sway: 0.12, height: 0.86, score: 150 },
-    brute: { hp: 8, speed: 1.15, damage: 22, attackEvery: 1.6, knockback: 0.22, sway: 0.03, height: 1.08, score: 300 },
-    thrower: { hp: 3, speed: 1.7, damage: 10, attackEvery: 1.3, knockback: 0.5, sway: 0.04, height: 1.02, score: 250 },
+    walker: { hp: 3, speed: 1.7, damage: 14, prepMs: 800, attackEvery: 1.4, knockback: 0.55, sway: 0.05, height: 1, score: 100 },
+    runner: { hp: 2, speed: 3.4, damage: 9, prepMs: 560, attackEvery: 1.0, knockback: 0.9, sway: 0.12, height: 0.86, score: 150 },
+    brute: { hp: 8, speed: 1.05, damage: 24, prepMs: 1000, attackEvery: 1.8, knockback: 0.22, sway: 0.03, height: 1.08, score: 300 },
+    thrower: { hp: 3, speed: 1.6, damage: 12, prepMs: 800, attackEvery: 1.4, knockback: 0.5, sway: 0.04, height: 1.02, score: 250 },
   } satisfies Record<InfectedKind, InfectedStats>,
 } as const;
 

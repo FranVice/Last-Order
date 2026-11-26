@@ -1,8 +1,9 @@
-# Last Order — v0.2
+# Last Order — v0.5 · Misión 1
 
 Shooter de supervivencia vertical para móvil, pensado para jugarse con un pulgar.
-Carretera de servicio en la montaña, niebla y una instalación abandonada: los
-infectados bajan desde el fondo y hay que decidir a cuál disparar antes de que lleguen.
+Anochecer en una carretera de servicio de montaña: niebla, bosque, asfalto mojado y
+una caseta con luz ámbar. Un helicóptero te deja en tierra, la radio pierde el
+contacto con el puesto de la montaña y algo camina por la carretera.
 
 Next.js 16 · TypeScript · Phaser 4 · PWA preparada para Vercel.
 
@@ -13,136 +14,144 @@ pnpm install
 pnpm dev            # http://localhost:3000
 ```
 
-Producción local (con service worker activo):
-
-```bash
-pnpm build && pnpm start   # http://localhost:3000
-```
-
+Producción local (con service worker activo): `pnpm build && pnpm start`.
 Comprobaciones: `pnpm check` (tipos + lint + pruebas unitarias + build).
-Prueba de juego automatizada (requiere el servidor en marcha y Chrome instalado):
+
+Pruebas de juego automatizadas (servidor en marcha y Chrome instalado):
 
 ```bash
-python scripts/e2e_play.py http://localhost:3000    # partida completa, reinicios, táctil
-python scripts/e2e_cover.py http://localhost:3000   # cobertura, lanzador, recarga
+python scripts/e2e_mission.py http://localhost:3000   # intro, armas, cuchillo, embestida, reinicio (61 comprobaciones)
+python scripts/e2e_play.py    http://localhost:3000   # partida completa, fin, reinicios, táctil (40)
+python scripts/e2e_cover.py   http://localhost:3000   # cobertura, lanzador, recarga a cubierto (23)
+python scripts/e2e_advance.py http://localhost:3000   # avance entre coberturas (13)
 ```
 
 ## Controles
 
-| Acción | Móvil | Escritorio |
+| Acción | Móvil (un pulgar) | Escritorio |
 | --- | --- | --- |
-| Disparar | Tocar al infectado | Clic sobre el infectado |
-| Disparo a la cabeza (×3 daño) | Tocar la cabeza | Clic en la cabeza |
-| Cubrirse (mientras se mantiene) | Mantener el dedo sobre la barrera (franja inferior) | Mantener `Espacio`, `Mayús`, botón derecho o clic sobre la barrera |
-| Recargar | Quedarse a cubierto ~1 s | Igual |
-| Pausa | Botón ❚❚ (abajo a la derecha) | Botón, `Esc` o `P` |
-| Silenciar | Botón de sonido en el título / pausa | `M` |
-| Empezar / Reintentar | Botón | Botón, `Enter` o `Espacio` |
+| Disparar | Tocar el escenario (dispara a ese punto) | Clic |
+| Cambiar de arma | Botón de arma (abajo a la izquierda) | Botón o `Q` / `Tab` |
+| Recargar | Botón ⟳ (encima del arma) o cubrirse | Botón, `R` o cubrirse |
+| Cuchillo | Botón redondo (abajo a la derecha) | Botón, `F` o `E` |
+| Cubrirse (mientras se mantiene) | Mantener el centro de la barrera | `Espacio`, `Mayús` o botón derecho |
+| Avanzar (entre oleadas) | Botón «Avanzar» o deslizar hacia arriba desde la barrera | Botón o `W` / `↑` |
+| Pausa | ❚❚ arriba a la derecha | `Esc` / `P` |
+| Intro | Toque = siguiente fotograma · «Saltar intro» | Clic / `Espacio` / `→` · `Esc` salta |
 
-Los botones del HUD capturan su toque y nunca disparan; el resto de la pantalla
-deja pasar los toques al juego. La pistola tiene una cadencia mínima de 210 ms.
+Los botones del HUD capturan su toque: pulsarlos nunca dispara. El cuchillo brilla en
+ámbar si hay un infectado a su alcance y late en rojo si además está preparando la
+embestida. La misión completa se puede jugar solo con el ratón.
 
-**Sin conflicto de gestos:** la barrera ocupa la franja inferior, donde descansa el
-pulgar. Pulsar ahí nunca dispara: solo cubre mientras dura la pulsación. Tocar por
-encima dispara al instante, así que el disparo no espera a distinguir un toque de
-una pulsación larga. A cubierto no se puede disparar.
+## Introducción
 
-## Novedades de la v0.2: cobertura, recarga y lanzador
+Cuatro fotogramas fijos de la lámina «Aterrizaje en la carretera de niebla»,
+reencuadrados a 9:16, con fundidos, un empuje lento de cámara y sonido propio:
 
-- **Barrera de hormigón** en primer plano (recortada del panel 2 de la lámina). Al
-  cubrirse, la barrera sube y llena la mitad inferior de la vista, el entorno se
-  oscurece y la cámara baja ligeramente; al soltar, vuelves a asomarte (170 ms).
-- **Cargador de 8 balas.** Sin balas, el gatillo hace clic en vacío. Se recarga
-  permaneciendo a cubierto ~1 s seguido; si te asomas antes, la recarga se pierde.
-- **Lanzador** (desde la oleada 3): se planta a 13–19 m. Antes de cada lanzamiento
-  se tiñe de ámbar, alza una piedra y muestra un indicador circular que se llena en
-  1 s; en el HUD aparece «¡Cúbrete!». La piedra tarda 1,25 s en llegar.
-  - A cubierto, rebota en el hormigón sin daño.
-  - Asomado, quita 16 de vida.
-  - Puedes derribarla en el aire de un disparo (+50) o interrumpir la preparación
-    disparando al lanzador.
-- Los infectados que llegan cuerpo a cuerpo golpean igual aunque estés a cubierto:
-  la cobertura protege de los objetos, no sirve para esconderse indefinidamente.
-- Fin de partida con «Objetos esquivados o derribados».
+1. **Aproximación**: rotor y viento.
+2. **Descenso**: el rotor pierde presencia; pisadas y entorno.
+3. **Radio**: estática entrecortada y la línea de Control en subtítulos.
+4. **Primer infectado**: nota grave; el encuadre termina igual que el juego.
 
-## Reglas de la v0.1
+Se puede saltar desde el primer fotograma y volver a ver desde el menú
+(«Ver introducción»). La primera vez, «Empezar» la reproduce; después entra directo.
+Al terminar o saltar se carga la misión una sola vez y con el mismo estado inicial.
+El audio y los temporizadores de la intro se detienen al salir, y durante 450 ms se
+ignora la entrada para que el toque que la cierra no dispare.
 
-- Infectados con silueta propia: **caminante** (equilibrado), **corredora**
-  (rápida, frágil, zigzaguea) y **bruto** (lento, aguanta 8 impactos, golpea fuerte).
-- Al recibir un impacto retroceden y se tambalean; un anillo rojo bajo los pies
-  avisa de que están a punto de golpear.
-- Oleadas crecientes: más infectados, aparición más rápida y más velocidad.
-  La oleada 1 solo trae caminantes; la 2 introduce corredoras, la 3 lanzadores y la 4, brutos.
-- Fin de partida a 0 de vida. Reinicio inmediato; récord guardado en el dispositivo.
-- Subtítulos de radio breves y no bloqueantes en las oleadas 1, 3 y 5.
+El fondo jugable es el panel 4 **sin la silueta pintada** (borrada con inpainting).
+El primer infectado real aparece exactamente donde estaba: a 29,4 m, con los pies en
+x≈300, y≈660. La perspectiva se calibró con ese panel: el horizonte pasa por la cabeza
+de la silueta.
 
-Todo lo ajustable (velocidades, daño, vida, cadencia, oleadas, perspectiva) está en
-[`src/game/config.ts`](src/game/config.ts).
+## Misión 1 «Carretera de servicio»
+
+Seis oleadas guionizadas (`src/game/mission.ts`): primero un solo infectado; luego
+grupos para probar la escopeta, el lanzador y, al final, brutos. Cada oleada
+despejada da algo de munición. Tras la sexta: «Misión completada».
+
+## Armas (todo ajustable en `config.ts → weapons`)
+
+| | Pistola | Escopeta | Cuchillo |
+| --- | --- | --- | --- |
+| Munición | 8 + 32 de reserva (máx. 64) | 5 + 10 (máx. 20) | — |
+| Cadencia | 210 ms | 850 ms | 380 ms tras acertar · 800 ms tras fallar |
+| Recarga | 1,1 s | 1,9 s (carga completa) | — |
+| Daño | 1 cuerpo / 3 cabeza | 8 perdigones de 1 (2 a la cabeza) × caída por distancia: 100 % hasta 6 m, 20 % a 22 m | 2, retroceso 1,5 m, tambaleo 0,65 s |
+| Alcance | Punto tocado | Disco visible de 82 px; puede alcanzar a varios | 3,4 m, el más cercano |
+
+- El estado del arsenal está centralizado y probado en `src/game/systems/weapons.ts`.
+- La recarga transfiere las balas **una vez** al completarse: el mínimo entre el hueco
+  del cargador y la reserva.
+- **Cambiar de arma a mitad de recarga la cancela** sin transferir nada (las balas
+  siguen en la reserva) y deja 280 ms de preparación.
+- Acierto, fallo y disparo en vacío tienen marca y sonido distintos.
+- Al morir, reiniciar o salir al menú se limpian recargas, cadencias y recuperación.
+
+## Ataque físico en primera persona
+
+- Al llegar a corta distancia, el infectado **prepara la embestida** de forma visible
+  (0,56–1 s según el tipo):
+  - se inclina, se tiñe de rojo y sobre su cabeza se llena un indicador;
+  - el primer panel de «Embestida» aparece muy tenue (20 %), sin tapar al infectado
+    ni el aviso del cuchillo.
+- **Golpe**: un único evento aplica el daño, el sonido, la sacudida y el fotograma
+  central a pantalla completa. El HUD sigue visible y los controles operativos.
+- **Retirada**: el tercer panel lleva de vuelta a la vista normal. Después el
+  infectado se recupera antes de volver a preparar otro golpe.
+- **El cuchillo interrumpe** la preparación: se cancelan el golpe y su fotograma.
+  Un disparo que le haga retroceder también la corta.
+- Si varios golpean casi a la vez, las imágenes no se apilan. Al morir o reiniciar no
+  queda ninguna.
+
+## También en el juego (iteraciones anteriores, sin ampliar en esta entrega)
+
+- **Cobertura** tras la barrera (mantener pulsado). Protege de las piedras del
+  lanzador y recarga automáticamente a cubierto.
+- **Avance** entre tres coberturas: barrera, quitamiedos y caseta. Da más puntos
+  (×1,5 y ×2) y suministros, y los infectados aparecen más cerca.
 
 ## Estructura
 
 ```
-src/app/                Next.js: layout, página, manifiesto PWA
-src/components/         Interfaz web (React): título, HUD, pausa, fin de partida
+src/app/                    Next.js: layout, página, manifiesto PWA
+src/components/             Interfaz (React): título, intro, HUD y controles, pausa, fin
 src/game/
-  createGame.ts         Crea/destruye Phaser y expone el controlador
-  bridge.ts             Eventos tipados juego ⇄ interfaz
-  config.ts             Valores ajustables
-  scenes/               BootScene (carga) y PlayScene (partida)
-  entities/Infected.ts  Infectado: avance, golpes, impactos, muerte
-  systems/              Lógica pura y probada: perspectiva, oleadas, combate
-  audio/Sfx.ts          Efectos sintetizados con Web Audio
-public/assets/          Fondo, niebla y sprites optimizados
-public/sw.js            Service worker (caché sin conexión)
-tools/                  Scripts que generan los recursos desde Imagenes/
-tests/                  Pruebas unitarias (node --test)
-scripts/e2e_play.py     Partida automatizada con Playwright
+  createGame.ts             Crea/destruye Phaser; controlador para la interfaz
+  bridge.ts                 Eventos y órdenes tipados juego ⇄ interfaz
+  config.ts                 Valores ajustables (armas, enemigos, embestida, perspectiva…)
+  mission.ts                Misión 1: oleadas guionizadas y primer infectado
+  scenes/                   BootScene (carga), IntroScene (cinemática), PlayScene (misión)
+  entities/                 Infected (avance, embestida, lanzamiento) y Projectile
+  systems/                  Lógica pura y probada: armas, combate, cobertura, perspectiva, oleadas
+  audio/Sfx.ts              Sonido sintetizado con Web Audio (canal propio para la intro)
+public/assets/              Fondo de misión, fotogramas de intro y embestida, sprites
+tools/                      Scripts que generan los recursos desde Imagenes/
+tests/                      Pruebas unitarias (node --test): 22
+scripts/e2e_*.py            Partidas automatizadas con Playwright
 ```
-
-Phaser se carga solo en cliente con `import()` dinámico; hay una única instancia
-(protegida frente a StrictMode y recarga en caliente) y `destroy()` libera lienzo,
-contexto WebGL, audio y oyentes. Cada reinicio recrea la escena con estado limpio.
 
 ## Recursos
 
-- `Imagenes/Supervivencia en la carretera neblinosa.png` es el original y no se modifica.
-- `tools/make_background.py` reencuadra el panel de la carretera a 9:16, prolonga el
-  primer plano, aplica gradación y genera la textura de niebla.
-- `tools/make_cover.py` recorta la barrera del panel 2: detecta el borde superior por
-  columna y conserva las asas con rembg.
-- `tools/make_sprites.py` recorta los tres infectados con rembg (modelo
-  `isnet-general-use`) y añade una luz de recorte para que la silueta se lea en la
-  oscuridad. `tools/make_icons.py` genera los iconos PWA.
-- Peso total de recursos del juego: ~680 KB. El audio no usa archivos.
+Los originales de `Imagenes/` no se modifican.
 
-## PWA: qué se ha comprobado y dónde
-
-| Comprobación | Entorno |
-| --- | --- |
-| Manifiesto válido, iconos 192/512 y maskable servidos | Chrome de escritorio (build de producción) |
-| Service worker activo y juego cargando sin conexión | Chrome de escritorio, móvil emulado |
-| Criterios de instalación de Chrome (`Page.getInstallabilityErrors`): solo aparece `in-incognito`, propio del navegador de pruebas | Chrome de escritorio automatizado |
-| Disparo táctil, HUD sin disparos accidentales, sin scroll | Emulación Pixel 7 |
-| **Teléfono real** | **Pendiente** |
-
-## Hoja de ruta (propuestas de diseño)
-
-- **v0.2 Cobertura y recarga.** Hecha (ver arriba).
-- **v0.3 Mirilla inestable.** Deriva gradual ligada a causas visibles: vida baja
-  (latido y viñeta) y fatiga por disparo continuado. Se recupera a cubierto.
-- **v0.4 Avance entre coberturas.** Deslizar hacia arriba sobre un icono de cobertura
-  marcado; transición con travelling corto. Cada posición cambia carriles y distancias.
-- **v0.5 Escopeta y cuerpo a cuerpo.** Escopeta: dispersión en cono, potente de cerca,
-  recarga lenta. Cambio de arma deslizando en horizontal sobre el HUD (fuera del área
-  de juego). Cuerpo a cuerpo: deslizar sobre un infectado que ya está encima; un toque
-  sigue siendo disparo, así que no hay conflicto.
-- **Narrativa.** Secuencias opcionales de 4–5 ilustraciones fijas con voz, sonido y
-  subtítulos, saltables desde el primer fotograma, y continuidad de personajes y escenarios.
+- `tools/make_intro.py` recorta los 4 paneles del helicóptero a 720×1280.
+- `tools/make_mission_bg.py` borra la silueta del panel 4 con `cv2.inpaint` (OpenCV).
+- `tools/make_lunge.py` recorta los 3 paneles de la embestida.
+- `tools/make_sprites.py` y `tools/make_cover.py` recortan los infectados y la barrera con rembg.
+- `tools/make_icons.py` genera los iconos PWA.
 
 ## Créditos
 
-- Arte de concepto (fondo y personajes): lámina proporcionada por el autor del proyecto.
-- Recorte de sprites: [rembg](https://github.com/danielgatis/rembg) (MIT) con el modelo
-  IS-Net / DIS `isnet-general-use` (Apache-2.0). Se usa solo como herramienta; no se distribuye.
+- Arte de concepto (las tres láminas de `Imagenes/`): proporcionado por el autor del proyecto.
+- Herramientas de preparación (no se distribuyen con el juego):
+  [rembg](https://github.com/danielgatis/rembg) (MIT) con el modelo IS-Net `isnet-general-use`
+  (Apache-2.0); [OpenCV](https://opencv.org) (Apache-2.0) para el inpainting.
 - Fuentes: Big Shoulders e IBM Plex Mono (SIL Open Font License), servidas con `next/font`.
-- Motor: [Phaser](https://phaser.io) (MIT). Audio sintetizado en tiempo real; sin muestras de terceros.
+- Motor: [Phaser](https://phaser.io) (MIT). Todo el audio se sintetiza en tiempo real.
+
+## Pendiente
+
+- Probar en un teléfono real (todo lo táctil se ha comprobado con emulación Pixel 7).
+- Voz real para la radio: ahora es estática sintetizada con subtítulos.
+- Fatiga y mirilla inestable, y ampliar cobertura y avance, en próximas iteraciones.

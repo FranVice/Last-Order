@@ -36,7 +36,15 @@ const inside = (b: Box, x: number, y: number, slop: number) =>
  * recibe el impacto el más cercano, que es el que se ve delante.
  * La cabeza no tiene holgura extra: el disparo preciso se premia.
  */
-export function resolveShot(targets: readonly Target[], x: number, y: number, slop = GAME_CONFIG.player.touchSlopPx): ShotResult | null {
+export function resolveShot(
+  targets: readonly Target[],
+  x: number,
+  y: number,
+  opts: { body?: number; head?: number; slop?: number } = {},
+): ShotResult | null {
+  const slop = opts.slop ?? GAME_CONFIG.player.touchSlopPx;
+  const body = opts.body ?? GAME_CONFIG.weapons.pistol.damage;
+  const head = opts.head ?? GAME_CONFIG.weapons.pistol.headDamage;
   let best: Target | null = null;
   for (const t of targets) {
     if (!t.alive) continue;
@@ -45,8 +53,7 @@ export function resolveShot(targets: readonly Target[], x: number, y: number, sl
   }
   if (!best) return null;
   const headshot = inside(best.head, x, y, 0);
-  const p = GAME_CONFIG.player;
-  return { targetId: best.id, headshot, damage: headshot ? p.headDamage : p.bodyDamage };
+  return { targetId: best.id, headshot, damage: headshot ? head : body };
 }
 
 export interface PlayerState {
@@ -64,7 +71,3 @@ export function hurtPlayer(state: PlayerState, damage: number, now: number): num
   return applied;
 }
 
-/** Puede disparar si ha pasado la cadencia mínima. */
-export function canFire(lastShotAt: number, now: number): boolean {
-  return now - lastShotAt >= GAME_CONFIG.player.fireCooldownMs;
-}

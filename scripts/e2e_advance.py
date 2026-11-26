@@ -46,6 +46,7 @@ with sync_playwright() as p:
     page.get_by_role('button', name='Empezar').wait_for(timeout=60000)
     page.wait_for_function('() => !document.querySelector("button.btn.primary")?.disabled', timeout=60000)
     page.get_by_role('button', name='Empezar').click()
+    page.get_by_role('button', name='Saltar intro').click()
     wait_for(page, 'window.__lastOrder.stats().wave === 1', 5)
     check('no se ofrece avanzar en plena oleada', not st(page)['canAdvance'] and page.get_by_role('button', name='Avanzar').count() == 0)
 
@@ -64,14 +65,14 @@ with sync_playwright() as p:
     page.screenshot(path=f'{SHOTS}/31-avanzando.png')
     check('llega a la segunda cobertura', wait_for(page, 'window.__lastOrder.stats().position === 1 && window.__lastOrder.stats().phase !== "moving"', 4), st(page))
     s1 = st(page)
-    check('suministros: +25 de salud y cargador lleno', s1['hp'] == 85 and s1['ammo'] == 8, s1)
+    check('suministros: +25 de salud y munición de reserva', s1['hp'] == 85 and s1['reserve'] > 32, s1)
     page.wait_for_timeout(400)
     page.screenshot(path=f'{SHOTS}/32-quitamiedos.png')
 
     # En la nueva posición aparecen más cerca.
     wait_for(page, 'window.__lastOrder.targets().length > 0', 8)
     d = page.evaluate('Math.max(...window.__lastOrder.targets().map(t => t.distance))')
-    check('en la segunda posición aparecen más cerca (≤ 39 m)', d <= 39.01, d)
+    check('en la segunda posición aparecen más cerca (≤ 26 m)', d <= 26.01, d)
 
     # Avanzar deslizando hacia arriba desde la barrera.
     page.evaluate('window.__lastOrder.clearWave()')
@@ -110,7 +111,7 @@ with sync_playwright() as p:
 
     # Fogonazo de embestida al recibir un golpe cuerpo a cuerpo.
     page.evaluate("window.__lastOrder.spawn('walker', 2.2, 0)")
-    check('golpe cuerpo a cuerpo muestra la embestida', wait_for(page, 'window.__lastOrder.stats().lunges >= 1', 4), st(page))
+    check('golpe cuerpo a cuerpo muestra la embestida', wait_for(page, 'window.__lastOrder.stats().hitFrames >= 1', 4), st(page))
     page.wait_for_timeout(60)
     page.screenshot(path=f'{SHOTS}/34-embestida.png')
 

@@ -4,9 +4,26 @@ import type { Emitter, GameEvents, HudState } from '../bridge';
 import type { Sfx } from '../audio/Sfx';
 import { Infected } from '../entities/Infected';
 import { Projectile } from '../entities/Projectile';
-import { canFire, hurtPlayer, resolveShot, type PlayerState } from '../systems/combat';
-import { canShootFromCover, fullMagazine, isProtected, projectileDamage, stepCover, stepReload, spendRound, type CoverState, type Magazine } from '../systems/cover';
-import { planWave, type SpawnOrder } from '../systems/waves';
+import { hurtPlayer, resolveShot, type PlayerState } from '../systems/combat';
+import { canShootFromCover, isProtected, projectileDamage, stepCover, type CoverState } from '../systems/cover';
+import {
+  addReserve,
+  canKnife,
+  canReload,
+  createArsenal,
+  gunSpec,
+  knifeTarget,
+  pelletPoints,
+  resetActions,
+  shotgunFalloff,
+  startReload,
+  switchGun,
+  tickArsenal,
+  tryFire,
+  spendKnife,
+  type Arsenal,
+} from '../systems/weapons';
+import { MISSION_1, type MissionSpawn } from '../mission';
 import { groundDistanceAt, project } from '../systems/perspective';
 
 type Phase = 'idle' | 'break' | 'spawning' | 'moving' | 'over';
@@ -15,21 +32,21 @@ const BEST_KEY = 'lastorder.best';
 const W = GAME_CONFIG.width;
 const H = GAME_CONFIG.height;
 const CV = GAME_CONFIG.cover;
+const WC = GAME_CONFIG.weapons;
+const LG = GAME_CONFIG.lunge;
 /** Escala de la barrera a cubierto (está mucho más cerca de los ojos). */
 const COVER_SCALE = 1.9;
 const ADV = GAME_CONFIG.advance;
 const POSITIONS = ADV.positions;
-
-const SUBTITLES: Record<number, string> = {
-  1: 'RADIO — «…repito: cortad la carretera de servicio. Nadie sube a la estación.»',
-  3: 'Las luces de la caseta siguen encendidas. Alguien estuvo aquí hace poco.',
-  5: 'RADIO — «…la niebla no viene del valle. Sale de la instalación…»',
-};
+const MISSION = MISSION_1;
+/** Tras empezar la partida, se ignora la entrada un instante (el toque que cerró la intro no dispara). */
+const INPUT_ARM_MS = 450;
 
 export interface PlayStats {
   phase: Phase;
   paused: boolean;
   wave: number;
+  totalWaves: number;
   hp: number;
   score: number;
   kills: number;
@@ -37,20 +54,34 @@ export interface PlayStats {
   hits: number;
   alive: number;
   pendingSpawns: number;
-  /** Infectados creados en la oleada actual (para comprobar que el reinicio no duplica). */
   spawnedThisWave: number;
+  spawnedTotal: number;
   elapsed: number;
   creates: number;
-  ammo: number;
+  weapon: string;
+  mag: number;
+  reserve: number;
+  shotgunMag: number;
+  shotgunReserve: number;
+  reloading: boolean;
+  knifeReady: boolean;
+  knifeHits: number;
+  knifeMisses: number;
+  knifeKills: number;
+  interrupts: number;
+  strikes: number;
+  hitFrames: number;
+  overlay: { prep: number; hit: number; recover: number };
   cover: number;
   coverHeld: boolean;
+  coverOwner: number | 'key' | null;
   projectiles: number;
   blocked: number;
   windups: number;
   throws: number;
   position: number;
   canAdvance: boolean;
-  lunges: number;
+  introAudio: number;
 }
 
 let createCount = 0;
@@ -60,18 +91,18 @@ export class PlayScene extends Phaser.Scene {
   private sfx!: Sfx;
   private enemies: Infected[] = [];
   private projectiles: Projectile[] = [];
-  private queue: SpawnOrder[] = [];
+  private queue: MissionSpawn[] = [];
   private phase: Phase = 'idle';
   private wave = 0;
-  private waveSpeed = 1;
   private nextSpawnAt = 0;
   private breakUntil = 0;
   private spawnedThisWave = 0;
+  private spawnedTotal = 0;
   private elapsed = 0;
-  private lastShotAt = -Infinity;
+  private inputArmedAt = 0;
   private player: PlayerState = { hp: GAME_CONFIG.player.maxHp, lastHurtAt: -Infinity };
   private cover: CoverState = { held: false, t: 0 };
-  private mag: Magazine = fullMagazine();
+  private arsenal: Arsenal = createArsenal();
   /** Quién mantiene la cobertura: id de puntero, 'key' o null. */
   private coverOwner: number | 'key' | null = null;
   private usedCover = false;
@@ -80,20 +111,32 @@ export class PlayScene extends Phaser.Scene {
   private shots = 0;
   private hits = 0;
   private headshots = 0;
+  private knifeHits = 0;
+  private knifeMisses = 0;
+  private knifeKills = 0;
+  private interrupts = 0;
+  private strikes = 0;
+  private hitFrames = 0;
   private blocked = 0;
   private windups = 0;
   private throws = 0;
   private nextGroanAt = 0;
   private nextAmmoHintAt = 0;
   private shownThrowHint = false;
+  private shownKnifeHint = false;
   private paused = false;
   private lastHudKey = '';
   private positionIdx = 0;
   private reached = 1;
   private canAdvance = false;
-  private lastLungeAt = -Infinity;
-  private lunges = 0;
+  /** 0 = barrera oculta (menú / intro), 1 = en su sitio. */
+  private barrierShown = 0;
+  /** Fin del fotograma de golpe/retirada en curso (no se superponen). */
+  private overlayUntil = 0;
+  /** Solo pruebas: no empezar oleadas nuevas. */
+  private holdWaves = false;
 
+  private bg!: Phaser.GameObjects.Image;
   private fogFar!: Phaser.GameObjects.TileSprite;
   private fogNear!: Phaser.GameObjects.TileSprite;
   private hurtVignette!: Phaser.GameObjects.Image;
@@ -104,8 +147,9 @@ export class PlayScene extends Phaser.Scene {
   private barrier!: Phaser.GameObjects.Image;
   private barrierBase!: Phaser.GameObjects.Rectangle;
   private coverDim!: Phaser.GameObjects.Rectangle;
-  private bg!: Phaser.GameObjects.Image;
-  private lunge!: Phaser.GameObjects.Image;
+  private lungePrep!: Phaser.GameObjects.Image;
+  private lungeHit!: Phaser.GameObjects.Image;
+  private lungeRecover!: Phaser.GameObjects.Image;
 
   constructor() {
     super('Play');
@@ -118,29 +162,31 @@ export class PlayScene extends Phaser.Scene {
     this.queue = [];
     this.phase = 'idle';
     this.wave = 0;
-    this.waveSpeed = 1;
     this.nextSpawnAt = 0;
     this.breakUntil = 0;
     this.spawnedThisWave = 0;
+    this.spawnedTotal = 0;
     this.elapsed = 0;
-    this.lastShotAt = -Infinity;
+    this.inputArmedAt = 0;
     this.player = { hp: GAME_CONFIG.player.maxHp, lastHurtAt: -Infinity };
     this.cover = { held: false, t: 0 };
-    this.mag = fullMagazine();
+    this.arsenal = createArsenal();
     this.coverOwner = null;
     this.usedCover = false;
     this.score = this.kills = this.shots = this.hits = this.headshots = 0;
+    this.knifeHits = this.knifeMisses = this.knifeKills = this.interrupts = this.strikes = this.hitFrames = 0;
     this.blocked = this.windups = this.throws = 0;
     this.nextGroanAt = 0;
     this.nextAmmoHintAt = 0;
     this.shownThrowHint = false;
+    this.shownKnifeHint = false;
     this.paused = false;
     this.lastHudKey = '';
     this.positionIdx = 0;
     this.reached = 1;
     this.canAdvance = false;
-    this.lastLungeAt = -Infinity;
-    this.lunges = 0;
+    this.barrierShown = 0;
+    this.overlayUntil = 0;
     this.registry.set('autostart', !!data?.autostart);
   }
 
@@ -153,13 +199,14 @@ export class PlayScene extends Phaser.Scene {
     this.time.paused = false;
     this.tweens.resumeAll();
     this.cameras.main.setScroll(0, 0);
-    // El fondo se amplía desde el punto de fuga al avanzar entre coberturas.
+    // Mismo encuadre que el último fotograma de la introducción. Se amplía desde
+    // el punto de fuga al avanzar entre coberturas.
     const V = GAME_CONFIG.view;
     this.bg = this.add.image(V.vanishX, V.horizonY, 'bg').setOrigin(V.vanishX / W, V.horizonY / H).setDepth(-100);
 
-    // Niebla en dos capas: la lejana tapa a los infectados que aún están a más de ~28 m.
-    this.fogFar = this.add.tileSprite(W / 2, GAME_CONFIG.view.horizonY - 30, W, 300, 'fog').setAlpha(0.75).setDepth(1000 - 28 * 10);
-    this.fogNear = this.add.tileSprite(W / 2, GAME_CONFIG.view.horizonY + 90, W, 360, 'fog').setAlpha(0.32).setDepth(1000 - 9 * 10).setScale(1, 0.8);
+    // Niebla: la lejana tapa a los que aún están a más de ~24 m (salen de ella).
+    this.fogFar = this.add.tileSprite(W / 2, V.horizonY + 10, W, 260, 'fog').setAlpha(0.7).setDepth(1000 - 24 * 10);
+    this.fogNear = this.add.tileSprite(W / 2, V.horizonY + 120, W, 360, 'fog').setAlpha(0.28).setDepth(1000 - 9 * 10).setScale(1, 0.8);
     this.fogNear.tilePositionX = 300;
 
     // Llovizna fina.
@@ -205,7 +252,6 @@ export class PlayScene extends Phaser.Scene {
       })
       .setDepth(1390);
 
-    // Esquirlas de hormigón y piedra (bloqueos y objetos derribados).
     this.debris = this.add
       .particles(0, 0, 'dot', {
         lifespan: { min: 350, max: 800 },
@@ -222,10 +268,15 @@ export class PlayScene extends Phaser.Scene {
 
     // Cobertura: barrera de hormigón en primer plano (fija a la pantalla).
     this.coverDim = this.add.rectangle(W / 2, H / 2, W, H, 0x05070a, 0).setDepth(1520).setScrollFactor(0);
-    this.barrier = this.add.image(W / 2, CV.peekTop, 'cover').setOrigin(0.5, 0).setDepth(1550).setScrollFactor(0);
+    this.barrier = this.add.image(W / 2, H + 30, 'cover').setOrigin(0.5, 0).setDepth(1550).setScrollFactor(0);
     this.barrierBase = this.add.rectangle(W / 2, H, W * 2, 10, 0x1d1c1a).setOrigin(0.5, 0).setDepth(1549).setScrollFactor(0);
 
-    this.lunge = this.add.image(W / 2, H / 2, 'lunge').setDisplaySize(W, H).setDepth(1690).setAlpha(0).setScrollFactor(0);
+    // Ataque físico en primera persona: tres capas que nunca se superponen dos veces.
+    const full = (key: string, depth: number) => this.add.image(W / 2, H / 2, key).setDisplaySize(W, H).setDepth(depth).setAlpha(0).setScrollFactor(0);
+    this.lungePrep = full('lunge-prep', 1685);
+    this.lungeRecover = full('lunge-recover', 1688);
+    this.lungeHit = full('lunge-hit', 1690);
+
     this.add.image(W / 2, H / 2, 'vignette-dark').setDisplaySize(W, H).setDepth(1600).setScrollFactor(0);
     this.hurtVignette = this.add.image(W / 2, H / 2, 'vignette-red').setDisplaySize(W, H).setDepth(1700).setAlpha(0).setScrollFactor(0);
     this.flash = this.add.image(W / 2, H + 40, 'flash').setDepth(1650).setAlpha(0).setBlendMode(Phaser.BlendModes.ADD).setScale(2.4, 1.6).setScrollFactor(0);
@@ -238,18 +289,25 @@ export class PlayScene extends Phaser.Scene {
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onPointerUp, this);
     this.input.on(Phaser.Input.Events.POINTER_MOVE, this.onPointerMove, this);
 
-    // Escritorio: mantener Espacio o Mayúsculas para cubrirse.
-    const keys = ['SPACE', 'SHIFT'].map((k) => this.input.keyboard?.addKey(k)).filter((k): k is Phaser.Input.Keyboard.Key => !!k);
-    for (const key of keys) {
-      key.on('down', () => this.startCover('key'));
-      key.on('up', () => {
-        if (!keys.some((k) => k.isDown)) this.endCover('key');
-      });
-    }
-    // Escritorio: W o flecha arriba para avanzar.
-    const advKeys = ['W', 'UP'].map((k) => this.input.keyboard?.addKey(k)).filter((k): k is Phaser.Input.Keyboard.Key => !!k);
-    for (const key of advKeys) key.on('down', () => this.requestAdvance());
-    keys.push(...advKeys);
+    // Escritorio: Espacio/Mayús = cubrirse; W/↑ = avanzar; Q = cambiar arma; R = recargar; F/E = cuchillo.
+    const keys: Phaser.Input.Keyboard.Key[] = [];
+    const bind = (names: string[], down: () => void, up?: () => void) => {
+      for (const n of names) {
+        const k = this.input.keyboard?.addKey(n);
+        if (!k) continue;
+        k.on('down', down);
+        if (up) k.on('up', up);
+        keys.push(k);
+      }
+    };
+    const coverKeys = ['SPACE', 'SHIFT'];
+    bind(coverKeys, () => this.startCover('key'), () => {
+      if (!keys.some((k) => coverKeys.some((n) => k.keyCode === Phaser.Input.Keyboard.KeyCodes[n as 'SPACE']) && k.isDown)) this.endCover('key');
+    });
+    bind(['W', 'UP'], () => this.requestAdvance());
+    bind(['Q', 'TAB'], () => this.switchWeapon());
+    bind(['R'], () => this.reload());
+    bind(['F', 'E'], () => this.knife());
 
     const onBegin = () => this.begin();
     const onBlur = () => this.releaseCover();
@@ -270,6 +328,7 @@ export class PlayScene extends Phaser.Scene {
       for (const p of this.projectiles) p.destroy();
       this.enemies = [];
       this.projectiles = [];
+      resetActions(this.arsenal);
       this.sfx.stopAmbient();
     });
 
@@ -291,11 +350,17 @@ export class PlayScene extends Phaser.Scene {
     } else this.tweens.resumeAll();
   }
 
-  /** Arranca la partida (desde la pantalla de título o tras reiniciar). */
-  private begin(): void {
+  /**
+   * Arranca la misión (tras la intro, al saltarla o al reiniciar): siempre el
+   * mismo estado inicial y una sola vez por escena.
+   */
+  begin(): void {
     if (this.phase !== 'idle') return;
     this.sfx.startAmbient();
-    this.startBreak(900);
+    this.inputArmedAt = this.elapsed + INPUT_ARM_MS;
+    // La barrera sube a su sitio: el jugador toma posición.
+    this.tweens.add({ targets: this, barrierShown: 1, duration: 520, ease: 'Quad.easeOut', onUpdate: () => this.layoutCover() });
+    this.startWave();
   }
 
   private get active(): boolean {
@@ -309,17 +374,26 @@ export class PlayScene extends Phaser.Scene {
 
   private startWave(): void {
     this.wave += 1;
-    const plan = planWave(this.wave);
-    this.queue = [...plan.spawns];
-    this.waveSpeed = plan.speedMultiplier;
+    const def = MISSION.waves[this.wave - 1];
+    this.queue = def.spawns.map((s) => ({ ...s }));
     this.spawnedThisWave = 0;
     this.nextSpawnAt = this.elapsed + (this.queue[0]?.delayMs ?? 0);
     this.phase = 'spawning';
-    this.sfx.waveStart();
-    this.events$.emit('wave', { wave: this.wave });
-    const sub = SUBTITLES[this.wave];
-    if (sub) this.events$.emit('subtitle', { text: sub, ms: 4200 });
+    if (this.wave > 1) this.sfx.waveStart();
+    this.events$.emit('wave', { wave: this.wave, total: MISSION.waves.length });
+    if (def.tip) this.events$.emit('subtitle', { text: def.tip, ms: 4600 });
+    // El primer infectado ya está en la carretera desde el primer instante.
+    if (this.wave === 1) this.spawnDue();
     this.emitHud(true);
+  }
+
+  private spawnDue(): void {
+    while (this.queue.length && this.elapsed >= this.nextSpawnAt && this.aliveCount() < GAME_CONFIG.waves.maxAlive) {
+      const order = this.queue.shift()!;
+      if (order.kind === 'thrower' && this.countKind('thrower') >= GAME_CONFIG.waves.maxThrowers) order.kind = 'walker';
+      this.spawn(order);
+      this.nextSpawnAt = this.elapsed + (this.queue[0]?.delayMs ?? 0);
+    }
   }
 
   update(_time: number, deltaMs: number): void {
@@ -335,35 +409,29 @@ export class PlayScene extends Phaser.Scene {
 
     stepCover(this.cover, dt);
     this.layoutCover();
-    if (stepReload(this.mag, this.cover, dt)) this.sfx.reload();
+    // A cubierto con el cargador incompleto se recarga solo (respeta la reserva).
+    if (this.cover.t >= 1 && canReload(this.arsenal)) this.beginReload();
+    const reloaded = tickArsenal(this.arsenal, now);
+    if (reloaded) {
+      this.sfx.reload();
+      this.emitHud(true);
+    }
 
-    if (this.phase === 'break' && now >= this.breakUntil) {
+    if (this.phase === 'break' && now >= this.breakUntil && !this.holdWaves) {
       this.canAdvance = false;
       this.startWave();
     }
 
     if (this.phase === 'spawning') {
-      while (this.queue.length && now >= this.nextSpawnAt && this.aliveCount() < GAME_CONFIG.waves.maxAlive) {
-        // Si ya hay demasiados lanzadores, el siguiente llega como caminante.
-        const order = this.queue.shift()!;
-        if (order.kind === 'thrower' && this.countKind('thrower') >= GAME_CONFIG.waves.maxThrowers) order.kind = 'walker';
-        this.spawn(order);
-        this.nextSpawnAt = now + (this.queue[0]?.delayMs ?? 0);
-      }
-      if (!this.queue.length && this.aliveCount() === 0 && this.projectiles.length === 0) {
-        // Oleada despejada: si queda una cobertura por delante, se ofrece avanzar.
-        if (this.positionIdx < POSITIONS.length - 1) {
-          this.canAdvance = true;
-          this.startBreak(ADV.offerMs);
-          this.events$.emit('subtitle', { text: 'Despejado. Puedes avanzar a la siguiente cobertura: desliza hacia arriba o pulsa «Avanzar».', ms: 3600 });
-        } else this.startBreak(GAME_CONFIG.waves.breakMs);
-      }
+      this.spawnDue();
+      if (!this.queue.length && this.aliveCount() === 0 && this.projectiles.length === 0) this.waveCleared();
     }
 
     let damage = 0;
     for (const e of this.enemies) {
       const step = e.update(dt, now);
       damage += step.damage;
+      if (step.prep) this.sfx.meleePrep(this.panFor(e.sprite.x));
       if (step.windup) this.onWindup(e);
       if (step.release) this.launch(e, step.release.distance, step.release.lane);
     }
@@ -373,7 +441,10 @@ export class PlayScene extends Phaser.Scene {
       if (p.update(dt)) this.arrive(p);
     }
     this.projectiles = this.projectiles.filter((p) => !p.done);
-    if (damage > 0 && this.takeDamage(damage) > 0) this.lungeFlash();
+    // Un único evento aplica el golpe, el sonido, la imagen y el efecto de daño.
+    if (damage > 0) this.meleeStrike(damage);
+
+    this.updatePrepOverlay(now);
 
     if (now >= this.nextGroanAt && this.enemies.length) {
       const e = this.enemies[Math.floor(Math.random() * this.enemies.length)];
@@ -386,6 +457,26 @@ export class PlayScene extends Phaser.Scene {
       this.hurtVignette.setAlpha(0.28 + 0.12 * Math.sin(now / 260));
     }
     this.emitHud();
+  }
+
+  private waveCleared(): void {
+    // Suministro al despejar: algo de munición (la reserva sigue siendo limitada).
+    const p = addReserve(this.arsenal, 'pistol', MISSION.waveSupply.pistol);
+    const s = addReserve(this.arsenal, 'shotgun', MISSION.waveSupply.shotgun);
+    if (this.wave >= MISSION.waves.length) {
+      this.complete();
+      return;
+    }
+    if (p || s) this.sfx.pickup();
+    if (this.positionIdx < POSITIONS.length - 1) {
+      this.canAdvance = true;
+      this.startBreak(ADV.offerMs);
+      this.events$.emit('subtitle', { text: `Despejado. Recoges munición (+${p} pistola, +${s} escopeta). Puedes avanzar: desliza hacia arriba o pulsa «Avanzar».`, ms: 4200 });
+    } else {
+      this.startBreak(GAME_CONFIG.waves.breakMs);
+      if (p || s) this.events$.emit('subtitle', { text: `Despejado. Recoges munición (+${p} pistola, +${s} escopeta).`, ms: 2600 });
+    }
+    this.emitHud(true);
   }
 
   // ---------- Cobertura ----------
@@ -416,9 +507,10 @@ export class PlayScene extends Phaser.Scene {
   private layoutCover(): void {
     const e = Phaser.Math.Easing.Sine.InOut(this.cover.t);
     const top = Phaser.Math.Linear(CV.peekTop, CV.coverTop, e);
+    const hidden = H + 30;
     const scale = Phaser.Math.Linear(1, COVER_SCALE, e);
-    this.barrier.setScale(scale).setPosition(W / 2, top);
-    const bottom = top + this.barrier.displayHeight - 4;
+    this.barrier.setScale(scale).setPosition(W / 2, Phaser.Math.Linear(hidden, top, this.barrierShown));
+    const bottom = this.barrier.y + this.barrier.displayHeight - 4;
     this.barrierBase.setPosition(W / 2, bottom).setSize(W * 2, Math.max(0, H - bottom + 60));
     this.coverDim.setFillStyle(0x05070a, 0.32 * e);
     this.cameras.main.setScroll(0, 34 * e);
@@ -456,7 +548,6 @@ export class PlayScene extends Phaser.Scene {
         const k = prog.k;
         this.bg.setScale(Phaser.Math.Linear(from.zoom, to.zoom, k));
         this.cameras.main.setScroll(0, Math.sin(k * Math.PI * steps) * 7);
-        // La barrera queda atrás y aparece la nueva cobertura.
         if (k < 0.4) this.barrier.setY(Phaser.Math.Linear(CV.peekTop, H + 30, k / 0.4));
         else if (k > 0.7) {
           if (!swapped) {
@@ -477,13 +568,14 @@ export class PlayScene extends Phaser.Scene {
     this.reached = Math.max(this.reached, this.positionIdx + 1);
     this.cameras.main.setScroll(0, 0);
     this.player.hp = Math.min(GAME_CONFIG.player.maxHp, this.player.hp + pos.heal);
-    this.mag = fullMagazine();
+    const p = addReserve(this.arsenal, 'pistol', ADV.pistolAmmo);
+    const s = addReserve(this.arsenal, 'shotgun', ADV.shells);
     if (this.player.hp > 30) this.hurtVignette.setAlpha(0);
     this.sfx.pickup();
     const mult = pos.scoreMult.toLocaleString('es-ES');
     this.events$.emit('subtitle', {
-      text: `${pos.name}. Suministros: +${pos.heal} de salud y cargador lleno. Puntos ×${mult}; aquí aparecen más cerca.`,
-      ms: 4000,
+      text: `${pos.name}. Suministros: +${pos.heal} de salud, +${p} balas, +${s} cartuchos. Puntos ×${mult}; aquí aparecen más cerca.`,
+      ms: 4200,
     });
     this.phase = 'break';
     this.breakUntil = this.elapsed + 1600;
@@ -491,23 +583,55 @@ export class PlayScene extends Phaser.Scene {
     this.emitHud(true);
   }
 
-  /** Aspecto de la cobertura y encuadre de la posición actual. */
   private applyPosition(): void {
     const pos = POSITIONS[this.positionIdx];
     this.barrier.setFlipX(pos.flip).setTint(pos.tint);
     this.bg.setScale(pos.zoom);
   }
 
-  /** Fogonazo a pantalla completa del infectado que se te echa encima. */
-  private lungeFlash(): void {
-    if (this.elapsed - this.lastLungeAt < GAME_CONFIG.lunge.minGapMs) return;
-    this.lastLungeAt = this.elapsed;
-    this.lunges += 1;
-    this.tweens.killTweensOf(this.lunge);
-    const sx = W / this.lunge.width;
-    const sy = H / this.lunge.height;
-    this.lunge.setAlpha(0.92).setScale(sx * 1.1, sy * 1.1);
-    this.tweens.add({ targets: this.lunge, alpha: 0, scaleX: sx, scaleY: sy, duration: GAME_CONFIG.lunge.showMs, ease: 'Quad.easeIn' });
+  // ---------- Ataque físico en primera persona ----------
+
+  /** Preparación: el primer panel aparece tenue según la embestida más avanzada. */
+  private updatePrepOverlay(now: number): void {
+    let prep = 0;
+    for (const e of this.enemies) prep = Math.max(prep, e.meleePrep(now) ?? 0);
+    const busy = now < this.overlayUntil;
+    const target = busy ? 0 : prep * LG.prepAlpha;
+    // Si el cuchillo interrumpe la embestida, desaparece al instante.
+    const a = this.lungePrep.alpha;
+    this.lungePrep.setAlpha(target < a ? target : a + (target - a) * 0.25);
+  }
+
+  /** Golpe completado: daño, sonido, imagen central y efecto desde el mismo evento. */
+  private meleeStrike(damage: number): void {
+    const applied = this.takeDamage(damage, true);
+    if (!applied || this.phase === 'over') return;
+    this.strikes += 1;
+    this.sfx.meleeStrike();
+    // Si ya hay un golpe en pantalla (dos casi a la vez), no se apilan imágenes.
+    if (this.elapsed < this.overlayUntil) return;
+    this.hitFrames += 1;
+    this.overlayUntil = this.elapsed + LG.hitMs + LG.recoverMs;
+    const sx = W / this.lungeHit.width;
+    const sy = H / this.lungeHit.height;
+    this.tweens.killTweensOf([this.lungeHit, this.lungeRecover]);
+    this.lungePrep.setAlpha(0);
+    this.lungeHit.setAlpha(0.94).setScale(sx * 1.08, sy * 1.08);
+    this.tweens.add({ targets: this.lungeHit, scaleX: sx, scaleY: sy, duration: LG.hitMs, ease: 'Quad.easeOut' });
+    // Retirada: el tercer panel lleva de vuelta a la vista normal.
+    this.time.delayedCall(LG.hitMs, () => {
+      this.lungeRecover.setAlpha(0.7);
+      this.tweens.add({ targets: this.lungeHit, alpha: 0, duration: 120 });
+      this.tweens.add({ targets: this.lungeRecover, alpha: 0, duration: LG.recoverMs, ease: 'Quad.easeIn' });
+    });
+  }
+
+  private clearOverlays(): void {
+    this.tweens.killTweensOf([this.lungeHit, this.lungeRecover, this.lungePrep]);
+    this.lungeHit.setAlpha(0);
+    this.lungeRecover.setAlpha(0);
+    this.lungePrep.setAlpha(0);
+    this.overlayUntil = 0;
   }
 
   // ---------- Lanzador y objetos ----------
@@ -541,91 +665,233 @@ export class PlayScene extends Phaser.Scene {
     p.destroy();
   }
 
-  // ---------- Disparo ----------
+  // ---------- Armas ----------
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
-    if (!this.active) return;
+    if (!this.active || this.elapsed < this.inputArmedAt) return;
     // Mantener pulsada la barrera (o el botón derecho) = cubrirse. Nunca dispara.
     if (pointer.y >= CV.zoneTop || pointer.rightButtonDown()) {
       this.startCover(pointer.id);
       return;
     }
     if (!canShootFromCover(this.cover)) return;
-    const now = this.elapsed;
-    if (!canFire(this.lastShotAt, now)) return;
-    this.lastShotAt = now;
-    if (!spendRound(this.mag)) {
-      this.sfx.dryFire();
-      this.ammoHint(true);
-      return;
-    }
-    this.shots += 1;
-    const x = pointer.worldX;
-    const y = pointer.worldY;
-    const pan = this.panFor(x);
-    this.sfx.shot(pan * 0.4);
-    this.muzzle();
-    if (this.mag.rounds === 0) this.ammoHint(false);
-
-    // Un objeto en el aire está delante de todo: se puede derribar.
-    if (GAME_CONFIG.projectile.shootable) {
-      const proj = this.projectiles.find((p) => p.progress > 0.08 && Phaser.Math.Distance.Between(p.x, p.y, x, y) <= p.radius + 18);
-      if (proj) {
-        this.hits += 1;
-        this.blocked += 1;
-        this.score += Math.round(50 * POSITIONS[this.positionIdx].scoreMult);
-        this.sfx.shatter(pan);
-        this.debris.explode(14, proj.x, proj.y - this.cameras.main.scrollY);
-        this.reticle(x, y, true, false);
-        proj.destroy();
-        this.projectiles = this.projectiles.filter((p) => !p.done);
-        this.emitHud(true);
-        return;
-      }
-    }
-
-    const targets = this.enemies.filter((e) => e.alive).map((e) => e.target());
-    const result = resolveShot(targets, x, y);
-    if (!result) {
-      this.missFx(x, y);
-      this.sfx.miss(pan);
-      this.reticle(x, y, false, false);
-      this.emitHud(true);
-      return;
-    }
-    const enemy = this.enemies.find((e) => e.id === result.targetId)!;
-    this.hits += 1;
-    if (result.headshot) this.headshots += 1;
-    const died = enemy.hit(result.damage, now);
-    this.sfx.hit(result.headshot, pan);
-    this.bloodFx(x, y, result.headshot, enemy.sprite.displayHeight);
-    this.reticle(x, y, true, result.headshot);
-    if (died) {
-      this.kills += 1;
-      this.score += Math.round(enemy.stats.score * (result.headshot ? 2 : 1) * POSITIONS[this.positionIdx].scoreMult);
-      this.time.delayedCall(60, () => this.sfx.kill(pan));
-    }
-    this.emitHud(true);
+    this.fire(pointer.worldX, pointer.worldY);
   }
 
   private onPointerUp(pointer: Phaser.Input.Pointer): void {
     this.endCover(pointer.id);
   }
 
-  private ammoHint(empty: boolean): void {
-    if (this.elapsed < this.nextAmmoHintAt) return;
-    this.nextAmmoHintAt = this.elapsed + 5000;
-    this.events$.emit('subtitle', {
-      text: empty ? 'Sin balas. Mantén pulsada la barrera para recargar.' : 'Cargador vacío: cúbrete para recargar.',
-      ms: 2600,
-    });
+  /** Dispara el arma activa hacia (x, y) del mundo. */
+  private fire(x: number, y: number): void {
+    const now = this.elapsed;
+    const result = tryFire(this.arsenal, now);
+    if (result === 'empty') {
+      this.sfx.dryFire();
+      this.reticle(x, y, 'empty');
+      this.ammoHint();
+      this.emitHud(true);
+      return;
+    }
+    if (result !== 'fired') return;
+    this.shots += 1;
+    const pan = this.panFor(x);
+    this.muzzle(this.arsenal.active === 'shotgun');
+    if (this.arsenal.active === 'shotgun') this.fireShotgun(x, y, pan);
+    else this.firePistol(x, y, pan);
+    const g = this.arsenal.guns[this.arsenal.active];
+    if (g.mag === 0) this.ammoHint();
+    this.emitHud(true);
   }
 
-  private muzzle(): void {
-    this.flash.setAlpha(0.55);
+  /** Objeto en el aire bajo el punto (está delante de todo). */
+  private projectileAt(x: number, y: number): Projectile | undefined {
+    if (!GAME_CONFIG.projectile.shootable) return undefined;
+    return this.projectiles.find((p) => !p.done && p.progress > 0.08 && Phaser.Math.Distance.Between(p.x, p.y, x, y) <= p.radius + 18);
+  }
+
+  private shatter(proj: Projectile, pan: number): void {
+    this.blocked += 1;
+    this.score += Math.round(50 * POSITIONS[this.positionIdx].scoreMult);
+    this.sfx.shatter(pan);
+    this.debris.explode(14, proj.x, proj.y - this.cameras.main.scrollY);
+    proj.destroy();
+    this.projectiles = this.projectiles.filter((p) => !p.done);
+  }
+
+  private firePistol(x: number, y: number, pan: number): void {
+    const spec = WC.pistol;
+    this.sfx.shot(pan * 0.4);
+    const proj = this.projectileAt(x, y);
+    if (proj) {
+      this.hits += 1;
+      this.shatter(proj, pan);
+      this.reticle(x, y, 'hit');
+      return;
+    }
+    const targets = this.enemies.filter((e) => e.alive).map((e) => e.target());
+    const result = resolveShot(targets, x, y, { body: spec.damage, head: spec.headDamage });
+    if (!result) {
+      this.missFx(x, y);
+      this.sfx.miss(pan);
+      this.reticle(x, y, 'miss');
+      return;
+    }
+    const enemy = this.enemies.find((e) => e.id === result.targetId)!;
+    this.hits += 1;
+    if (result.headshot) this.headshots += 1;
+    const died = enemy.hit(result.damage, this.elapsed);
+    this.sfx.hit(result.headshot, pan);
+    this.bloodFx(x, y, result.headshot, enemy.sprite.displayHeight);
+    this.reticle(x, y, result.headshot ? 'head' : 'hit');
+    if (died) this.onKill(enemy, result.headshot, pan);
+  }
+
+  /** Escopeta: perdigones repartidos en un disco visible; puede alcanzar a varios. */
+  private fireShotgun(x: number, y: number, pan: number): void {
+    const spec = WC.shotgun;
+    this.sfx.shotgun(pan * 0.4);
+    const pts = pelletPoints(x, y);
+    const targets = this.enemies.filter((e) => e.alive).map((e) => e.target());
+    const damageBy = new Map<number, { dmg: number; head: boolean; pellets: number }>();
+    const g = this.add.graphics().setDepth(1800);
+    // Dispersión visible: el disco del disparo y la marca de cada perdigón.
+    g.lineStyle(2, 0xf0d7a6, 0.5).strokeEllipse(x, y, spec.spreadPx * 2.1, spec.spreadPx * 1.7);
+    let anyHit = false;
+    for (const pt of pts) {
+      const proj = this.projectileAt(pt.x, pt.y);
+      if (proj) {
+        this.shatter(proj, pan);
+        anyHit = true;
+        continue;
+      }
+      const r = resolveShot(targets, pt.x, pt.y, { body: spec.pelletDamage, head: spec.headPelletDamage, slop: 4 });
+      if (!r) {
+        g.fillStyle(0xc9c4b8, 0.7).fillCircle(pt.x, pt.y, 3);
+        continue;
+      }
+      anyHit = true;
+      const enemy = this.enemies.find((e) => e.id === r.targetId)!;
+      const dmg = r.damage * shotgunFalloff(enemy.distance);
+      const acc = damageBy.get(r.targetId) ?? { dmg: 0, head: false, pellets: 0 };
+      acc.dmg += dmg;
+      acc.head ||= r.headshot;
+      acc.pellets += 1;
+      damageBy.set(r.targetId, acc);
+      g.fillStyle(r.headshot ? 0xff4a3d : 0xffffff, 0.95).fillCircle(pt.x, pt.y, 4);
+      this.blood.setParticleScale(0.35, 0.05);
+      this.blood.explode(4, pt.x, pt.y);
+    }
+    this.tweens.add({ targets: g, alpha: 0, duration: 380, delay: 90, onComplete: () => g.destroy() });
+    if (!anyHit) {
+      this.missFx(x, y);
+      this.sfx.miss(pan);
+      return;
+    }
+    if (damageBy.size) this.hits += 1;
+    for (const [id, d] of damageBy) {
+      const enemy = this.enemies.find((e) => e.id === id);
+      if (!enemy) continue;
+      if (d.head) this.headshots += 1;
+      // Muchos perdigones = más retroceso (la escopeta frena de cerca).
+      const died = enemy.hit(d.dmg, this.elapsed, enemy.stats.knockback * Math.min(2.2, 0.6 + d.pellets * 0.3));
+      this.sfx.hit(d.head, pan);
+      if (died) this.onKill(enemy, d.head, pan);
+    }
+  }
+
+  private onKill(enemy: Infected, headshot: boolean, pan: number, bonus = 1): void {
+    this.kills += 1;
+    this.score += Math.round(enemy.stats.score * (headshot ? 2 : 1) * bonus * POSITIONS[this.positionIdx].scoreMult);
+    this.time.delayedCall(60, () => this.sfx.kill(pan));
+  }
+
+  /** Cuchillo: ataque de emergencia sin munición. Solo cuerpo a cuerpo, el más cercano. */
+  knife(): void {
+    if (!this.active || this.elapsed < this.inputArmedAt) return;
+    const now = this.elapsed;
+    if (!canKnife(this.arsenal, now)) return;
+    const target = knifeTarget(this.enemies.filter((e) => e.alive));
+    spendKnife(this.arsenal, now, !!target);
+    this.sfx.knife(!!target);
+    const g = this.add.graphics().setDepth(1810).setScrollFactor(0);
+    if (!target) {
+      this.knifeMisses += 1;
+      this.slashFx(g, W * 0.5, H * 0.62, 0xb8b2a6);
+      this.emitHud(true);
+      return;
+    }
+    this.knifeHits += 1;
+    const wasPrepping = target.meleePrep(now) !== null;
+    const tb = target.target().body;
+    const cx = tb.x + tb.w / 2;
+    const cy = tb.y + tb.h * 0.35 - this.cameras.main.scrollY;
+    this.slashFx(g, cx, cy, 0xffffff);
+    this.blood.setParticleScale(1.1, 0.15);
+    this.blood.explode(16, cx, cy + this.cameras.main.scrollY);
+    const died = target.knifeHit(now);
+    if (wasPrepping) {
+      // Embestida cortada: el golpe y su fotograma se cancelan.
+      this.interrupts += 1;
+      this.lungePrep.setAlpha(0);
+    }
+    if (died) {
+      this.knifeKills += 1;
+      this.onKill(target, false, this.panFor(cx), 1.5);
+    }
+    this.emitHud(true);
+  }
+
+  private slashFx(g: Phaser.GameObjects.Graphics, x: number, y: number, color: number): void {
+    g.lineStyle(10, color, 0.9);
+    g.beginPath();
+    g.arc(x + 40, y + 90, 170, Phaser.Math.DegToRad(200), Phaser.Math.DegToRad(290), false);
+    g.strokePath();
+    g.lineStyle(3, 0x1a1a1a, 0.6);
+    g.beginPath();
+    g.arc(x + 40, y + 96, 170, Phaser.Math.DegToRad(205), Phaser.Math.DegToRad(285), false);
+    g.strokePath();
+    this.tweens.add({ targets: g, alpha: 0, duration: 240, onComplete: () => g.destroy() });
+  }
+
+  reload(): void {
+    if (!this.active) return;
+    this.beginReload();
+  }
+
+  private beginReload(): void {
+    if (!startReload(this.arsenal, this.elapsed)) return;
+    this.sfx.reloadStart(this.arsenal.active === 'shotgun');
+    this.emitHud(true);
+  }
+
+  switchWeapon(): void {
+    if (!this.active) return;
+    const wasReloading = !!this.arsenal.reload;
+    const to = switchGun(this.arsenal, this.elapsed);
+    this.sfx.switchWeapon();
+    if (wasReloading) this.events$.emit('subtitle', { text: 'Recarga cancelada al cambiar de arma: las balas siguen en la reserva.', ms: 2400 });
+    else this.events$.emit('subtitle', { text: `${gunSpec(to).label} en mano.`, ms: 1200 });
+    this.emitHud(true);
+  }
+
+  private ammoHint(): void {
+    if (this.elapsed < this.nextAmmoHintAt) return;
+    this.nextAmmoHintAt = this.elapsed + 4500;
+    const g = this.arsenal.guns[this.arsenal.active];
+    const other = this.arsenal.guns[this.arsenal.active === 'pistol' ? 'shotgun' : 'pistol'];
+    let text: string;
+    if (g.reserve > 0) text = 'Cargador vacío: recarga (⟳ abajo a la izquierda, o cúbrete).';
+    else if (other.mag + other.reserve > 0) text = 'Sin munición para esta arma: cambia de arma.';
+    else text = 'Sin munición. Usa el cuchillo cuando se acerquen.';
+    this.events$.emit('subtitle', { text, ms: 2800 });
+  }
+
+  private muzzle(big: boolean): void {
+    this.flash.setAlpha(big ? 0.85 : 0.55);
     this.tweens.killTweensOf(this.flash);
-    this.tweens.add({ targets: this.flash, alpha: 0, duration: 110 });
-    this.cameras.main.shake(70, 0.0025);
+    this.tweens.add({ targets: this.flash, alpha: 0, duration: big ? 170 : 110 });
+    this.cameras.main.shake(big ? 130 : 70, big ? 0.006 : 0.0025);
   }
 
   private bloodFx(x: number, y: number, head: boolean, targetH: number): void {
@@ -641,51 +907,74 @@ export class PlayScene extends Phaser.Scene {
     this.dust.explode(d ? 10 : 5, x, y);
   }
 
-  /** Mira breve en el punto del disparo; en acierto, marcas en aspa (rojas si es a la cabeza). */
-  private reticle(x: number, y: number, hit: boolean, head: boolean): void {
+  /** Marca del disparo: aspa blanca (acierto), roja (cabeza), círculo (fallo), «×» tenue (vacío). */
+  private reticle(x: number, y: number, kind: 'hit' | 'head' | 'miss' | 'empty'): void {
     const g = this.add.graphics().setDepth(1800);
-    const color = head ? 0xff4a3d : hit ? 0xffffff : 0xc9c4b8;
-    g.lineStyle(3, color, hit ? 1 : 0.6);
-    if (hit) {
+    if (kind === 'hit' || kind === 'head') {
+      g.lineStyle(3, kind === 'head' ? 0xff4a3d : 0xffffff, 1);
       const a = 9;
-      const b = head ? 22 : 18;
+      const b = kind === 'head' ? 22 : 18;
       g.lineBetween(x - b, y - b, x - a, y - a);
       g.lineBetween(x + b, y - b, x + a, y - a);
       g.lineBetween(x - b, y + b, x - a, y + a);
       g.lineBetween(x + b, y + b, x + a, y + a);
+    } else if (kind === 'miss') {
+      g.lineStyle(3, 0xc9c4b8, 0.6).strokeCircle(x, y, 13);
     } else {
-      g.strokeCircle(x, y, 13);
+      g.lineStyle(2, 0xc8352b, 0.8).strokeCircle(x, y, 10);
+      g.lineBetween(x - 6, y - 6, x + 6, y + 6);
+      g.lineBetween(x + 6, y - 6, x - 6, y + 6);
     }
-    this.tweens.add({ targets: g, alpha: 0, duration: hit ? 260 : 200, delay: 60, onComplete: () => g.destroy() });
+    this.tweens.add({ targets: g, alpha: 0, duration: kind === 'miss' || kind === 'empty' ? 220 : 260, delay: 60, onComplete: () => g.destroy() });
   }
 
   // ---------- Daño y fin ----------
 
-  private takeDamage(damage: number): number {
+  private takeDamage(damage: number, melee = false): number {
     const applied = hurtPlayer(this.player, damage, this.elapsed);
     if (!applied) return 0;
-    this.sfx.hurt();
-    this.cameras.main.shake(180, 0.012);
+    if (!melee) this.sfx.hurt();
+    else this.sfx.heartbeat(0.3);
+    this.cameras.main.shake(melee ? 220 : 180, melee ? 0.016 : 0.012);
     this.tweens.killTweensOf(this.hurtVignette);
     this.hurtVignette.setAlpha(0.95);
     this.tweens.add({ targets: this.hurtVignette, alpha: this.player.hp <= 30 ? 0.3 : 0, duration: 650, ease: 'Quad.easeOut' });
     this.events$.emit('hurt', { damage: applied, hp: this.player.hp });
+    if (melee && !this.shownKnifeHint && this.player.hp > 0) {
+      this.shownKnifeHint = true;
+      this.events$.emit('subtitle', { text: 'Cuando el aviso rojo se llena, golpea. Usa el cuchillo (abajo a la derecha) para cortar la embestida.', ms: 4200 });
+    }
     this.emitHud(true);
-    if (this.player.hp <= 0) this.gameOver();
+    if (this.player.hp <= 0) this.finish('dead');
     return applied;
   }
 
-  private gameOver(): void {
+  private complete(): void {
+    this.finish('complete');
+  }
+
+  private finish(outcome: 'dead' | 'complete'): void {
+    if (this.phase === 'over') return;
     this.phase = 'over';
     this.queue = [];
     this.canAdvance = false;
     this.releaseCover();
+    // Nada pendiente: ni recargas, ni objetos, ni imágenes de golpe.
+    resetActions(this.arsenal);
     for (const p of this.projectiles) p.destroy();
     this.projectiles = [];
+    if (outcome === 'dead') this.time.delayedCall(LG.hitMs + LG.recoverMs, () => this.clearOverlays());
+    else this.clearOverlays();
     this.sfx.stopAmbient();
-    this.sfx.gameOver();
-    this.cameras.main.shake(400, 0.02);
-    this.tweens.add({ targets: this.hurtVignette, alpha: 0.85, duration: 600 });
+    if (outcome === 'dead') {
+      this.sfx.gameOver();
+      this.cameras.main.shake(400, 0.02);
+      this.tweens.add({ targets: this.hurtVignette, alpha: 0.85, duration: 600 });
+    } else {
+      this.sfx.pickup();
+      for (const e of this.enemies) e.destroy();
+      this.enemies = [];
+    }
     let best = 0;
     try {
       best = Number(localStorage.getItem(BEST_KEY) ?? 0) || 0;
@@ -702,13 +991,17 @@ export class PlayScene extends Phaser.Scene {
       }
     }
     this.events$.emit('subtitle', null);
+    this.emitHud(true);
     this.events$.emit('gameOver', {
+      outcome,
       score: this.score,
       wave: this.wave,
+      totalWaves: MISSION.waves.length,
       kills: this.kills,
       shots: this.shots,
       hits: this.hits,
       headshots: this.headshots,
+      knifeKills: this.knifeKills,
       reached: this.reached,
       blocked: this.blocked,
       best,
@@ -718,9 +1011,12 @@ export class PlayScene extends Phaser.Scene {
 
   // ---------- Utilidades ----------
 
-  private spawn(order: SpawnOrder): void {
-    this.enemies.push(new Infected(this, order.kind, order.lane, this.waveSpeed, POSITIONS[this.positionIdx].spawnDistance));
+  private spawn(order: MissionSpawn): void {
+    const pos = POSITIONS[this.positionIdx];
+    const distance = order.distance ?? pos.spawnDistance;
+    this.enemies.push(new Infected(this, order.kind, order.lane, 1, distance));
     this.spawnedThisWave += 1;
+    this.spawnedTotal += 1;
     this.emitHud(true);
   }
 
@@ -742,20 +1038,30 @@ export class PlayScene extends Phaser.Scene {
 
   /** Envía el HUD solo cuando cambia algo visible (evita renders de React en cada fotograma). */
   private emitHud(force = false): void {
-    const threat = !isProtected(this.cover) && (this.projectiles.length > 0 || this.enemies.some((e) => e.alive && e.windingUp));
+    const now = this.elapsed;
+    const a = this.arsenal;
+    const threat = this.phase !== 'over' && !isProtected(this.cover) && (this.projectiles.length > 0 || this.enemies.some((e) => e.alive && e.windingUp));
     const hud: HudState = {
-      hp: this.player.hp,
+      hp: Math.ceil(this.player.hp),
       maxHp: GAME_CONFIG.player.maxHp,
       wave: this.wave,
+      totalWaves: MISSION.waves.length,
       score: this.score,
       kills: this.kills,
       alive: this.aliveCount(),
-      ammo: this.mag.rounds,
-      magazine: GAME_CONFIG.weapon.magazine,
+      weapon: a.active,
+      ammo: {
+        pistol: { ...a.guns.pistol, magazine: WC.pistol.magazine },
+        shotgun: { ...a.guns.shotgun, magazine: WC.shotgun.magazine },
+      },
+      reloading: a.reload ? { gun: a.reload.gun, ms: gunSpec(a.reload.gun).reloadMs } : null,
+      canReload: canReload(a),
+      knifeReady: canKnife(a, now),
+      knifeInRange: this.enemies.some((e) => e.inKnifeRange),
+      meleeThreat: this.enemies.some((e) => e.meleePrep(now) !== null),
       covered: this.cover.held,
-      reloading: this.cover.t >= 1 && this.mag.rounds < GAME_CONFIG.weapon.magazine,
       threat,
-      coverHint: !this.usedCover,
+      coverHint: !this.usedCover && this.wave >= 4,
       canAdvance: this.canAdvance && this.phase === 'break',
       moving: this.phase === 'moving',
       position: this.positionIdx,
@@ -770,13 +1076,15 @@ export class PlayScene extends Phaser.Scene {
 
   // ---------- Pruebas ----------
 
-  /** Solo pruebas: aplica daño directo para llegar rápido al fin de partida. */
   debugDamage(amount: number): void {
     this.player.lastHurtAt = -Infinity;
     this.takeDamage(amount);
   }
 
-  /** Solo pruebas: elimina a los infectados y la cola para despejar la oleada. */
+  debugHoldWaves(hold: boolean): void {
+    this.holdWaves = hold;
+  }
+
   debugClearWave(): void {
     this.queue = [];
     for (const e of this.enemies) e.destroy();
@@ -785,19 +1093,26 @@ export class PlayScene extends Phaser.Scene {
     this.projectiles = [];
   }
 
-  /** Solo pruebas: hace aparecer un infectado a una distancia dada. */
   debugSpawn(kind: InfectedKind, distance: number, lane = 0): void {
-    const e = new Infected(this, kind, lane, 1);
-    e.distance = distance;
+    const e = new Infected(this, kind, lane, 1, distance);
     this.enemies.push(e);
   }
 
-  /** Estado para pruebas automatizadas. */
+  /** Solo pruebas: fija la munición del arma activa. */
+  debugAmmo(mag: number, reserve: number): void {
+    const g = this.arsenal.guns[this.arsenal.active];
+    g.mag = mag;
+    g.reserve = reserve;
+    this.emitHud(true);
+  }
+
   stats(): PlayStats {
+    const a = this.arsenal;
     return {
       phase: this.phase,
       paused: this.paused,
       wave: this.wave,
+      totalWaves: MISSION.waves.length,
       hp: this.player.hp,
       score: this.score,
       kills: this.kills,
@@ -806,27 +1121,43 @@ export class PlayScene extends Phaser.Scene {
       alive: this.aliveCount(),
       pendingSpawns: this.queue.length,
       spawnedThisWave: this.spawnedThisWave,
+      spawnedTotal: this.spawnedTotal,
       elapsed: this.elapsed,
       creates: createCount,
-      ammo: this.mag.rounds,
+      weapon: a.active,
+      mag: a.guns[a.active].mag,
+      reserve: a.guns[a.active].reserve,
+      shotgunMag: a.guns.shotgun.mag,
+      shotgunReserve: a.guns.shotgun.reserve,
+      reloading: !!a.reload,
+      knifeReady: canKnife(a, this.elapsed),
+      knifeHits: this.knifeHits,
+      knifeMisses: this.knifeMisses,
+      knifeKills: this.knifeKills,
+      interrupts: this.interrupts,
+      strikes: this.strikes,
+      hitFrames: this.hitFrames,
+      overlay: { prep: this.lungePrep.alpha, hit: this.lungeHit.alpha, recover: this.lungeRecover.alpha },
       cover: this.cover.t,
       coverHeld: this.cover.held,
+      coverOwner: this.coverOwner,
       projectiles: this.projectiles.length,
       blocked: this.blocked,
       windups: this.windups,
       throws: this.throws,
       position: this.positionIdx,
       canAdvance: this.canAdvance,
-      lunges: this.lunges,
+      introAudio: this.sfx.introActive,
     };
   }
 
-  /** Cajas de impacto actuales en coordenadas del lienzo (para pruebas). */
   targets() {
-    return this.enemies.filter((e) => e.alive).map((e) => ({ ...e.target(), kind: e.kind, state: e.state, windingUp: e.windingUp }));
+    const now = this.elapsed;
+    return this.enemies
+      .filter((e) => e.alive)
+      .map((e) => ({ ...e.target(), kind: e.kind, hp: e.hp, state: e.state, windingUp: e.windingUp, prep: e.meleePrep(now), inKnife: e.inKnifeRange }));
   }
 
-  /** Objetos en el aire (para pruebas). */
   projectilesInfo() {
     return this.projectiles.map((p) => ({ id: p.id, x: p.x, y: p.y, r: p.radius, progress: p.progress }));
   }

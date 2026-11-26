@@ -48,7 +48,7 @@ button {
 .backdrop {
   position: fixed;
   inset: -40px;
-  background: url('/assets/bg-mountain-road.jpg') center / cover no-repeat;
+  background: url('/assets/bg-mission.jpg') center / cover no-repeat;
   filter: blur(24px) brightness(0.32) saturate(0.7);
   transform: scale(1.1);
 }
@@ -103,7 +103,28 @@ button {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  gap: 0.8em;
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+}
+
+.hud-top .health {
+  flex: 1;
+  align-self: center;
+  margin-top: 0.9em;
+}
+
+.hud-of {
+  font-size: 0.5em;
+  color: var(--bone-dim);
+  margin-left: 0.1em;
+}
+
+.icon-btn.small {
+  width: 2.8em;
+  height: 2.8em;
+  min-width: 44px;
+  min-height: 44px;
+  flex: none;
 }
 
 .hud-label {
@@ -126,15 +147,6 @@ button {
   text-align: right;
 }
 
-.hud-bottom {
-  position: absolute;
-  left: var(--safe-left);
-  right: var(--safe-right);
-  bottom: var(--safe-bottom);
-  display: flex;
-  align-items: center;
-  gap: 0.9em;
-}
 
 .health {
   flex: 1;
@@ -214,44 +226,11 @@ button {
 }
 
 /* Munición: una muesca por bala; barra de recarga encima */
-.ammo {
-  position: relative;
-  flex: none;
-  padding: 0.35em 0.2em;
-}
 
-.pips {
-  display: flex;
-  gap: 0.22em;
-}
 
-.pips span {
-  width: 0.42em;
-  height: 1.15em;
-  border-radius: 2px 2px 1px 1px;
-  background: rgba(233, 228, 218, 0.18);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
-}
 
-.pips span.full {
-  background: linear-gradient(180deg, #f3c27a, var(--amber) 40%, var(--amber-deep));
-}
 
-.ammo.empty .pips span {
-  background: rgba(200, 53, 43, 0.45);
-  animation: blink 700ms steps(2) infinite;
-}
 
-.reload-bar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -0.35em;
-  height: 3px;
-  background: var(--amber);
-  transform-origin: left;
-  animation: reload 950ms linear forwards;
-}
 
 @keyframes reload {
   from {
@@ -268,7 +247,7 @@ button {
 /* Posición en el recorrido (3 coberturas) */
 .position-tag {
   position: absolute;
-  top: calc(var(--safe-top) + 4.2em);
+  top: calc(var(--safe-top) + 4.4em);
   left: var(--safe-left);
   display: flex;
   align-items: center;
@@ -653,4 +632,287 @@ button {
   .menu {
     animation-duration: 1ms;
   }
+}
+
+
+/* ---------- Controles (franja inferior, un pulgar) ---------- */
+.controls {
+  position: absolute;
+  left: var(--safe-left);
+  right: var(--safe-right);
+  bottom: var(--safe-bottom);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.controls-left {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 0.45em;
+}
+
+.weapon-btn {
+  position: relative;
+  min-width: 7.2em;
+  min-height: 60px;
+  padding: 0.4em 0.65em 0.45em;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas: 'icon ammo' 'name ammo' 'other other';
+  align-items: center;
+  column-gap: 0.6em;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.weapon-icon {
+  grid-area: icon;
+  color: var(--amber);
+  height: 1.3em;
+}
+
+.weapon-icon svg {
+  height: 100%;
+  width: auto;
+}
+
+.weapon-name {
+  grid-area: name;
+  font-size: 0.66em;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--bone-dim);
+}
+
+.weapon-ammo {
+  grid-area: ammo;
+  justify-self: end;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  font-size: 1.15em;
+  color: var(--bone-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.weapon-ammo b {
+  font-size: 1.5em;
+  color: var(--bone);
+}
+
+.weapon-ammo.empty b {
+  color: var(--blood);
+  animation: blink 700ms steps(2) infinite;
+}
+
+.weapon-other {
+  grid-area: other;
+  margin-top: 0.25em;
+  font-size: 0.58em;
+  letter-spacing: 0.08em;
+  color: var(--bone-dim);
+  opacity: 0.85;
+}
+
+.weapon-btn .reload-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: var(--amber);
+  transform-origin: left;
+  animation-name: reload;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+.reload-btn {
+  width: 2.9em;
+  height: 2.9em;
+}
+
+.reload-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.reload-btn.busy svg {
+  animation: spin 800ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.knife-btn {
+  width: 5em;
+  height: 5em;
+  min-width: 72px;
+  min-height: 72px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: var(--panel);
+  backdrop-filter: blur(6px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15em;
+  cursor: pointer;
+  transition: border-color 150ms, box-shadow 150ms, opacity 150ms;
+}
+
+.knife-btn svg {
+  width: 42%;
+  height: 42%;
+}
+
+.knife-btn span {
+  font-size: 0.56em;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--bone-dim);
+}
+
+/* Señal discreta: hay un infectado a distancia de cuchillo. */
+.knife-btn.in-range {
+  border-color: var(--amber);
+  color: var(--amber);
+  box-shadow: 0 0 18px rgba(232, 163, 61, 0.45);
+}
+
+/* Está preparando la embestida y lo tienes al alcance: ahora. */
+.knife-btn.danger {
+  border-color: var(--blood);
+  color: #ffd9d4;
+  background: rgba(120, 18, 12, 0.75);
+  animation: knife-pulse 380ms ease-in-out infinite;
+}
+
+.knife-btn.cooling {
+  opacity: 0.45;
+}
+
+@keyframes knife-pulse {
+  50% {
+    box-shadow: 0 0 30px rgba(200, 53, 43, 0.85);
+  }
+}
+
+.cover-hint {
+  bottom: calc(var(--safe-bottom) + 6.3em);
+}
+
+.subtitle {
+  bottom: calc(var(--safe-bottom) + 9.4em);
+}
+
+.advance-btn {
+  bottom: calc(var(--safe-bottom) + 13.6em);
+}
+
+/* ---------- Introducción ---------- */
+.intro-ui {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.intro-ui .interactive {
+  pointer-events: auto;
+}
+
+.skip-btn {
+  position: absolute;
+  top: var(--safe-top);
+  right: var(--safe-right);
+  min-height: 44px;
+  padding: 0.5em 1em;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  border: 1px solid rgba(233, 228, 218, 0.35);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 0.78em;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.skip-btn svg {
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.intro-caption {
+  position: absolute;
+  left: 7%;
+  right: 7%;
+  bottom: calc(var(--safe-bottom) + 3.4em);
+  margin: 0;
+  padding: 0.8em 1em;
+  font-size: 0.92em;
+  line-height: 1.5;
+  text-align: center;
+  background: rgba(0, 0, 0, 0.66);
+  border-left: 2px solid var(--amber);
+  animation: fadein 400ms ease-out;
+}
+
+.intro-caption .speaker {
+  display: block;
+  margin-bottom: 0.3em;
+  font-size: 0.72em;
+  letter-spacing: 0.3em;
+  color: var(--amber);
+}
+
+.intro-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--safe-bottom);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.4em;
+}
+
+.intro-progress span {
+  width: 1.6em;
+  height: 3px;
+  background: rgba(233, 228, 218, 0.25);
+}
+
+.intro-progress span.done {
+  background: var(--amber);
+}
+
+.intro-progress em {
+  margin-left: 0.8em;
+  font-style: normal;
+  font-size: 0.66em;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--bone-dim);
+}
+
+.over-title .ok {
+  color: var(--amber);
+  display: block;
+}
+
+.menu.over.won {
+  background: radial-gradient(ellipse at 50% 40%, rgba(70, 48, 8, 0.45), rgba(5, 6, 8, 0.93) 70%);
 }

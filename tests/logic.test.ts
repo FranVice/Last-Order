@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { GAME_CONFIG } from '../src/game/config.ts';
 import { project, groundDistanceAt } from '../src/game/systems/perspective.ts';
 import { planWave, waveCount, spawnInterval, kindShares } from '../src/game/systems/waves.ts';
-import { resolveShot, hurtPlayer, canFire, type Target } from '../src/game/systems/combat.ts';
+import { resolveShot, hurtPlayer, type Target } from '../src/game/systems/combat.ts';
 
 test('perspectiva: más cerca = más grande y más abajo', () => {
   const far = project(40, 0);
@@ -67,7 +67,7 @@ test('combate: el más cercano recibe el disparo', () => {
 test('combate: disparo a la cabeza hace más daño', () => {
   const r = resolveShot([t(1, 10, 100)], 150, 260);
   assert.equal(r?.headshot, true);
-  assert.equal(r?.damage, GAME_CONFIG.player.headDamage);
+  assert.equal(r?.damage, GAME_CONFIG.weapons.pistol.headDamage);
 });
 
 test('combate: fallo y muertos ignorados', () => {
@@ -84,12 +84,8 @@ test('jugador: daño con invulnerabilidad breve y sin bajar de cero', () => {
   assert.equal(hurtPlayer(p, 12, 5000), 0);
 });
 
-test('arma: cadencia mínima', () => {
-  assert.equal(canFire(0, GAME_CONFIG.player.fireCooldownMs - 1), false);
-  assert.equal(canFire(0, GAME_CONFIG.player.fireCooldownMs), true);
-});
 
-import { stepCover, isProtected, canShootFromCover, fullMagazine, spendRound, stepReload, projectileDamage, type CoverState } from '../src/game/systems/cover.ts';
+import { stepCover, isProtected, canShootFromCover, projectileDamage, type CoverState } from '../src/game/systems/cover.ts';
 
 test('cobertura: transición gradual al mantener y al soltar', () => {
   const c: CoverState = { held: true, t: 0 };
@@ -111,19 +107,21 @@ test('cobertura: los objetos rebotan solo si ya está protegido', () => {
   assert.equal(projectileDamage({ held: true, t: 1 }), 0);
 });
 
-test('cargador: se vacía y solo recarga a cubierto el tiempo completo', () => {
-  const m = fullMagazine();
-  for (let i = 0; i < GAME_CONFIG.weapon.magazine; i++) assert.equal(spendRound(m), true);
-  assert.equal(spendRound(m), false);
-  const out: CoverState = { held: false, t: 0 };
-  assert.equal(stepReload(m, out, 5000), false);
-  assert.equal(m.rounds, 0);
-  const inCover: CoverState = { held: true, t: 1 };
-  assert.equal(stepReload(m, inCover, GAME_CONFIG.weapon.reloadMs - 10), false);
-  // Asomarse antes de terminar pierde el progreso.
-  stepReload(m, out, 16);
-  assert.equal(m.reloadMs, 0);
-  stepReload(m, inCover, GAME_CONFIG.weapon.reloadMs - 10);
-  assert.equal(stepReload(m, inCover, 20), true);
-  assert.equal(m.rounds, GAME_CONFIG.weapon.magazine);
+
+import { MISSION_1, FIRST_INFECTED } from '../src/game/mission.ts';
+
+test('misión 1: primera oleada = un solo infectado en la posición de la silueta', () => {
+  assert.equal(MISSION_1.waves[0].spawns.length, 1);
+  assert.deepEqual(MISSION_1.waves[0].spawns[0], FIRST_INFECTED);
+  const p = project(FIRST_INFECTED.distance!, FIRST_INFECTED.lane);
+  // Pies de la silueta pintada en el panel 4: x≈300, y≈660.
+  assert.ok(Math.abs(p.x - 300) < 12, `x=${p.x}`);
+  assert.ok(Math.abs(p.y - 660) < 8, `y=${p.y}`);
+});
+
+test('misión 1: oleadas válidas, crecientes y con todos los tipos', () => {
+  const kinds = new Set(MISSION_1.waves.flatMap((w) => w.spawns.map((s) => s.kind)));
+  for (const k of ['walker', 'runner', 'thrower', 'brute']) assert.ok(kinds.has(k as never), k);
+  for (const w of MISSION_1.waves) for (const s of w.spawns) assert.ok(Math.abs(s.lane) <= 1);
+  assert.ok(MISSION_1.waves.at(-1)!.spawns.length > MISSION_1.waves[1].spawns.length);
 });

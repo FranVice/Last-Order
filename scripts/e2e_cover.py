@@ -41,7 +41,11 @@ def start(page):
     page.get_by_role('button', name='Empezar').wait_for(timeout=60000)
     page.wait_for_function('() => !document.querySelector("button.btn.primary")?.disabled', timeout=60000)
     page.get_by_role('button', name='Empezar').click()
+    page.get_by_role('button', name='Saltar intro').click()
     wait_for(page, 'window.__lastOrder.stats().wave === 1', 5)
+    page.evaluate('window.__lastOrder.holdWaves(true)')
+    page.evaluate('window.__lastOrder.clearWave()')
+    page.wait_for_timeout(500)
 
 
 def desktop(p):
@@ -62,16 +66,17 @@ def desktop(p):
     ok = wait_for(page, 'window.__lastOrder.stats().cover === 1', 2)
     page.screenshot(path=f'{SHOTS}/20-a-cubierto.png')
     check('mantener pulsada la barrera = a cubierto', ok and st(page)['coverHeld'], st(page))
-    page.mouse.click(sky['x'], sky['y'])  # otro clic a cubierto: no dispara
-    check('a cubierto no se dispara', st(page)['shots'] == s0['shots'], st(page))
-    page.mouse.move(barrier['x'], barrier['y'])
     page.mouse.up()
     check('al soltar se asoma', wait_for(page, 'window.__lastOrder.stats().cover === 0', 2), st(page))
-    check('pulsar la barrera no gasta balas', st(page)['ammo'] == 8 and st(page)['shots'] == s0['shots'])
+    check('pulsar la barrera no gasta balas', st(page)['mag'] == 8 and st(page)['shots'] == s0['shots'])
 
-    # Teclado: Espacio mantenido.
+    # Teclado: Espacio mantenido cubre; un clic mientras tanto no dispara.
+    page.wait_for_timeout(300)
     page.keyboard.down(' ')
     ok = wait_for(page, 'window.__lastOrder.stats().cover === 1', 2)
+    page.mouse.click(sky['x'], sky['y'])
+    page.wait_for_timeout(150)
+    check('a cubierto no se dispara', st(page)['shots'] == s0['shots'], st(page))
     page.keyboard.up(' ')
     check('Espacio mantenido cubre (escritorio)', ok and wait_for(page, 'window.__lastOrder.stats().cover === 0', 2))
 
@@ -135,22 +140,19 @@ def desktop(p):
         page.mouse.click(sky['x'], sky['y'])
         page.wait_for_timeout(230)
     s = st(page)
-    check('el cargador se vacía y sin balas no se dispara', s['ammo'] == 0, s)
+    check('el cargador se vacía y sin balas no se dispara', s['mag'] == 0, s)
     shots = s['shots']
+    reserve0 = s['reserve']
     page.mouse.click(sky['x'], sky['y'])
     page.wait_for_timeout(250)
     check('gatillo en vacío no cuenta disparo', st(page)['shots'] == shots)
     page.mouse.move(barrier['x'], barrier['y'])
     page.mouse.down()
-    page.wait_for_timeout(450)
-    page.mouse.up()
-    page.wait_for_timeout(300)
-    check('asomarse antes de tiempo no recarga', st(page)['ammo'] == 0, st(page))
-    page.mouse.down()
-    ok = wait_for(page, 'window.__lastOrder.stats().ammo === 8', 2.5)
+    check('a cubierto se inicia la recarga', wait_for(page, 'window.__lastOrder.stats().reloading', 1.5), st(page))
+    ok = wait_for(page, 'window.__lastOrder.stats().mag === 8', 2.5)
     page.screenshot(path=f'{SHOTS}/24-recargando.png')
     page.mouse.up()
-    check('a cubierto el tiempo completo recarga', ok, st(page))
+    check('la recarga transfiere desde la reserva', ok and st(page)['reserve'] == reserve0 - 8, (reserve0, st(page)))
     check('sin errores en consola', not errors, errors[:5])
     browser.close()
 
@@ -166,9 +168,11 @@ def mobile(p):
     page.get_by_role('button', name='Empezar').wait_for(timeout=60000)
     page.wait_for_function('() => !document.querySelector("button.btn.primary")?.disabled', timeout=60000)
     page.get_by_role('button', name='Empezar').tap()
+    page.get_by_role('button', name='Saltar intro').tap()
     wait_for(page, 'window.__lastOrder.stats().wave === 1', 5)
+    page.wait_for_timeout(600)
     cdp = ctx.new_cdp_session(page)
-    bar = to_page(page, 200, 1215)
+    bar = to_page(page, 360, 1215)  # centro de la barrera: zona libre entre los botones
     s0 = st(page)
     cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': bar['x'], 'y': bar['y'], 'id': 1}]})
     ok = wait_for(page, 'window.__lastOrder.stats().cover === 1', 2)
