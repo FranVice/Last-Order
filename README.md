@@ -78,7 +78,7 @@ despejada da algo de munición. Tras la sexta: «Misión completada».
 | Cadencia | 210 ms | 850 ms | 380 ms tras acertar · 800 ms tras fallar |
 | Recarga | 1,1 s | 1,9 s (carga completa) | — |
 | Daño | 1 cuerpo / 3 cabeza | 8 perdigones de 1 (2 a la cabeza) × caída por distancia: 100 % hasta 6 m, 20 % a 22 m | 2, retroceso 1,5 m, tambaleo 0,65 s |
-| Alcance | Punto tocado | Disco visible de 82 px; puede alcanzar a varios | 3,4 m, el más cercano |
+| Alcance | Punto tocado | Disco visible de 92 px; puede alcanzar a varios | 3,4 m, el más cercano |
 
 - El estado del arsenal está centralizado y probado en `src/game/systems/weapons.ts`.
 - La recarga transfiere las balas **una vez** al completarse: el mínimo entre el hueco

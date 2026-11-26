@@ -143,7 +143,7 @@ def desktop(p):
 
     # 4. Escopeta contra varios infectados.
     page.evaluate('window.__lastOrder.clearWave()')
-    for lane in (-0.32, 0.0, 0.32):
+    for lane in (-0.5, 0.0, 0.5):
         page.evaluate(f"window.__lastOrder.spawn('brute', 5.5, {lane})")
     page.keyboard.press('q')
     page.wait_for_timeout(500)

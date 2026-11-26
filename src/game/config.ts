@@ -84,7 +84,7 @@ export const GAME_CONFIG = {
       reloadMs: 1900,
       /** Perdigones por cartucho y radio de dispersión en pantalla (px del lienzo). */
       pellets: 8,
-      spreadPx: 82,
+      spreadPx: 92,
       pelletDamage: 1,
       headPelletDamage: 2,
       /** Daño completo hasta `fullRange` m; baja hasta `minFactor` a `falloffRange` m. */
