@@ -1,0 +1,203 @@
+/**
+ * Efectos de sonido sintetizados con Web Audio: no hay archivos que descargar
+ * ni licencias de terceros. Cada efecto es corto y discreto.
+ * El contexto se crea al primer gesto del jugador (requisito de iOS/Chrome).
+ */
+export class Sfx {
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private noise: AudioBuffer | null = null;
+  private ambient: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private muted = false;
+
+  /** Debe llamarse dentro de un gesto (pulsar «Empezar»). */
+  unlock(): void {
+    if (typeof window === 'undefined') return;
+    if (!this.ctx) {
+      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctor) return;
+      this.ctx = new Ctor();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : 0.8;
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -14;
+      comp.ratio.value = 4;
+      this.master.connect(comp).connect(this.ctx.destination);
+      const len = this.ctx.sampleRate * 2;
+      this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = this.noise.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
+  }
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(muted ? 0 : 0.8, this.ctx.currentTime, 0.03);
+  }
+
+  get isMuted(): boolean {
+    return this.muted;
+  }
+
+  suspend(): void {
+    if (this.ctx?.state === 'running') void this.ctx.suspend();
+  }
+
+  resume(): void {
+    if (this.ctx?.state === 'suspended') void this.ctx.resume();
+  }
+
+  private nodes(): { ctx: AudioContext; master: GainNode; noise: AudioBuffer } | null {
+    if (!this.ctx || !this.master || !this.noise || this.ctx.state === 'closed') return null;
+    return { ctx: this.ctx, master: this.master, noise: this.noise };
+  }
+
+  private noiseBurst(opts: { at?: number; dur: number; gain: number; type: BiquadFilterType; freq: number; q?: number; freqEnd?: number; pan?: number }) {
+    const n = this.nodes();
+    if (!n) return;
+    const t = (opts.at ?? 0) + n.ctx.currentTime;
+    const src = n.ctx.createBufferSource();
+    src.buffer = n.noise;
+    src.playbackRate.value = 0.9 + Math.random() * 0.2;
+    const f = n.ctx.createBiquadFilter();
+    f.type = opts.type;
+    f.frequency.setValueAtTime(opts.freq, t);
+    if (opts.freqEnd) f.frequency.exponentialRampToValueAtTime(opts.freqEnd, t + opts.dur);
+    f.Q.value = opts.q ?? 0.8;
+    const g = n.ctx.createGain();
+    g.gain.setValueAtTime(opts.gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + opts.dur);
+    const p = n.ctx.createStereoPanner();
+    p.pan.value = opts.pan ?? 0;
+    src.connect(f).connect(g).connect(p).connect(n.master);
+    src.start(t, Math.random() * 1.5);
+    src.stop(t + opts.dur + 0.05);
+  }
+
+  private tone(opts: { at?: number; dur: number; gain: number; type: OscillatorType; freq: number; freqEnd?: number; pan?: number; lowpass?: number }) {
+    const n = this.nodes();
+    if (!n) return;
+    const t = (opts.at ?? 0) + n.ctx.currentTime;
+    const o = n.ctx.createOscillator();
+    o.type = opts.type;
+    o.frequency.setValueAtTime(opts.freq, t);
+    if (opts.freqEnd) o.frequency.exponentialRampToValueAtTime(opts.freqEnd, t + opts.dur);
+    const g = n.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(opts.gain, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + opts.dur);
+    const f = n.ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = opts.lowpass ?? 8000;
+    const p = n.ctx.createStereoPanner();
+    p.pan.value = opts.pan ?? 0;
+    o.connect(f).connect(g).connect(p).connect(n.master);
+    o.start(t);
+    o.stop(t + opts.dur + 0.05);
+  }
+
+  /** Disparo de pistola: chasquido + golpe grave + cola. */
+  shot(pan = 0): void {
+    this.noiseBurst({ dur: 0.09, gain: 0.9, type: 'highpass', freq: 1800, pan });
+    this.tone({ dur: 0.14, gain: 0.7, type: 'sine', freq: 140, freqEnd: 45, pan });
+    this.noiseBurst({ at: 0.02, dur: 0.45, gain: 0.16, type: 'lowpass', freq: 900, freqEnd: 200, pan });
+  }
+
+  /** Impacto en carne; a la cabeza suena más seco y agudo. */
+  hit(head: boolean, pan = 0): void {
+    this.noiseBurst({ at: 0.03, dur: head ? 0.12 : 0.16, gain: head ? 0.55 : 0.42, type: 'bandpass', freq: head ? 1300 : 520, q: 1.4, pan });
+    this.tone({ at: 0.03, dur: 0.1, gain: 0.32, type: 'triangle', freq: head ? 260 : 120, freqEnd: 60, pan, lowpass: 900 });
+    if (head) this.tone({ at: 0.05, dur: 0.07, gain: 0.12, type: 'square', freq: 1900, freqEnd: 900, pan, lowpass: 3000 });
+  }
+
+  /** Fallo: rebote lejano muy suave. */
+  miss(pan = 0): void {
+    this.tone({ at: 0.06, dur: 0.22, gain: 0.07, type: 'sine', freq: 2400 + Math.random() * 800, freqEnd: 900, pan });
+    this.noiseBurst({ at: 0.05, dur: 0.12, gain: 0.08, type: 'highpass', freq: 3000, pan });
+  }
+
+  /** Caída de un infectado. */
+  kill(pan = 0): void {
+    this.noiseBurst({ at: 0.12, dur: 0.35, gain: 0.3, type: 'lowpass', freq: 380, freqEnd: 120, pan });
+    this.tone({ at: 0.04, dur: 0.5, gain: 0.12, type: 'sawtooth', freq: 120, freqEnd: 55, pan, lowpass: 500 });
+  }
+
+  /** Golpe recibido: impacto sordo y latido. */
+  hurt(): void {
+    this.tone({ dur: 0.25, gain: 0.8, type: 'sine', freq: 90, freqEnd: 38 });
+    this.noiseBurst({ dur: 0.18, gain: 0.35, type: 'lowpass', freq: 700, freqEnd: 150 });
+    this.heartbeat(0.32);
+  }
+
+  heartbeat(at = 0): void {
+    this.tone({ at, dur: 0.12, gain: 0.45, type: 'sine', freq: 62, freqEnd: 40 });
+    this.tone({ at: at + 0.2, dur: 0.14, gain: 0.32, type: 'sine', freq: 56, freqEnd: 36 });
+  }
+
+  /** Gruñido de un infectado; más bajo cuanto más lejos. */
+  groan(distance01: number, pan = 0, pitch = 1): void {
+    const n = this.nodes();
+    if (!n) return;
+    const vol = 0.16 * (1 - distance01 * 0.8);
+    const base = (70 + Math.random() * 30) * pitch;
+    this.tone({ dur: 0.9, gain: vol, type: 'sawtooth', freq: base * 1.3, freqEnd: base, pan, lowpass: 420 + (1 - distance01) * 500 });
+    this.tone({ dur: 0.8, gain: vol * 0.6, type: 'sawtooth', freq: base * 1.95, freqEnd: base * 1.4, pan, lowpass: 600 });
+    this.noiseBurst({ dur: 0.7, gain: vol * 0.7, type: 'bandpass', freq: 600 * pitch, q: 3, pan });
+  }
+
+  /** Aviso de oleada: golpe grave lejano. */
+  waveStart(): void {
+    this.tone({ dur: 1.6, gain: 0.32, type: 'sine', freq: 55, freqEnd: 41 });
+    this.tone({ dur: 1.4, gain: 0.08, type: 'triangle', freq: 110, freqEnd: 82, lowpass: 600 });
+    this.noiseBurst({ dur: 1.2, gain: 0.08, type: 'lowpass', freq: 400, freqEnd: 80 });
+  }
+
+  gameOver(): void {
+    this.tone({ dur: 2.4, gain: 0.35, type: 'sine', freq: 73, freqEnd: 30 });
+    this.tone({ dur: 2.2, gain: 0.1, type: 'sawtooth', freq: 146, freqEnd: 60, lowpass: 400 });
+  }
+
+  /** Viento continuo de montaña. */
+  startAmbient(): void {
+    const n = this.nodes();
+    if (!n || this.ambient) return;
+    const src = n.ctx.createBufferSource();
+    src.buffer = n.noise;
+    src.loop = true;
+    src.playbackRate.value = 0.35;
+    const f = n.ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 420;
+    f.Q.value = 0.6;
+    const lfo = n.ctx.createOscillator();
+    lfo.frequency.value = 0.07;
+    const lfoGain = n.ctx.createGain();
+    lfoGain.gain.value = 180;
+    lfo.connect(lfoGain).connect(f.frequency);
+    lfo.start();
+    const gain = n.ctx.createGain();
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(0.09, n.ctx.currentTime, 1.2);
+    src.connect(f).connect(gain).connect(n.master);
+    src.start();
+    src.onended = () => lfo.stop();
+    this.ambient = { src, gain };
+  }
+
+  stopAmbient(): void {
+    if (!this.ambient || !this.ctx) return;
+    const { src, gain } = this.ambient;
+    gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3);
+    src.stop(this.ctx.currentTime + 1.2);
+    this.ambient = null;
+  }
+
+  dispose(): void {
+    this.ambient = null;
+    if (this.ctx && this.ctx.state !== 'closed') void this.ctx.close();
+    this.ctx = null;
+    this.master = null;
+    this.noise = null;
+  }
+}
