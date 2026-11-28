@@ -27,8 +27,9 @@ export class Projectile {
     scene: Phaser.Scene,
     private readonly d0: number,
     private readonly lane0: number,
+    readonly kind: 'rock' | 'acid' = 'rock',
   ) {
-    this.img = scene.add.image(0, 0, 'rock').setDepth(1450);
+    this.img = scene.add.image(0, 0, kind).setDepth(1450);
     this.shadow = scene.add.ellipse(0, 0, 10, 4, 0x000000, 0.35).setDepth(1440);
     this.layout();
   }
@@ -54,7 +55,7 @@ export class Projectile {
   /** Avanza el vuelo. Devuelve true cuando llega. */
   update(dtMs: number): boolean {
     if (this.done) return false;
-    this.t = Math.min(1, this.t + dtMs / P.flightMs);
+    this.t = Math.min(1, this.t + dtMs / (this.kind === 'acid' ? 950 : P.flightMs));
     this.layout();
     return this.t >= 1;
   }
@@ -76,6 +77,7 @@ export class Projectile {
   }
 
   destroy(): void {
+    if (this.done) return;
     this.done = true;
     this.img.destroy();
     this.shadow.destroy();

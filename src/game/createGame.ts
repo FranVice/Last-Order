@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { GAME_CONFIG } from './config';
+import { GAME_CONFIG, type InfectedKind } from './config';
 import { Emitter, type GameController, type GameEvents } from './bridge';
 import { Sfx } from './audio/Sfx';
 import { BootScene } from './scenes/BootScene';
@@ -82,7 +82,7 @@ export function createGame(parent: HTMLElement): GameController {
       const scene = play();
       if (!scene) return;
       sfx.resume();
-      scene.scene.restart({ autostart: true });
+      scene.scene.restart({ autostart: true, missionId: scene.missionId });
     },
     toMenu() {
       stopIntro();
@@ -94,6 +94,14 @@ export function createGame(parent: HTMLElement): GameController {
     },
     reload() {
       play()?.reload();
+    },
+    toggleCover() {
+      play()?.toggleCover();
+    },
+    enterPatio() {
+      sfx.unlock();
+      sfx.resume();
+      play()?.scene.restart({ autostart: true, missionId: 'm2' });
     },
     switchWeapon() {
       play()?.switchWeapon();
@@ -126,7 +134,8 @@ export function createGame(parent: HTMLElement): GameController {
       targets: () => play()?.targets() ?? [],
       listeners: () => events.listenerCount(),
       damage: (n: number) => play()?.debugDamage(n),
-      spawn: (kind: 'walker' | 'runner' | 'brute' | 'thrower', distance: number, lane = 0) => play()?.debugSpawn(kind, distance, lane),
+      spawn: (kind: InfectedKind, distance: number, lane = 0) => play()?.debugSpawn(kind, distance, lane),
+      reward: () => play()?.rewardInfo() ?? null,
       projectiles: () => play()?.projectilesInfo() ?? [],
       clearWave: () => play()?.debugClearWave(),
       holdWaves: (hold = true) => play()?.debugHoldWaves(hold),

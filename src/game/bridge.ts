@@ -3,9 +3,12 @@
  * El juego emite estado; la interfaz envía órdenes a través del controlador.
  */
 
-export type GunId = 'pistol' | 'shotgun';
+import type { GunId } from './systems/weapons';
+export type { GunId } from './systems/weapons';
 
 export interface HudState {
+  missionId: 'm1' | 'm2';
+  nextWeapon: GunId;
   hp: number;
   maxHp: number;
   wave: number;
@@ -45,6 +48,9 @@ export interface HudState {
 }
 
 export interface RunSummary {
+  missionId: 'm1' | 'm2';
+  missionTitle: string;
+  completeText: string;
   outcome: 'dead' | 'complete';
   score: number;
   wave: number;
@@ -136,6 +142,8 @@ export interface GameController {
   advance(): void;
   knife(): void;
   reload(): void;
+  toggleCover(): void;
+  enterPatio(): void;
   switchWeapon(): void;
   setMuted(muted: boolean): void;
   destroy(): void;

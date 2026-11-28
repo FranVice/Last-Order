@@ -32,6 +32,6 @@ export function canShootFromCover(state: CoverState): boolean {
 }
 
 /** Daño de un objeto lanzado al llegar: 0 si rebota en la barrera. */
-export function projectileDamage(cover: CoverState): number {
-  return isProtected(cover) ? 0 : GAME_CONFIG.projectile.damage;
+export function projectileDamage(cover: CoverState, damage: number = GAME_CONFIG.projectile.damage): number {
+  return isProtected(cover) ? 0 : damage;
 }

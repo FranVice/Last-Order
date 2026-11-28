@@ -4,7 +4,8 @@ import { project } from '../systems/perspective';
 import type { Box, Target } from '../systems/combat';
 
 /** Cajas de impacto normalizadas sobre cada sprite (0..1 desde la esquina superior izquierda). */
-const HITBOXES: Record<'walker' | 'runner' | 'brute', { body: Box; head: Box }> = {
+const HITBOXES: Record<'walker' | 'runner' | 'brute' | 'crow', { body: Box; head: Box }> = {
+  crow: { body: { x: 0.03, y: 0.12, w: 0.94, h: 0.76 }, head: { x: 0.44, y: 0.29, w: 0.14, h: 0.3 } },
   walker: { body: { x: 0.12, y: 0.13, w: 0.78, h: 0.87 }, head: { x: 0.46, y: 0.0, w: 0.33, h: 0.15 } },
   runner: { body: { x: 0.08, y: 0.14, w: 0.82, h: 0.86 }, head: { x: 0.6, y: 0.0, w: 0.27, h: 0.17 } },
   brute: { body: { x: 0.12, y: 0.12, w: 0.8, h: 0.88 }, head: { x: 0.66, y: 0.0, w: 0.32, h: 0.15 } },
@@ -15,6 +16,9 @@ const HITBOXES: Record<'walker' | 'runner' | 'brute', { body: Box; head: Box }> 
  * con un tono frío y un objeto en la mano: se distingue por silueta y por lo que hace.
  */
 const LOOK: Record<InfectedKind, { texture: string; box: keyof typeof HITBOXES; flip: boolean; color: [number, number, number] }> = {
+  crow: { texture: 'infected-crow', box: 'crow', flip: false, color: [176, 185, 195] },
+  hopper: { texture: 'infected-runner', box: 'runner', flip: true, color: [168, 220, 135] },
+  elder: { texture: 'infected-walker', box: 'walker', flip: false, color: [221, 191, 154] },
   walker: { texture: 'infected-walker', box: 'walker', flip: false, color: [232, 228, 222] },
   runner: { texture: 'infected-runner', box: 'runner', flip: false, color: [232, 228, 222] },
   brute: { texture: 'infected-brute', box: 'brute', flip: false, color: [232, 228, 222] },
@@ -127,7 +131,7 @@ export class Infected {
     return { id: this.id, distance: this.distance, alive: this.alive, body: box(hb.body), head: box(hb.head) };
   }
 
-  update(dtMs: number, now: number): InfectedStep {
+  update(dtMs: number, now: number, canStrike: boolean): InfectedStep {
     const step: InfectedStep = { damage: 0 };
     if (this.state === 'dead') return step;
     this.phase += dtMs * 0.001 * (this.kind === 'runner' ? 9 : this.kind === 'brute' ? 3.4 : 4.6);
@@ -135,7 +139,7 @@ export class Infected {
 
     if (this.state === 'walking') {
       if (now >= this.staggerUntil) this.distance -= (this.speed * dtMs) / 1000;
-      if (this.kind === 'thrower' && this.distance <= this.holdDistance) {
+      if ((this.kind === 'thrower' || this.kind === 'hopper') && this.distance <= this.holdDistance) {
         // El lanzador se planta a media distancia y lanza desde ahí.
         this.state = 'holding';
         this.nextThrowAt = Math.max(this.nextThrowAt, now + 350);
@@ -149,7 +153,7 @@ export class Infected {
       if (now < this.staggerUntil) {
         // Tambaleándose: la preparación se reinicia al recuperarse.
         this.prepStart = Math.max(this.prepStart, now);
-      } else if (this.meleePhase === 'prep' && now - this.prepStart >= this.stats.prepMs) {
+      } else if (canStrike && this.meleePhase === 'prep' && now - this.prepStart >= this.stats.prepMs) {
         // Embestida completada: un golpe y a recuperarse.
         step.damage = this.stats.damage;
         this.meleePhase = 'recover';
@@ -165,7 +169,7 @@ export class Infected {
         step.windup = true;
       } else if (this.windupStart !== null && now - this.windupStart >= P.windupMs) {
         this.windupStart = null;
-        this.nextThrowAt = now + P.cooldownMs;
+        this.nextThrowAt = now + (this.kind === 'hopper' ? 3200 : P.cooldownMs);
         this.handEmptyUntil = now + 700;
         this.lunge = 0.7;
         const hand = this.handPoint(1);
@@ -261,7 +265,13 @@ export class Infected {
     const prep = this.meleePrep(now);
     const lungeScale = 1 + this.lunge * 0.09 + (prep ?? 0) * 0.07;
     s.setScale(scale * lungeScale * (1 + Math.sin(this.phase * 2) * 0.008), scale * lungeScale);
-    s.setPosition(p.x, p.y - bob + this.lunge * h * 0.04);
+    const hop = this.kind === 'hopper'
+      ? (this.windingUp ? Math.sin(Math.PI * 0.55 * Math.min(1, (now - this.windupStart!) / P.windupMs)) * 1.2 : holding ? this.lunge * 1.7 : Math.max(0, Math.sin(this.phase)) * 0.65)
+      : 0;
+    const flight = this.kind === 'crow' ? (1.7 + Math.sin(this.phase) * 0.28) * (1 - (prep ?? 0) * 0.75) : 0;
+    const flightLane = this.kind === 'crow' ? Math.sin(this.phase * 0.5) * h * 0.65 : 0;
+    if (this.kind === 'crow') s.scaleY *= 0.78 + Math.sin(now / 42 + this.phase) * 0.22;
+    s.setPosition(p.x + flightLane, p.y - bob - (hop + flight) * p.pxPerMeter + this.lunge * h * 0.04);
     s.setAngle(Math.sin(this.phase) * (this.kind === 'runner' ? 4 : holding ? 1.2 : 2.5) + (this.windingUp ? -4 : 0) + (prep ?? 0) * 5);
     s.setDepth(1000 - this.distance * 10);
     this.ground.setDepth(s.depth - 0.5);

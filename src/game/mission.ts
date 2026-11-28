@@ -91,4 +91,43 @@ export const MISSION_1 = {
   ] satisfies MissionWave[],
 } as const;
 
-export type Mission = typeof MISSION_1;
+export type Mission = typeof MISSION_1 | typeof MISSION_2;
+
+export const PATIO_REWARD_SCORES = [900, 2200, 3900, 6000, 8500] as const;
+
+const PATIO_LINEUPS: readonly InfectedKind[][] = [
+  ['walker', 'elder', 'walker', 'elder'],
+  ['walker', 'hopper', 'runner', 'walker', 'elder'],
+  ['crow', 'walker', 'crow', 'elder', 'runner', 'crow'],
+  ['walker', 'runner', 'hopper', 'crow', 'elder', 'walker', 'crow'],
+  ['elder', 'runner', 'crow', 'crow', 'crow', 'hopper', 'walker', 'runner'],
+  ['brute', 'walker', 'hopper', 'runner', 'crow', 'elder', 'crow', 'walker', 'runner'],
+  ['elder', 'crow', 'runner', 'hopper', 'walker', 'crow', 'brute', 'elder', 'crow', 'runner'],
+  ['runner', 'crow', 'elder', 'crow', 'crow', 'hopper', 'brute', 'runner', 'walker', 'elder', 'crow'],
+  ['walker', 'hopper', 'crow', 'runner', 'elder', 'crow', 'brute', 'runner', 'elder', 'hopper', 'crow', 'runner'],
+  ['brute', 'crow', 'crow', 'crow', 'elder', 'runner', 'hopper', 'walker', 'elder', 'brute', 'crow', 'runner', 'hopper', 'crow'],
+];
+
+const PATIO_TIPS: Record<number, string> = {
+  0: 'Patio de la casa. Dispara a los globos antes de que toquen el suelo.',
+  1: 'El saltador escupe ácido. Cúbrete al ver el aviso o dispara al proyectil verde.',
+  2: '¡Cuervos infectados! Entran por los lados y atacan en picado.',
+  4: 'Se acerca una bandada. Los ataques llegan escalonados.',
+  9: 'Última oleada. Aguanta hasta que se despeje la entrada.',
+};
+
+export const MISSION_2 = {
+  id: 'm2',
+  title: 'Patio de la casa',
+  waveSupply: { pistol: 12, shotgun: 3 },
+  completeText: 'El patio queda en silencio. La puerta de la casa está entreabierta.',
+  waves: PATIO_LINEUPS.map((lineup, wave): MissionWave => ({
+    tip: PATIO_TIPS[wave],
+    spawns: lineup.map((kind, i) => ({
+      kind,
+      lane: [-0.7, 0.63, -0.12, 0.3, -0.45][i % 5],
+      distance: kind === 'crow' ? 24 + (i % 3) * 2 : undefined,
+      delayMs: i === 0 ? 400 : kind === 'crow' ? Math.max(440, 940 - wave * 48) : Math.max(550, 1380 - wave * 94),
+    })),
+  })),
+} as const;

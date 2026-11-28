@@ -98,7 +98,7 @@ export function GameShell() {
         }),
         ev.on('gameOver', (sum) => {
           setSummary(sum);
-          setBest(sum.best);
+          if (sum.missionId === 'm1') setBest(sum.best);
           setScreen('over');
         }),
       );
@@ -139,6 +139,13 @@ export function GameShell() {
     resetUi();
     setScreen('playing');
     ctrlRef.current.restart();
+  }, [resetUi]);
+
+  const enterPatio = useCallback(() => {
+    if (!ctrlRef.current) return;
+    resetUi();
+    setScreen('playing');
+    ctrlRef.current.enterPatio();
   }, [resetUi]);
 
   const toMenu = useCallback(() => {
@@ -213,6 +220,7 @@ export function GameShell() {
               onPause={() => pause(true)}
               onAdvance={() => ctrlRef.current?.advance()}
               onKnife={() => ctrlRef.current?.knife()}
+              onToggleCover={() => ctrlRef.current?.toggleCover()}
               onReload={() => ctrlRef.current?.reload()}
               onSwitch={() => ctrlRef.current?.switchWeapon()}
               waveBanner={waveBanner}
@@ -233,7 +241,7 @@ export function GameShell() {
             />
           ) : null}
           {screen === 'paused' ? <PauseScreen muted={muted} onResume={() => pause(false)} onRestart={restart} onMenu={toMenu} onToggleMute={toggleMute} /> : null}
-          {screen === 'over' && summary ? <GameOverScreen summary={summary} onRestart={restart} onMenu={toMenu} /> : null}
+          {screen === 'over' && summary ? <GameOverScreen summary={summary} onRestart={restart} onMenu={toMenu} onEnterPatio={enterPatio} /> : null}
         </div>
       </div>
     </main>

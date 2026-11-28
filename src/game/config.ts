@@ -4,7 +4,7 @@
  * Este módulo no depende de Phaser (lo usan también las pruebas).
  */
 
-export type InfectedKind = 'walker' | 'runner' | 'brute' | 'thrower';
+export type InfectedKind = 'walker' | 'runner' | 'brute' | 'thrower' | 'hopper' | 'crow' | 'elder';
 
 export interface InfectedStats {
   /** Puntos de vida (un disparo al cuerpo quita 1). */
@@ -72,6 +72,16 @@ export const GAME_CONFIG = {
       fireCooldownMs: 210,
       reloadMs: 1100,
       damage: 1,
+      headDamage: 3,
+    },
+    smg: {
+      label: 'Metralleta',
+      magazine: 24,
+      reserve: 48,
+      maxReserve: 96,
+      fireCooldownMs: 105,
+      reloadMs: 1450,
+      damage: 1.5,
       headDamage: 3,
     },
     shotgun: {
@@ -197,6 +207,9 @@ export const GAME_CONFIG = {
   },
 
   infected: {
+    hopper: { hp: 5, speed: 2.4, damage: 16, prepMs: 660, attackEvery: 1.4, knockback: 0.7, sway: 0.14, height: 0.9, score: 270 },
+    crow: { hp: 2, speed: 4.1, damage: 10, prepMs: 650, attackEvery: 1.2, knockback: 0.8, sway: 0.15, height: 0.44, score: 175 },
+    elder: { hp: 6, speed: 1.3, damage: 19, prepMs: 980, attackEvery: 1.55, knockback: 0.35, sway: 0.12, height: 0.97, score: 230 },
     walker: { hp: 3, speed: 1.7, damage: 14, prepMs: 800, attackEvery: 1.4, knockback: 0.55, sway: 0.05, height: 1, score: 100 },
     runner: { hp: 2, speed: 3.4, damage: 9, prepMs: 560, attackEvery: 1.0, knockback: 0.9, sway: 0.12, height: 0.86, score: 150 },
     brute: { hp: 8, speed: 1.05, damage: 24, prepMs: 1000, attackEvery: 1.8, knockback: 0.22, sway: 0.03, height: 1.08, score: 300 },

@@ -8,14 +8,20 @@ interface Props {
   onAdvance: () => void;
   onKnife: () => void;
   onReload: () => void;
+  onToggleCover: () => void;
   onSwitch: () => void;
   waveBanner: { wave: number; total: number; key: number } | null;
   subtitle: { text: string; key: number } | null;
 }
 
-const LABEL: Record<GunId, string> = { pistol: 'Pistola', shotgun: 'Escopeta' };
+const LABEL: Record<GunId, string> = { pistol: 'Pistola', shotgun: 'Escopeta', smg: 'Metralleta' };
 
 function GunIcon({ gun }: { gun: GunId }) {
+  if (gun === 'smg') return (
+    <svg viewBox="0 0 64 24" aria-hidden>
+      <path d="M2 7h13l5-3h26l3 4h13v4H42l-4 4h-6l-4 7h-8l3-7H12l-5 4H2z" fill="currentColor" />
+    </svg>
+  );
   return gun === 'pistol' ? (
     <svg viewBox="0 0 48 24" aria-hidden>
       <path d="M4 5h34l3 3v4H24l-2 3h-6l-2 7H6l3-9H4z" fill="currentColor" />
@@ -33,13 +39,13 @@ function GunIcon({ gun }: { gun: GunId }) {
  * el HUD nunca dispara. Controles en la franja inferior, al alcance del pulgar:
  * arma y recarga a la izquierda, cuchillo a la derecha.
  */
-export function Hud({ hud, hitKey, muted, onPause, onAdvance, onKnife, onReload, onSwitch, waveBanner, subtitle }: Props) {
+export function Hud({ hud, hitKey, muted, onPause, onAdvance, onKnife, onReload, onToggleCover, onSwitch, waveBanner, subtitle }: Props) {
   const hp = hud?.hp ?? 100;
   const max = hud?.maxHp ?? 100;
   const ratio = Math.max(0, hp / max);
   const gun: GunId = hud?.weapon ?? 'pistol';
   const ammo = hud?.ammo[gun] ?? { mag: 0, reserve: 0, magazine: 8 };
-  const other: GunId = gun === 'pistol' ? 'shotgun' : 'pistol';
+  const other: GunId = hud?.nextWeapon ?? 'shotgun';
   const otherAmmo = hud?.ammo[other];
   const reloading = hud?.reloading;
   const knifeState = hud?.meleeThreat && hud.knifeInRange ? ' danger' : hud?.knifeInRange ? ' in-range' : '';
@@ -80,8 +86,8 @@ export function Hud({ hud, hitKey, muted, onPause, onAdvance, onKnife, onReload,
         </button>
       </div>
 
-      <div className="position-tag" aria-label={`Posición ${(hud?.position ?? 0) + 1} de 3: ${hud?.positionName ?? ''}`}>
-        {[0, 1, 2].map((i) => (
+      <div className="position-tag" aria-label={hud?.missionId === 'm2' ? hud.positionName : `Posición ${(hud?.position ?? 0) + 1} de 3: ${hud?.positionName ?? ''}`}>
+        {hud?.missionId !== 'm2' && [0, 1, 2].map((i) => (
           <span key={i} className={i <= (hud?.position ?? 0) ? 'done' : ''} />
         ))}
         <em>{hud?.positionName}</em>
@@ -89,7 +95,7 @@ export function Hud({ hud, hitKey, muted, onPause, onAdvance, onKnife, onReload,
 
       {waveBanner ? (
         <div key={`wave-${waveBanner.key}`} className="wave-banner" aria-hidden>
-          <small>{waveBanner.wave === 1 ? 'Junto a la caseta' : waveBanner.wave === waveBanner.total ? 'Última oleada' : 'Más movimiento en la niebla'}</small>
+          <small>{waveBanner.wave === 1 ? hud?.missionId === 'm2' ? 'Patio de la casa' : 'Junto a la caseta' : waveBanner.wave === waveBanner.total ? 'Última oleada' : 'Más movimiento en la niebla'}</small>
           <strong>Oleada {waveBanner.wave}</strong>
         </div>
       ) : null}
@@ -139,18 +145,24 @@ export function Hud({ hud, hitKey, muted, onPause, onAdvance, onKnife, onReload,
             ) : null}
             {reloading ? <span key={`r-${reloading.gun}-${reloading.ms}`} className="reload-bar" style={{ animationDuration: `${reloading.ms}ms` }} /> : null}
           </button>
-          <button
-            type="button"
-            className={`icon-btn reload-btn interactive${reloading ? ' busy' : ''}`}
-            onClick={onReload}
-            disabled={!hud?.canReload}
-            aria-label={reloading ? 'Recargando' : 'Recargar'}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-              <path d="M20 12a8 8 0 1 1-2.3-5.6" />
-              <path d="M20 4v5h-5" />
-            </svg>
-          </button>
+          <div className="cover-actions">
+            <button type="button" className="icon-btn reload-btn cover-action interactive" onClick={onToggleCover} aria-pressed={!!hud?.covered}>
+              {hud?.covered ? 'Asomarse' : 'Cubrirse'}
+            </button>
+            <button
+              type="button"
+              className={`icon-btn reload-btn cover-action interactive${reloading ? ' busy' : ''}`}
+              onClick={onReload}
+              disabled={!hud?.canReload}
+              aria-label={reloading ? 'Recargando' : 'Recargar'}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+                <path d="M20 12a8 8 0 1 1-2.3-5.6" />
+                <path d="M20 4v5h-5" />
+              </svg>
+              {reloading ? 'Recargando' : 'Recargar'}
+            </button>
+          </div>
         </div>
         <button
           type="button"

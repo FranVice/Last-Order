@@ -916,3 +916,30 @@ button {
 .menu.over.won {
   background: radial-gradient(ellipse at 50% 40%, rgba(70, 48, 8, 0.45), rgba(5, 6, 8, 0.93) 70%);
 }
+
+.cover-actions {
+  display: flex;
+  gap: 0.35em;
+}
+
+.cover-action {
+  display: inline-flex;
+  justify-content: center;
+  width: auto;
+  border-radius: 6px;
+  padding: 0 0.55em;
+  min-height: 44px;
+  white-space: nowrap;
+  font-size: 0.78em;
+  gap: 0.35em;
+}
+
+.cover-action svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+.cover-action[aria-pressed='true'] {
+  color: var(--amber);
+  border-color: var(--amber);
+}

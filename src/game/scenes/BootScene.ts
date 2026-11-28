@@ -12,6 +12,7 @@ export class BootScene extends Phaser.Scene {
     this.load.on('progress', (v: number) => events.emit('loadProgress', v));
     this.load.setPath('/assets');
     this.load.image('bg', 'bg-mission.jpg');
+    this.load.image('bg-patio', 'bg-patio.jpg');
     this.load.image('fog', 'fog.png');
     this.load.image('infected-walker', 'infected-walker.png');
     this.load.image('infected-runner', 'infected-runner.png');
@@ -49,6 +50,17 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0x8f887c, 1).fillCircle(20, 12, 4).fillCircle(30, 10, 3);
     g.lineStyle(2, 0x1c1a17, 1).strokePoints(pts, true);
     g.generateTexture('rock', 48, 46);
+    g.clear();
+    g.fillStyle(0x71a52f).fillEllipse(24, 24, 46, 34);
+    g.fillStyle(0xb7f158, 0.85).fillEllipse(20, 18, 23, 15);
+    g.fillStyle(0xd5ff81, 0.65).fillCircle(29, 18, 5).fillCircle(12, 23, 4);
+    g.generateTexture('acid', 48, 46);
+    g.clear();
+    const wing = [[5, 8], [27, 13], [56, 26], [81, 33], [96, 25], [111, 33], [136, 26], [165, 13], [187, 8], [176, 30], [161, 39], [136, 45], [116, 44], [105, 58], [96, 66], [87, 58], [76, 44], [56, 45], [31, 39], [16, 30]];
+    g.fillStyle(0x191d24).fillPoints(wing.map(([x, y]) => new Phaser.Math.Vector2(x, y)), true);
+    g.lineStyle(2, 0x5b626b, 0.7).strokePoints(wing.slice(0, 9).map(([x, y]) => new Phaser.Math.Vector2(x, y)));
+    g.fillStyle(0xca5332).fillCircle(90, 36, 3).fillCircle(102, 36, 3);
+    g.generateTexture('infected-crow', 192, 68);
     g.destroy();
 
     // Viñeta roja de daño y destello del cañón con degradado radial (canvas).

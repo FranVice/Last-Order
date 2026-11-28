@@ -99,14 +99,15 @@ export function PauseScreen(props: { muted: boolean; onResume: () => void; onRes
   );
 }
 
-export function GameOverScreen({ summary, onRestart, onMenu }: { summary: RunSummary; onRestart: () => void; onMenu: () => void }) {
+export function GameOverScreen({ summary, onRestart, onMenu, onEnterPatio }: { summary: RunSummary; onRestart: () => void; onMenu: () => void; onEnterPatio: () => void }) {
   const ref = useAutoFocus<HTMLButtonElement>();
   const accuracy = summary.shots ? Math.round((summary.hits / summary.shots) * 100) : 0;
   const won = summary.outcome === 'complete';
+  const canEnterPatio = won && summary.missionId === 'm1';
   return (
     <section className={`menu over${won ? ' won' : ''}`} aria-label={won ? 'Misión completada' : 'Fin de partida'}>
       <div>
-        <p className="kicker">{won ? 'Misión 1 · Carretera de servicio' : 'Fin de la partida'}</p>
+        <p className="kicker">{won ? summary.missionTitle : 'Fin de la partida'}</p>
         <h2 className="over-title">
           {won ? (
             <>
@@ -118,7 +119,7 @@ export function GameOverScreen({ summary, onRestart, onMenu }: { summary: RunSum
             </>
           )}
         </h2>
-        {won ? <p className="hint" style={{ textAlign: 'left', marginTop: '0.8em' }}>La carretera hasta la caseta está despejada. La radio sigue en silencio.</p> : null}
+        {won ? <p className="hint" style={{ textAlign: 'left', marginTop: '0.8em' }}>{summary.completeText}</p> : null}
         <dl className="stats">
           <div className="wide">
             <dt>Puntos {summary.newBest ? '· nuevo récord' : ''}</dt>
@@ -146,15 +147,18 @@ export function GameOverScreen({ summary, onRestart, onMenu }: { summary: RunSum
             <dt>Con cuchillo</dt>
             <dd>{summary.knifeKills}</dd>
           </div>
-          <div>
+          {summary.missionId === 'm1' ? <div>
             <dt>Posición</dt>
             <dd>{summary.reached} / 3</dd>
-          </div>
+          </div> : null}
         </dl>
       </div>
       <div className="menu-actions">
         <p className="hint">Mejor puntuación: {summary.best.toLocaleString('es-ES')}</p>
-        <button ref={ref} type="button" className="btn primary" onClick={onRestart}>
+        {canEnterPatio ? <button ref={ref} type="button" className="btn primary" onClick={onEnterPatio}>
+          Entrar al patio
+        </button> : null}
+        <button ref={canEnterPatio ? undefined : ref} type="button" className={canEnterPatio ? 'small-link' : 'btn primary'} onClick={onRestart}>
           {won ? 'Repetir misión' : 'Reintentar'}
         </button>
         <button type="button" className="small-link" onClick={onMenu}>

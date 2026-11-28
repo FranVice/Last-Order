@@ -16,8 +16,8 @@ import { GAME_CONFIG } from '../config.ts';
 
 const WC = GAME_CONFIG.weapons;
 
-export type GunId = 'pistol' | 'shotgun';
-export const GUNS: readonly GunId[] = ['pistol', 'shotgun'];
+export type GunId = 'pistol' | 'shotgun' | 'smg';
+export const GUNS: readonly GunId[] = ['pistol', 'shotgun', 'smg'];
 
 export interface GunState {
   mag: number;
@@ -26,6 +26,8 @@ export interface GunState {
 
 export interface Arsenal {
   active: GunId;
+  smgUnlocked: boolean;
+  damageLevel: number;
   guns: Record<GunId, GunState>;
   reload: { gun: GunId; endsAt: number } | null;
   nextFireAt: number;
@@ -38,8 +40,11 @@ export type FireResult = 'fired' | 'empty' | 'cooldown' | 'reloading' | 'switchi
 export function createArsenal(): Arsenal {
   return {
     active: 'pistol',
+    smgUnlocked: false,
+    damageLevel: 0,
     guns: {
       pistol: { mag: WC.pistol.magazine, reserve: WC.pistol.reserve },
+      smg: { mag: 0, reserve: 0 },
       shotgun: { mag: WC.shotgun.magazine, reserve: WC.shotgun.reserve },
     },
     reload: null,
@@ -104,13 +109,26 @@ export function tickArsenal(a: Arsenal, now: number): GunId | null {
 
 /** Cambia al arma indicada (o alterna). Cancela una recarga en curso sin transferir balas. */
 export function switchGun(a: Arsenal, now: number, to?: GunId): GunId {
-  const next = to ?? (a.active === 'pistol' ? 'shotgun' : 'pistol');
+  const next = to ?? nextGun(a);
+  if (next === 'smg' && !a.smgUnlocked) return a.active;
   if (next === a.active) return next;
   a.reload = null;
   a.active = next;
   a.readyAt = now + WC.switchMs;
   a.nextFireAt = Math.max(a.nextFireAt, a.readyAt);
   return next;
+}
+
+export function nextGun(a: Arsenal): GunId {
+  const unlocked = a.smgUnlocked ? GUNS : GUNS.slice(0, 2);
+  return unlocked[(unlocked.indexOf(a.active) + 1) % unlocked.length];
+}
+
+export function unlockSmg(a: Arsenal, now: number): void {
+  if (a.smgUnlocked) return;
+  a.smgUnlocked = true;
+  a.guns.smg = { mag: WC.smg.magazine, reserve: WC.smg.reserve };
+  switchGun(a, now, 'smg');
 }
 
 export function canKnife(a: Arsenal, now: number): boolean {
@@ -164,12 +182,20 @@ export function pelletPoints(x: number, y: number, rng: () => number = Math.rand
   return pts;
 }
 
-/** Infectado más cercano dentro del alcance del cuchillo, o null. */
-export function knifeTarget<T extends { distance: number; alive: boolean }>(targets: readonly T[]): T | null {
+/** Prioriza la embestida más avanzada y, a igualdad, el infectado más cercano. */
+export function knifeTarget<T extends { distance: number; alive: boolean }>(
+  targets: readonly T[],
+  urgency: (target: T) => number = () => 0,
+): T | null {
   let best: T | null = null;
-  for (const t of targets) {
-    if (!t.alive || t.distance > WC.knife.range) continue;
-    if (!best || t.distance < best.distance) best = t;
+  let bestUrgency = -Infinity;
+  for (const target of targets) {
+    if (!target.alive || target.distance > WC.knife.range) continue;
+    const priority = urgency(target);
+    if (!best || priority > bestUrgency || (priority === bestUrgency && target.distance < best.distance)) {
+      best = target;
+      bestUrgency = priority;
+    }
   }
   return best;
 }

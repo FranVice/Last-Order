@@ -4,6 +4,7 @@ import { GAME_CONFIG } from '../src/game/config.ts';
 import {
   createArsenal,
   tryFire,
+  unlockSmg,
   startReload,
   tickArsenal,
   switchGun,
@@ -118,4 +119,19 @@ test('reserva con máximo y limpieza de acciones pendientes', () => {
   assert.equal(a.reload, null);
   assert.equal(canKnife(a, 0), true);
   assert.equal(tryFire(a, 0), 'empty');
+});
+
+test('metralleta: se desbloquea una sola vez y conserva su munición al cambiar', () => {
+  const a = createArsenal();
+  assert.equal(switchGun(a, 0, 'smg'), 'pistol');
+  unlockSmg(a, 0);
+  assert.equal(a.active, 'smg');
+  assert.equal(tryFire(a, WC.switchMs), 'fired');
+  assert.equal(tryFire(a, WC.switchMs + WC.smg.fireCooldownMs), 'fired');
+  unlockSmg(a, 600);
+  assert.equal(a.guns.smg.mag, WC.smg.magazine - 2);
+  assert.equal(switchGun(a, 600), 'pistol');
+  assert.equal(switchGun(a, 900), 'shotgun');
+  assert.equal(switchGun(a, 1200), 'smg');
+  assert.equal(a.guns.smg.mag, WC.smg.magazine - 2);
 });

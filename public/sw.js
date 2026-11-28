@@ -1,13 +1,14 @@
 /* Service worker de Last Order: juego disponible sin conexión tras la primera visita.
  * - Recursos estáticos con huella (/_next/static, /assets, /icons): primero caché.
  * - Navegación: primero red; si no hay conexión, la última página guardada. */
-const VERSION = 'lo-v0.5.0';
+const VERSION = 'lo-v0.6.0';
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 const PRECACHE = [
   '/',
   '/manifest.webmanifest',
   '/assets/bg-mission.jpg',
+  '/assets/bg-patio.jpg',
   '/assets/lunge-prep.jpg',
   '/assets/lunge-hit.jpg',
   '/assets/lunge-recover.jpg',
