@@ -17,6 +17,11 @@ export class BootScene extends Phaser.Scene {
     this.load.image('infected-walker', 'infected-walker.png');
     this.load.image('infected-runner', 'infected-runner.png');
     this.load.image('infected-brute', 'infected-brute.png');
+    // Patio: infectado mayor, saltador y cuervo (recortados de la lámina) y globos de suministro.
+    this.load.image('infected-elder', 'infected-elder.png');
+    this.load.image('infected-hopper', 'infected-hopper.png');
+    this.load.image('infected-crow', 'infected-crow.png');
+    for (const r of ['smg', 'damage', 'ammo']) this.load.image(`balloon-${r}`, `balloon-${r}.png`);
     this.load.image('cover', 'cover-barrier.png');
     // Ataque físico en primera persona: preparación, golpe y retirada.
     this.load.image('lunge-prep', 'lunge-prep.jpg');
@@ -56,11 +61,6 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0xd5ff81, 0.65).fillCircle(29, 18, 5).fillCircle(12, 23, 4);
     g.generateTexture('acid', 48, 46);
     g.clear();
-    const wing = [[5, 8], [27, 13], [56, 26], [81, 33], [96, 25], [111, 33], [136, 26], [165, 13], [187, 8], [176, 30], [161, 39], [136, 45], [116, 44], [105, 58], [96, 66], [87, 58], [76, 44], [56, 45], [31, 39], [16, 30]];
-    g.fillStyle(0x191d24).fillPoints(wing.map(([x, y]) => new Phaser.Math.Vector2(x, y)), true);
-    g.lineStyle(2, 0x5b626b, 0.7).strokePoints(wing.slice(0, 9).map(([x, y]) => new Phaser.Math.Vector2(x, y)));
-    g.fillStyle(0xca5332).fillCircle(90, 36, 3).fillCircle(102, 36, 3);
-    g.generateTexture('infected-crow', 192, 68);
     g.destroy();
 
     // Viñeta roja de daño y destello del cañón con degradado radial (canvas).

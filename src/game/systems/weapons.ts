@@ -131,6 +131,25 @@ export function unlockSmg(a: Arsenal, now: number): void {
   switchGun(a, now, 'smg');
 }
 
+/** Daño real de una bala (pistola o metralleta) con el nivel de potencia actual. */
+export function bulletDamage(gun: 'pistol' | 'smg', level: number, head: boolean): number {
+  const spec = WC[gun];
+  return (head ? spec.headDamage : spec.damage) * (1 + GAME_CONFIG.power.bullet * level);
+}
+
+/** Daño de un perdigón (antes de la caída por distancia) con el nivel de potencia. */
+export function pelletDamage(level: number, head: boolean): number {
+  const s = WC.shotgun;
+  return (head ? s.headPelletDamage : s.pelletDamage) * (1 + GAME_CONFIG.power.pellet * level);
+}
+
+/** Sube un nivel de potencia (hasta el máximo). Devuelve false si ya estaba al máximo. */
+export function addPower(a: Arsenal): boolean {
+  if (a.damageLevel >= GAME_CONFIG.power.maxLevel) return false;
+  a.damageLevel += 1;
+  return true;
+}
+
 export function canKnife(a: Arsenal, now: number): boolean {
   return now >= a.knifeReadyAt;
 }

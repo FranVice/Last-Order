@@ -21,7 +21,7 @@ export interface HudState {
   weapon: GunId;
   ammo: Record<GunId, { mag: number; reserve: number; magazine: number }>;
   /** Recarga en curso: arma y duración total (para la animación). */
-  reloading: { gun: GunId; ms: number } | null;
+  reloading: { gun: GunId; ms: number; id: number } | null;
   /** Se puede iniciar una recarga del arma activa. */
   canReload: boolean;
   /** El cuchillo está listo (no en recuperación). */
@@ -45,6 +45,14 @@ export interface HudState {
   positionName: string;
   /** Multiplicador de puntos de la posición. */
   multiplier: number;
+  smgUnlocked: boolean;
+  /** Nivel de potencia (0 = sin mejora) y máximo. */
+  powerLevel: number;
+  maxPower: number;
+  /** Patio: próximo umbral de puntos para un globo (null si no quedan o fuera del patio). */
+  nextReward: number | null;
+  /** Patio: globo en pantalla y segundos antes de que toque el suelo. */
+  balloon: { reward: 'smg' | 'damage' | 'ammo'; secondsLeft: number } | null;
 }
 
 export interface RunSummary {

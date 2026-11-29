@@ -3,7 +3,7 @@ import { Big_Shoulders, IBM_Plex_Mono } from 'next/font/google';
 import { PwaRegister } from '@/components/PwaRegister';
 import './globals.css';
 
-const display = Big_Shoulders({ subsets: ['latin'], weight: ['600', '800', '900'], variable: '--font-display' });
+const display = Big_Shoulders({ subsets: ['latin'], weight: ['600', '800', '900'], variable: '--font-display', adjustFontFallback: false, fallback: ['Impact', 'Arial Narrow', 'sans-serif'] });
 const mono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '600'], variable: '--font-mono' });
 
 export const metadata: Metadata = {

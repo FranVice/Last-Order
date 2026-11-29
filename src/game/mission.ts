@@ -93,41 +93,74 @@ export const MISSION_1 = {
 
 export type Mission = typeof MISSION_1 | typeof MISSION_2;
 
-export const PATIO_REWARD_SCORES = [900, 2200, 3900, 6000, 8500] as const;
+/*
+ * Misión 2 «Patio de la casa»: diez oleadas guionizadas. Cada una enseña o
+ * combina algo: primero el infectado mayor, luego el saltador (ácido), los
+ * cuervos (picado por turnos), carriles, bandadas y por fin todo junto.
+ * Los cuervos entran por el lateral indicado (`lane` −1 izquierda / 1 derecha).
+ */
+type S = MissionSpawn;
+const w = (lane: number, delayMs: number): S => ({ kind: 'walker', lane, delayMs });
+const el = (lane: number, delayMs: number): S => ({ kind: 'elder', lane, delayMs });
+const ru = (lane: number, delayMs: number): S => ({ kind: 'runner', lane, delayMs });
+const ho = (lane: number, delayMs: number): S => ({ kind: 'hopper', lane, delayMs });
+const br = (lane: number, delayMs: number): S => ({ kind: 'brute', lane, delayMs });
+const cr = (side: -1 | 1, delayMs: number): S => ({ kind: 'crow', lane: side, delayMs });
 
-const PATIO_LINEUPS: readonly InfectedKind[][] = [
-  ['walker', 'elder', 'walker', 'elder'],
-  ['walker', 'hopper', 'runner', 'walker', 'elder'],
-  ['crow', 'walker', 'crow', 'elder', 'runner', 'crow'],
-  ['walker', 'runner', 'hopper', 'crow', 'elder', 'walker', 'crow'],
-  ['elder', 'runner', 'crow', 'crow', 'crow', 'hopper', 'walker', 'runner'],
-  ['brute', 'walker', 'hopper', 'runner', 'crow', 'elder', 'crow', 'walker', 'runner'],
-  ['elder', 'crow', 'runner', 'hopper', 'walker', 'crow', 'brute', 'elder', 'crow', 'runner'],
-  ['runner', 'crow', 'elder', 'crow', 'crow', 'hopper', 'brute', 'runner', 'walker', 'elder', 'crow'],
-  ['walker', 'hopper', 'crow', 'runner', 'elder', 'crow', 'brute', 'runner', 'elder', 'hopper', 'crow', 'runner'],
-  ['brute', 'crow', 'crow', 'crow', 'elder', 'runner', 'hopper', 'walker', 'elder', 'brute', 'crow', 'runner', 'hopper', 'crow'],
+export const PATIO_WAVES: MissionWave[] = [
+  {
+    tip: 'Patio de la casa. El infectado mayor aguanta varios disparos y retrocede al recibirlos.',
+    spawns: [w(-0.45, 500), el(0.35, 2400), w(0.65, 3600), w(-0.15, 3000)],
+  },
+  {
+    tip: 'Saltador: cuando el anillo verde se llena, escupe ácido. Cúbrete o revienta el proyectil de un disparo.',
+    spawns: [w(-0.6, 500), ho(0.45, 1800), w(0.6, 4200), el(-0.3, 3200), w(0.1, 2600)],
+  },
+  {
+    tip: 'Cuervos: entran por los lados y graznan antes de lanzarse en picado. Dispárales o córtalos con el cuchillo.',
+    spawns: [w(0.3, 500), cr(-1, 2200), w(-0.5, 3000), cr(1, 3600), el(0.5, 2400), cr(-1, 3200)],
+  },
+  {
+    tip: 'El saltador se queda en su carril mientras los de suelo avanzan por el otro.',
+    spawns: [ho(-0.62, 500), w(0.5, 1500), ru(0.62, 2400), w(0.25, 2000), el(-0.1, 2300), cr(1, 2400), ho(0.6, 2600)],
+  },
+  {
+    tip: 'Se acerca una bandada: atacan de uno en uno, con un graznido antes de cada picado.',
+    spawns: [w(-0.4, 500), el(0.4, 1800), cr(-1, 2600), cr(1, 700), cr(-1, 700), cr(1, 700), ru(0.2, 2600), w(-0.6, 1800)],
+  },
+  {
+    tip: 'Un bruto con corredores. El saltador cubre su avance con ácido.',
+    spawns: [br(0.0, 500), ru(-0.6, 1700), ru(0.6, 1200), ho(0.5, 1800), w(-0.3, 1700), ru(0.2, 1500), cr(1, 1800), el(-0.5, 1600)],
+  },
+  {
+    tip: 'Atacan por la izquierda y luego por la derecha. Aprovecha las pausas para recargar.',
+    spawns: [
+      w(-0.72, 500), ru(-0.6, 900), el(-0.5, 1100),
+      w(0.72, 5200), ho(0.62, 900), ru(0.5, 1000),
+      cr(-1, 5000), cr(1, 800), br(0.0, 1200),
+    ],
+  },
+  {
+    tip: 'Cuervos y suelo a la vez: elige qué amenaza va primero.',
+    spawns: [cr(-1, 500), w(0.3, 1100), cr(1, 1500), ru(-0.4, 1200), cr(-1, 1500), el(0.5, 1300), ho(-0.6, 1400), cr(1, 1400), ru(0.2, 1200), w(-0.2, 1200)],
+  },
+  {
+    tip: 'Más presión. Todo lo que has visto, combinado.',
+    spawns: [br(-0.2, 500), ru(0.5, 1100), cr(1, 1100), cr(-1, 900), ho(0.6, 1200), el(-0.5, 1100), ru(-0.1, 1000), cr(1, 1200), w(0.4, 1000), ru(-0.6, 1000), el(0.2, 1100), cr(-1, 1000)],
+  },
+  {
+    tip: 'Última oleada. Aguanta hasta despejar la entrada de la casa.',
+    spawns: [
+      br(0.3, 500), el(-0.5, 1000), cr(-1, 1000), cr(1, 600), cr(-1, 600), ho(-0.6, 1100), ru(0.5, 900),
+      ru(-0.2, 900), br(-0.4, 1300), cr(1, 1000), el(0.5, 900), w(0.0, 900), ho(0.6, 1000), cr(-1, 900), ru(0.3, 800), cr(1, 900),
+    ],
+  },
 ];
-
-const PATIO_TIPS: Record<number, string> = {
-  0: 'Patio de la casa. Dispara a los globos antes de que toquen el suelo.',
-  1: 'El saltador escupe ácido. Cúbrete al ver el aviso o dispara al proyectil verde.',
-  2: '¡Cuervos infectados! Entran por los lados y atacan en picado.',
-  4: 'Se acerca una bandada. Los ataques llegan escalonados.',
-  9: 'Última oleada. Aguanta hasta que se despeje la entrada.',
-};
 
 export const MISSION_2 = {
   id: 'm2',
   title: 'Patio de la casa',
-  waveSupply: { pistol: 12, shotgun: 3 },
-  completeText: 'El patio queda en silencio. La puerta de la casa está entreabierta.',
-  waves: PATIO_LINEUPS.map((lineup, wave): MissionWave => ({
-    tip: PATIO_TIPS[wave],
-    spawns: lineup.map((kind, i) => ({
-      kind,
-      lane: [-0.7, 0.63, -0.12, 0.3, -0.45][i % 5],
-      distance: kind === 'crow' ? 24 + (i % 3) * 2 : undefined,
-      delayMs: i === 0 ? 400 : kind === 'crow' ? Math.max(440, 940 - wave * 48) : Math.max(550, 1380 - wave * 94),
-    })),
-  })),
+  completeText: 'El patio queda en silencio. La puerta de la casa está entreabierta y dentro hay una luz encendida.',
+  waveSupply: { pistol: 10, shotgun: 2 },
+  waves: PATIO_WAVES,
 } as const;

@@ -418,6 +418,52 @@ export class Sfx {
     this.tone({ at: 0.12, dur: 0.25, gain: 0.14, type: 'triangle', freq: 660, freqEnd: 880 });
   }
 
+  /** Graznido ronco del cuervo contaminado (aviso de picado). */
+  caw(pan = 0, urgent = false): void {
+    const reps = urgent ? 2 : 1;
+    for (let i = 0; i < reps; i++) {
+      const at = i * 0.17;
+      this.tone({ at, dur: 0.16, gain: 0.2, type: 'sawtooth', freq: 820, freqEnd: 520, pan, lowpass: 2600 });
+      this.noiseBurst({ at, dur: 0.15, gain: 0.16, type: 'bandpass', freq: 1500, q: 3, pan });
+    }
+  }
+
+  /** Picado del cuervo: silbido que crece hacia el jugador. */
+  dive(pan = 0): void {
+    this.noiseBurst({ dur: 0.8, gain: 0.16, type: 'bandpass', freq: 600, freqEnd: 2600, q: 4, pan });
+  }
+
+  /** Arcada del saltador antes de escupir ácido. */
+  acidWindup(pan = 0): void {
+    this.tone({ dur: 0.5, gain: 0.16, type: 'sawtooth', freq: 110, freqEnd: 70, pan, lowpass: 700 });
+    this.noiseBurst({ at: 0.1, dur: 0.4, gain: 0.14, type: 'bandpass', freq: 500, freqEnd: 1100, q: 2, pan });
+  }
+
+  /** Escupitajo de ácido. */
+  spit(pan = 0): void {
+    this.noiseBurst({ dur: 0.22, gain: 0.3, type: 'bandpass', freq: 1800, freqEnd: 700, q: 1.5, pan });
+  }
+
+  /** Globo reventado: chasquido y cascabeleo del suministro. */
+  balloonPop(): void {
+    this.noiseBurst({ dur: 0.12, gain: 0.6, type: 'highpass', freq: 1200 });
+    this.tone({ at: 0.05, dur: 0.2, gain: 0.16, type: 'triangle', freq: 520, freqEnd: 780 });
+    this.tone({ at: 0.16, dur: 0.22, gain: 0.14, type: 'triangle', freq: 780, freqEnd: 1040 });
+    this.tone({ at: 0.28, dur: 0.3, gain: 0.12, type: 'triangle', freq: 1040, freqEnd: 1320 });
+  }
+
+  /** El globo toca el suelo y se pierde. */
+  balloonLost(): void {
+    this.tone({ dur: 0.35, gain: 0.14, type: 'triangle', freq: 330, freqEnd: 180 });
+    this.noiseBurst({ dur: 0.3, gain: 0.18, type: 'lowpass', freq: 600, freqEnd: 150 });
+  }
+
+  /** Aparece un globo de suministro. */
+  balloonAppear(): void {
+    this.tone({ dur: 0.14, gain: 0.12, type: 'sine', freq: 880 });
+    this.tone({ at: 0.15, dur: 0.2, gain: 0.12, type: 'sine', freq: 1175 });
+  }
+
   /** Viento continuo de montaña. */
   startAmbient(): void {
     const n = this.nodes();

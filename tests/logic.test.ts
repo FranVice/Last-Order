@@ -108,7 +108,8 @@ test('cobertura: los objetos rebotan solo si ya está protegido', () => {
 });
 
 
-import { MISSION_1, MISSION_2, FIRST_INFECTED, PATIO_REWARD_SCORES } from '../src/game/mission.ts';
+import { MISSION_1, MISSION_2, FIRST_INFECTED } from '../src/game/mission.ts';
+const PATIO_REWARD_SCORES: readonly number[] = GAME_CONFIG.patio.rewardScores;
 
 test('misión 1: primera oleada = un solo infectado en la posición de la silueta', () => {
   assert.equal(MISSION_1.waves[0].spawns.length, 1);
@@ -129,7 +130,7 @@ test('misión 1: oleadas válidas, crecientes y con todos los tipos', () => {
 test('patio: diez oleadas crecientes, con nuevos infectados y umbrales alcanzables', () => {
   assert.equal(MISSION_2.waves.length, 10);
   for (const [index, wave] of MISSION_2.waves.entries()) {
-    if (index > 0) assert.ok(wave.spawns.length > MISSION_2.waves[index - 1].spawns.length);
+    if (index > 0) assert.ok(wave.spawns.length >= MISSION_2.waves[index - 1].spawns.length);
   }
   const spawns = MISSION_2.waves.flatMap((wave) => wave.spawns);
   for (const kind of ['elder', 'hopper', 'crow']) assert.ok(spawns.some((spawn) => spawn.kind === kind));

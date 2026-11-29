@@ -52,8 +52,8 @@ export const GAME_CONFIG = {
     maxHp: 100,
     /** Holgura del área de impacto en píxeles (ayuda en pantallas táctiles). */
     touchSlopPx: 14,
-    /** Invulnerabilidad breve tras recibir un golpe (ms) para no encadenar golpes en el mismo fotograma. */
-    hurtGraceMs: 260,
+    /** Invulnerabilidad breve tras recibir un golpe (ms): varios golpes nunca caen en el mismo fotograma. */
+    hurtGraceMs: 340,
   },
 
   /**
@@ -79,10 +79,10 @@ export const GAME_CONFIG = {
       magazine: 24,
       reserve: 48,
       maxReserve: 96,
-      fireCooldownMs: 105,
+      fireCooldownMs: 110,
       reloadMs: 1450,
-      damage: 1.5,
-      headDamage: 3,
+      damage: 1,
+      headDamage: 2.5,
     },
     shotgun: {
       label: 'Escopeta',
@@ -163,6 +163,62 @@ export const GAME_CONFIG = {
     recoverMs: 420,
   },
 
+  /**
+   * Mejora de potencia (globo rojo): multiplica el daño real de cada impacto.
+   * Nivel 0 = sin mejora. Pistola contra infectado mayor (6 PV): 6 → 4 → 3 disparos.
+   */
+  power: {
+    maxLevel: 3,
+    /** Daño de balas (pistola, metralleta) por nivel: ×(1 + bullet·nivel). */
+    bullet: 0.5,
+    /** Daño de cada perdigón por nivel. */
+    pellet: 0.25,
+  },
+
+  /** Patio de la casa: globos de suministro, descansos, cuervos y saltadores. */
+  patio: {
+    /** Puntos (dentro del patio) que hacen aparecer cada globo. */
+    rewardScores: [600, 1600, 3200, 5500, 8500],
+    /** Tiempo que tarda el globo en caer al suelo (ms). */
+    balloonMs: 6000,
+    /** Holgura extra de la zona táctil del globo (px del lienzo). */
+    balloonSlopPx: 40,
+    /** Descanso entre oleadas (ms): margen para recargar. */
+    breakMs: 3400,
+    /** Salud al despejar cada oleada. */
+    waveHeal: 10,
+    supply: { pistol: 10, shotgun: 2, smg: 24 },
+    /** Distancia de aparición a pie: los pies quedan junto a la fachada. */
+    spawnDistance: 25,
+    maxAlive: 8,
+    maxCrows: 4,
+    maxHoppers: 1,
+    crow: {
+      /** Aviso visible (graznido y anillo) antes del picado (ms). */
+      announceMs: 820,
+      /** Duración del picado hasta el jugador (ms). */
+      diveMs: 950,
+      /** Pausa mínima entre el final de un picado y el aviso del siguiente (ms). */
+      gapMs: 700,
+      /** Vuelo en círculos entre picados (ms). */
+      circleMinMs: 1600,
+      circleMaxMs: 2600,
+      /** Altura de vuelo (m): por encima de los infectados de suelo. */
+      height: 3.4,
+    },
+    hopper: {
+      /** Escupitajos antes de lanzarse al cuerpo a cuerpo. */
+      spits: 2,
+      acidDamage: 18,
+      acidFlightMs: 1050,
+    },
+    elder: {
+      /** Retrocede tras un impacto y luego vuelve a presionar. */
+      retreatMs: 620,
+      retreatSpeed: 1.6,
+    },
+  },
+
   /** Objetos lanzados por el infectado lanzador. */
   projectile: {
     damage: 16,
@@ -207,9 +263,9 @@ export const GAME_CONFIG = {
   },
 
   infected: {
-    hopper: { hp: 5, speed: 2.4, damage: 16, prepMs: 660, attackEvery: 1.4, knockback: 0.7, sway: 0.14, height: 0.9, score: 270 },
-    crow: { hp: 2, speed: 4.1, damage: 10, prepMs: 650, attackEvery: 1.2, knockback: 0.8, sway: 0.15, height: 0.44, score: 175 },
-    elder: { hp: 6, speed: 1.3, damage: 19, prepMs: 980, attackEvery: 1.55, knockback: 0.35, sway: 0.12, height: 0.97, score: 230 },
+    hopper: { hp: 4, speed: 2.2, damage: 14, prepMs: 700, attackEvery: 1.4, knockback: 0.7, sway: 0.1, height: 0.92, score: 220 },
+    crow: { hp: 2, speed: 3.2, damage: 9, prepMs: 820, attackEvery: 1.2, knockback: 0.8, sway: 0.15, height: 0.62, score: 160 },
+    elder: { hp: 6, speed: 1.15, damage: 18, prepMs: 1050, attackEvery: 1.7, knockback: 0.4, sway: 0.06, height: 1.04, score: 230 },
     walker: { hp: 3, speed: 1.7, damage: 14, prepMs: 800, attackEvery: 1.4, knockback: 0.55, sway: 0.05, height: 1, score: 100 },
     runner: { hp: 2, speed: 3.4, damage: 9, prepMs: 560, attackEvery: 1.0, knockback: 0.9, sway: 0.12, height: 0.86, score: 150 },
     brute: { hp: 8, speed: 1.05, damage: 24, prepMs: 1000, attackEvery: 1.8, knockback: 0.22, sway: 0.03, height: 1.08, score: 300 },
