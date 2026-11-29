@@ -2,9 +2,9 @@ import * as Phaser from 'phaser';
 import { GAME_CONFIG, type InfectedStats } from '../config';
 import { project } from '../systems/perspective';
 import type { Box, Target } from '../systems/combat';
-import type { InfectedStep } from './Infected';
+import type { EnemyCtx, EnemyStep } from './types';
 
-const C = GAME_CONFIG.patio.crow;
+const C = GAME_CONFIG.crow;
 /** Caja de impacto normalizada sobre el sprite (alas alzadas) y holgura extra en móvil (px del lienzo). */
 const BODY: Box = { x: 0.06, y: 0.04, w: 0.9, h: 0.86 };
 const HEAD: Box = { x: 0.62, y: 0.38, w: 0.28, h: 0.16 };
@@ -47,6 +47,8 @@ export class Crow {
   private flashUntil = 0;
   private dir = 1;
   private started = false;
+  private holdsTurn = false;
+  markUntil = 0;
 
   constructor(private scene: Phaser.Scene, readonly side: -1 | 1, speedMultiplier = 1) {
     this.hp = this.stats.hp;
@@ -112,18 +114,19 @@ export class Crow {
     this.to = to;
   }
 
-  /**
-   * `canStrike`: la escena permite aplicar un golpe ahora (sin otro en curso).
-   * `canDive`: es el turno de este cuervo dentro de la bandada.
-   * `sheltered`: el jugador está a cubierto (el picado se estrella contra el muro).
-   */
-  update(dtMs: number, now: number, canStrike: boolean, opts: { canDive?: boolean; sheltered?: boolean } = {}): InfectedStep & { announce?: boolean; dive?: boolean; blocked?: boolean } {
-    const step: InfectedStep & { announce?: boolean; dive?: boolean; blocked?: boolean } = { damage: 0 };
+  update(dtMs: number, ctx: EnemyCtx): EnemyStep & { announce?: boolean; dive?: boolean } {
+    const now = ctx.now;
+    const step: EnemyStep & { announce?: boolean; dive?: boolean } = { damage: 0 };
     if (!this.alive) return step;
     if (!this.started) {
       this.started = true;
       this.stateStart = now;
       this.t0 = now;
+    }
+    // Picado cortado por un disparo: devuelve el turno.
+    if (this.holdsTurn && !this.attacking) {
+      this.holdsTurn = false;
+      ctx.done(this.id);
     }
     const flapRate = this.state === 'announcing' ? 28 : this.state === 'diving' ? 6 : 14;
     this.phase += dtMs * 0.001 * flapRate;
@@ -143,7 +146,8 @@ export class Crow {
       this.lane += ((this.homeLane + Math.sin(t * 0.9 + this.phase * 0.01) * 0.35) - this.lane) * Math.min(1, dtMs / 400);
       this.distance += ((this.homeD + Math.sin(t * 0.6) * 1.2) - this.distance) * Math.min(1, dtMs / 500);
       this.height = C.height + Math.sin(t * 2.2) * 0.25;
-      if (now >= this.circleUntil && opts.canDive) {
+      if (now >= this.circleUntil && ctx.turn(this.id)) {
+        this.holdsTurn = true;
         this.go('announcing', now, C.announceMs, { d: this.distance, lane: this.lane, h: this.height + 0.35 });
         step.announce = true;
       }
@@ -160,8 +164,13 @@ export class Crow {
       this.lane = Phaser.Math.Linear(this.from.lane, this.to.lane, e);
       this.height = Phaser.Math.Linear(this.from.h, this.to.h, e);
       if (k >= 1) {
-        if (opts.sheltered) step.blocked = true;
-        else if (canStrike) step.damage = this.stats.damage;
+        if (ctx.covered) step.blocked = true;
+        else if (ctx.canStrike) {
+          step.damage = this.stats.damage;
+          this.markUntil = now + 600;
+        }
+        this.holdsTurn = false;
+        ctx.done(this.id);
         this.retreat(now);
       }
     }
@@ -191,6 +200,10 @@ export class Crow {
 
   knifeHit(now: number): boolean {
     return this.hit(GAME_CONFIG.weapons.knife.damage, now);
+  }
+
+  meleeHit(now: number, damage: number, _knockback: number, _staggerMs: number): boolean {
+    return this.hit(damage, now);
   }
 
   private die(): void {

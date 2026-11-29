@@ -52,7 +52,7 @@ export function kindShares(wave: number): Record<InfectedKind, number> {
   const runner = wave < 2 ? 0 : Math.min(0.32, 0.12 * (wave - 1));
   const thrower = wave < 3 ? 0 : Math.min(0.18, 0.07 * (wave - 2));
   const brute = wave < 4 ? 0 : Math.min(0.2, 0.08 * (wave - 3));
-  return { walker: 1 - runner - thrower - brute, runner, thrower, brute, hopper: 0, crow: 0, elder: 0 };
+  return { walker: 1 - runner - thrower - brute, runner, thrower, brute, spitter: 0, crow: 0, elder: 0, leaper: 0, sleeper: 0, boss: 0 };
 }
 
 export function planWave(wave: number, seed = wave * 7919): WavePlan {

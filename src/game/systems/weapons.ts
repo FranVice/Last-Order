@@ -1,38 +1,62 @@
 /**
- * Estado centralizado de las armas: arma activa, munición (cargador + reserva),
- * recarga, cadencia, cambio de arma y recuperación del cuchillo.
+ * Estado centralizado de las armas: arma activa, armas desbloqueadas, munición
+ * (cargador + reserva), mejoras, recarga, cadencia, cambio de arma y arma
+ * cuerpo a cuerpo (cuchillo / hacha) con su recuperación.
  * Sin dependencias de motor: lo usa la escena y lo prueban los tests.
  *
  * Reglas:
- * - Disparar gasta una bala del cargador del arma activa (sin balas: «vacío»).
+ * - Disparar gasta balas del cargador del arma activa (el fusil, una ráfaga de
+ *   hasta 3). Sin balas: «vacío».
  * - Recargar tarda `reloadMs`; al completarse se transfieren las balas UNA vez:
  *   min(hueco del cargador, reserva). Durante la recarga no se dispara.
- * - Cambiar de arma cancela la recarga en curso sin transferir nada y deja un
- *   breve tiempo de preparación (`switchMs`).
- * - El cuchillo no gasta munición; tras usarlo hay recuperación (más larga si falla).
+ * - La mejora de capacidad de la pistola sube el cargador (y se mantiene al recargar).
+ * - Cambiar de arma cancela la recarga en curso sin transferir nada.
+ * - El cuerpo a cuerpo no gasta munición; tras usarlo hay recuperación.
  * - `resetActions` limpia todo lo pendiente (muerte, reinicio, menú).
  */
 import { GAME_CONFIG } from '../config.ts';
 
 const WC = GAME_CONFIG.weapons;
 
-export type GunId = 'pistol' | 'shotgun' | 'smg';
-export const GUNS: readonly GunId[] = ['pistol', 'shotgun', 'smg'];
+export type GunId = 'pistol' | 'shotgun' | 'rifle';
+export type MeleeId = 'knife' | 'axe';
+export const GUNS: readonly GunId[] = ['pistol', 'shotgun', 'rifle'];
 
 export interface GunState {
   mag: number;
   reserve: number;
 }
 
+export interface Upgrades {
+  /** Pistola: cargador ampliado. */
+  capacity: boolean;
+  /** Pistola: disparos explosivos. */
+  explosive: boolean;
+}
+
 export interface Arsenal {
   active: GunId;
-  smgUnlocked: boolean;
-  damageLevel: number;
+  unlocked: Record<GunId, boolean>;
+  upgrades: Upgrades;
   guns: Record<GunId, GunState>;
+  melee: MeleeId;
+  hasAxe: boolean;
   reload: { gun: GunId; endsAt: number } | null;
   nextFireAt: number;
   readyAt: number;
-  knifeReadyAt: number;
+  meleeReadyAt: number;
+  /** Balas que salieron en el último disparo (ráfaga del fusil). */
+  lastRounds: number;
+}
+
+/** Lo que se guarda en un punto de control. */
+export interface ArsenalSnapshot {
+  active: GunId;
+  unlocked: Record<GunId, boolean>;
+  upgrades: Upgrades;
+  guns: Record<GunId, GunState>;
+  melee: MeleeId;
+  hasAxe: boolean;
 }
 
 export type FireResult = 'fired' | 'empty' | 'cooldown' | 'reloading' | 'switching';
@@ -40,23 +64,32 @@ export type FireResult = 'fired' | 'empty' | 'cooldown' | 'reloading' | 'switchi
 export function createArsenal(): Arsenal {
   return {
     active: 'pistol',
-    smgUnlocked: false,
-    damageLevel: 0,
+    unlocked: { pistol: true, shotgun: false, rifle: false },
+    upgrades: { capacity: false, explosive: false },
     guns: {
       pistol: { mag: WC.pistol.magazine, reserve: WC.pistol.reserve },
-      smg: { mag: 0, reserve: 0 },
-      shotgun: { mag: WC.shotgun.magazine, reserve: WC.shotgun.reserve },
+      shotgun: { mag: 0, reserve: 0 },
+      rifle: { mag: 0, reserve: 0 },
     },
+    melee: 'knife',
+    hasAxe: false,
     reload: null,
     nextFireAt: 0,
     readyAt: 0,
-    knifeReadyAt: 0,
+    meleeReadyAt: 0,
+    lastRounds: 0,
   };
 }
 
 export const gunSpec = (id: GunId) => WC[id];
 
-/** Intenta disparar el arma activa en `now` (ms). Gasta una bala si dispara. */
+/** Capacidad del cargador del arma (con la mejora de capacidad si la tiene). */
+export function magazineOf(a: Pick<Arsenal, 'upgrades'>, id: GunId): number {
+  if (id === 'pistol') return a.upgrades.capacity ? WC.pistol.upgradedMagazine : WC.pistol.magazine;
+  return WC[id].magazine;
+}
+
+/** Intenta disparar el arma activa en `now` (ms). Gasta balas si dispara. */
 export function tryFire(a: Arsenal, now: number): FireResult {
   if (now < a.readyAt) return 'switching';
   if (a.reload) return 'reloading';
@@ -65,17 +98,27 @@ export function tryFire(a: Arsenal, now: number): FireResult {
   if (g.mag <= 0) {
     // El clic en vacío también tiene una pequeña cadencia para no saturar el sonido.
     a.nextFireAt = now + 180;
+    a.lastRounds = 0;
     return 'empty';
   }
-  g.mag -= 1;
-  a.nextFireAt = now + gunSpec(a.active).fireCooldownMs;
+  const rounds = a.active === 'rifle' ? Math.min(WC.rifle.burst, g.mag) : 1;
+  g.mag -= rounds;
+  a.lastRounds = rounds;
+  const burstTime = a.active === 'rifle' ? (rounds - 1) * WC.rifle.burstGapMs : 0;
+  a.nextFireAt = now + burstTime + gunSpec(a.active).fireCooldownMs;
   return 'fired';
 }
 
 /** Puede recargarse el arma activa (no llena, con reserva y sin otra recarga en curso). */
 export function canReload(a: Arsenal): boolean {
   const g = a.guns[a.active];
-  return !a.reload && g.mag < gunSpec(a.active).magazine && g.reserve > 0;
+  return !a.reload && g.mag < magazineOf(a, a.active) && g.reserve > 0;
+}
+
+/** Cargador por debajo de un tercio (o vacío) y con reserva: momento de recargar. */
+export function lowAmmo(a: Arsenal): boolean {
+  const g = a.guns[a.active];
+  return !a.reload && g.reserve > 0 && g.mag <= Math.max(1, Math.floor(magazineOf(a, a.active) / 3));
 }
 
 /** Empieza a recargar el arma activa. Devuelve false si no procede. */
@@ -100,17 +143,26 @@ export function tickArsenal(a: Arsenal, now: number): GunId | null {
   if (!a.reload || now < a.reload.endsAt) return null;
   const id = a.reload.gun;
   const g = a.guns[id];
-  const moved = Math.min(gunSpec(id).magazine - g.mag, g.reserve);
+  const moved = Math.max(0, Math.min(magazineOf(a, id) - g.mag, g.reserve));
   g.mag += moved;
   g.reserve -= moved;
   a.reload = null;
   return id;
 }
 
-/** Cambia al arma indicada (o alterna). Cancela una recarga en curso sin transferir balas. */
+export function unlockedGuns(a: Arsenal): GunId[] {
+  return GUNS.filter((g) => a.unlocked[g]);
+}
+
+export function nextGun(a: Arsenal): GunId {
+  const list = unlockedGuns(a);
+  return list[(list.indexOf(a.active) + 1) % list.length] ?? 'pistol';
+}
+
+/** Cambia al arma indicada (o a la siguiente). Cancela una recarga en curso sin transferir balas. */
 export function switchGun(a: Arsenal, now: number, to?: GunId): GunId {
   const next = to ?? nextGun(a);
-  if (next === 'smg' && !a.smgUnlocked) return a.active;
+  if (!a.unlocked[next]) return a.active;
   if (next === a.active) return next;
   a.reload = null;
   a.active = next;
@@ -119,48 +171,81 @@ export function switchGun(a: Arsenal, now: number, to?: GunId): GunId {
   return next;
 }
 
-export function nextGun(a: Arsenal): GunId {
-  const unlocked = a.smgUnlocked ? GUNS : GUNS.slice(0, 2);
-  return unlocked[(unlocked.indexOf(a.active) + 1) % unlocked.length];
-}
-
-export function unlockSmg(a: Arsenal, now: number): void {
-  if (a.smgUnlocked) return;
-  a.smgUnlocked = true;
-  a.guns.smg = { mag: WC.smg.magazine, reserve: WC.smg.reserve };
-  switchGun(a, now, 'smg');
-}
-
-/** Daño real de una bala (pistola o metralleta) con el nivel de potencia actual. */
-export function bulletDamage(gun: 'pistol' | 'smg', level: number, head: boolean): number {
-  const spec = WC[gun];
-  return (head ? spec.headDamage : spec.damage) * (1 + GAME_CONFIG.power.bullet * level);
-}
-
-/** Daño de un perdigón (antes de la caída por distancia) con el nivel de potencia. */
-export function pelletDamage(level: number, head: boolean): number {
-  const s = WC.shotgun;
-  return (head ? s.headPelletDamage : s.pelletDamage) * (1 + GAME_CONFIG.power.pellet * level);
-}
-
-/** Sube un nivel de potencia (hasta el máximo). Devuelve false si ya estaba al máximo. */
-export function addPower(a: Arsenal): boolean {
-  if (a.damageLevel >= GAME_CONFIG.power.maxLevel) return false;
-  a.damageLevel += 1;
+/** Desbloquea un arma (con su munición inicial). Devuelve false si ya lo estaba. */
+export function unlockGun(a: Arsenal, id: GunId, now: number, equip = true): boolean {
+  if (a.unlocked[id]) return false;
+  a.unlocked[id] = true;
+  a.guns[id] = { mag: magazineOf(a, id), reserve: WC[id].reserve };
+  if (equip) switchGun(a, now, id);
   return true;
 }
 
-export function canKnife(a: Arsenal, now: number): boolean {
-  return now >= a.knifeReadyAt;
+/** Mejora de capacidad: el cargador crece y se llena con las balas extra. Una sola vez. */
+export function upgradeCapacity(a: Arsenal): boolean {
+  if (a.upgrades.capacity) return false;
+  a.upgrades.capacity = true;
+  const g = a.guns.pistol;
+  g.mag = Math.min(WC.pistol.upgradedMagazine, g.mag + (WC.pistol.upgradedMagazine - WC.pistol.magazine));
+  return true;
 }
 
-/** Registra un ataque con cuchillo (acierto o fallo) y su recuperación. */
-export function spendKnife(a: Arsenal, now: number, hit: boolean): void {
-  a.knifeReadyAt = now + (hit ? WC.knife.hitCooldownMs : WC.knife.missRecoveryMs);
+/** Disparos explosivos para la pistola. Una sola vez. */
+export function upgradeExplosive(a: Arsenal): boolean {
+  if (a.upgrades.explosive) return false;
+  a.upgrades.explosive = true;
+  return true;
+}
+
+/** Daño real de una bala de pistola o de fusil. */
+export function bulletDamage(gun: 'pistol' | 'rifle', head: boolean): number {
+  const spec = WC[gun];
+  return head ? spec.headDamage : spec.damage;
+}
+
+/** Daño de un perdigón (antes de la caída por distancia). */
+export function pelletDamage(head: boolean): number {
+  const s = WC.shotgun;
+  return head ? s.headPelletDamage : s.pelletDamage;
+}
+
+/** Daño de la onda explosiva a otro infectado a `meters` del impacto (0 fuera del radio). */
+export function splashDamage(meters: number): number {
+  const p = WC.pistol;
+  if (meters > p.explosiveRadiusM) return 0;
+  return p.explosiveSplash * (1 - 0.5 * (meters / p.explosiveRadiusM));
+}
+
+// ---------- Cuerpo a cuerpo ----------
+
+export const meleeSpec = (a: Pick<Arsenal, 'melee'>) => WC[a.melee];
+
+export function canMelee(a: Arsenal, now: number): boolean {
+  return now >= a.meleeReadyAt;
+}
+
+/** Registra un ataque cuerpo a cuerpo (acierto o fallo) y su recuperación. */
+export function spendMelee(a: Arsenal, now: number, hit: boolean): void {
+  const s = meleeSpec(a);
+  a.meleeReadyAt = now + s.windupMs + (hit ? s.hitCooldownMs : s.missRecoveryMs);
+}
+
+/** Alterna cuchillo / hacha (si se tiene el hacha). */
+export function swapMelee(a: Arsenal): MeleeId {
+  if (!a.hasAxe) return a.melee;
+  a.melee = a.melee === 'knife' ? 'axe' : 'knife';
+  return a.melee;
+}
+
+export function giveAxe(a: Arsenal): boolean {
+  if (a.hasAxe) return false;
+  a.hasAxe = true;
+  a.melee = 'axe';
+  return true;
 }
 
 /** Añade munición de reserva respetando el máximo. Devuelve lo añadido. */
 export function addReserve(a: Arsenal, id: GunId, amount: number): number {
+  if (!a.unlocked[id]) return 0;
   const g = a.guns[id];
   const room = Math.max(0, gunSpec(id).maxReserve - g.reserve);
   const add = Math.min(room, amount);
@@ -173,7 +258,35 @@ export function resetActions(a: Arsenal): void {
   a.reload = null;
   a.nextFireAt = 0;
   a.readyAt = 0;
-  a.knifeReadyAt = 0;
+  a.meleeReadyAt = 0;
+}
+
+export function snapshotArsenal(a: Arsenal): ArsenalSnapshot {
+  return {
+    active: a.active,
+    unlocked: { ...a.unlocked },
+    upgrades: { ...a.upgrades },
+    guns: { pistol: { ...a.guns.pistol }, shotgun: { ...a.guns.shotgun }, rifle: { ...a.guns.rifle } },
+    melee: a.melee,
+    hasAxe: a.hasAxe,
+  };
+}
+
+/** Recrea un arsenal desde un punto de control (valores fuera de rango se corrigen). */
+export function restoreArsenal(s: Partial<ArsenalSnapshot> | null | undefined): Arsenal {
+  const a = createArsenal();
+  if (!s) return a;
+  for (const id of GUNS) {
+    a.unlocked[id] = id === 'pistol' || !!s.unlocked?.[id];
+    const g = s.guns?.[id];
+    if (g && a.unlocked[id]) a.guns[id] = { mag: Math.max(0, g.mag | 0), reserve: Math.max(0, g.reserve | 0) };
+  }
+  a.upgrades = { capacity: !!s.upgrades?.capacity, explosive: !!s.upgrades?.explosive };
+  for (const id of GUNS) a.guns[id].mag = Math.min(a.guns[id].mag, magazineOf(a, id));
+  a.hasAxe = !!s.hasAxe;
+  a.melee = a.hasAxe && s.melee === 'axe' ? 'axe' : 'knife';
+  a.active = s.active && a.unlocked[s.active] ? s.active : 'pistol';
+  return a;
 }
 
 /** Factor de daño de la escopeta según la distancia del objetivo (m). */
@@ -201,20 +314,28 @@ export function pelletPoints(x: number, y: number, rng: () => number = Math.rand
   return pts;
 }
 
-/** Prioriza la embestida más avanzada y, a igualdad, el infectado más cercano. */
+/**
+ * Objetivos del cuerpo a cuerpo: prioriza la embestida más avanzada y, a
+ * igualdad, el más cercano. Devuelve hasta `count` objetivos a su alcance.
+ */
+export function meleeTargets<T extends { distance: number; alive: boolean }>(
+  targets: readonly T[],
+  range: number,
+  count: number,
+  urgency: (target: T) => number = () => 0,
+): T[] {
+  return targets
+    .filter((t) => t.alive && t.distance <= range)
+    .map((t) => ({ t, u: urgency(t) }))
+    .sort((a, b) => b.u - a.u || a.t.distance - b.t.distance)
+    .slice(0, count)
+    .map((x) => x.t);
+}
+
+/** Compatibilidad: el objetivo prioritario del cuchillo. */
 export function knifeTarget<T extends { distance: number; alive: boolean }>(
   targets: readonly T[],
   urgency: (target: T) => number = () => 0,
 ): T | null {
-  let best: T | null = null;
-  let bestUrgency = -Infinity;
-  for (const target of targets) {
-    if (!target.alive || target.distance > WC.knife.range) continue;
-    const priority = urgency(target);
-    if (!best || priority > bestUrgency || (priority === bestUrgency && target.distance < best.distance)) {
-      best = target;
-      bestUrgency = priority;
-    }
-  }
-  return best;
+  return meleeTargets(targets, WC.knife.range, 1, urgency)[0] ?? null;
 }

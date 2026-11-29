@@ -4,17 +4,18 @@ import { fallProgress, type Reward } from '../systems/rewards';
 
 export type { Reward } from '../systems/rewards';
 
-const PC = GAME_CONFIG.patio;
+const B = GAME_CONFIG.balloon;
+const TEXTURE: Record<Reward, string> = { capacity: 'balloon-smg', explosive: 'balloon-damage', supply: 'balloon-ammo' };
 const TOP_Y = 150;
 /** Altura (del lienzo) a la que la caja toca el suelo del patio. */
 const GROUND_Y = 900;
 const HEIGHT = 230;
-const LABEL: Record<Reward, string> = { smg: 'METRALLETA', damage: '+ POTENCIA', ammo: 'MUNICIÓN' };
-export const REWARD_COLOR: Record<Reward, number> = { smg: 0xf5bc58, damage: 0xff7a4a, ammo: 0x7fb8e0 };
+const LABEL: Record<Reward, string> = { capacity: '+ CARGADOR', explosive: 'EXPLOSIVA', supply: 'SUMINISTROS' };
+export const REWARD_COLOR: Record<Reward, number> = { capacity: 0xf5bc58, explosive: 0xff7a4a, supply: 0x7fb8e0 };
 
 /**
- * Globo de suministro (lámina «Tres globos»): amarillo = metralleta,
- * rojo = potencia, azul = munición. Solo es la vista: el estado (edad, cobro
+ * Globo de suministro (lámina «Tres globos»): amarillo = cargador ampliado,
+ * rojo = disparos explosivos, azul = botiquín y munición. Solo es la vista: el estado (edad, cobro
  * único) vive en `systems/rewards.ts`; la escena lo sincroniza cada fotograma.
  */
 export class RewardBalloon {
@@ -26,7 +27,7 @@ export class RewardBalloon {
   constructor(private scene: Phaser.Scene, readonly reward: Reward, x: number) {
     this.startX = x;
     this.glow = scene.add.image(x, TOP_Y, 'flash').setBlendMode(Phaser.BlendModes.ADD).setTint(REWARD_COLOR[reward]).setAlpha(0.35).setScale(1.4).setDepth(1538);
-    this.img = scene.add.image(x, TOP_Y, `balloon-${reward}`).setOrigin(0.5, 0.1).setDepth(1540);
+    this.img = scene.add.image(x, TOP_Y, TEXTURE[reward]).setOrigin(0.5, 0.1).setDepth(1540);
     this.img.setScale(HEIGHT / this.img.height);
     this.tag = scene.add
       .text(x, TOP_Y, LABEL[reward], {
@@ -51,7 +52,7 @@ export class RewardBalloon {
     this.glow.setPosition(x, y + this.img.displayHeight * 0.25).setAlpha(0.28 + 0.12 * Math.sin(ageMs / 180));
     this.tag.setPosition(x, y + this.img.displayHeight * 0.92);
     // Últimos 1,5 s: parpadea para avisar de que se va a perder.
-    const left = PC.balloonMs - ageMs;
+    const left = B.fallMs - ageMs;
     const blink = left < 1500 ? 0.55 + 0.45 * Math.abs(Math.sin(ageMs / 90)) : 1;
     this.img.setAlpha(blink);
     this.tag.setAlpha(blink);
@@ -60,7 +61,7 @@ export class RewardBalloon {
   /** Zona táctil generosa: globo y caja, con holgura extra para el dedo. */
   contains(x: number, y: number): boolean {
     const b = this.img.getBounds();
-    const slop = PC.balloonSlopPx;
+    const slop = B.slopPx;
     return x >= b.left - slop && x <= b.right + slop && y >= b.top - slop && y <= b.bottom + slop * 0.5;
   }
 

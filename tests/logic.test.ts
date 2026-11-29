@@ -108,33 +108,3 @@ test('cobertura: los objetos rebotan solo si ya está protegido', () => {
 });
 
 
-import { MISSION_1, MISSION_2, FIRST_INFECTED } from '../src/game/mission.ts';
-const PATIO_REWARD_SCORES: readonly number[] = GAME_CONFIG.patio.rewardScores;
-
-test('misión 1: primera oleada = un solo infectado en la posición de la silueta', () => {
-  assert.equal(MISSION_1.waves[0].spawns.length, 1);
-  assert.deepEqual(MISSION_1.waves[0].spawns[0], FIRST_INFECTED);
-  const p = project(FIRST_INFECTED.distance!, FIRST_INFECTED.lane);
-  // Pies de la silueta pintada en el panel 4: x≈300, y≈660.
-  assert.ok(Math.abs(p.x - 300) < 12, `x=${p.x}`);
-  assert.ok(Math.abs(p.y - 660) < 8, `y=${p.y}`);
-});
-
-test('misión 1: oleadas válidas, crecientes y con todos los tipos', () => {
-  const kinds = new Set(MISSION_1.waves.flatMap((w) => w.spawns.map((s) => s.kind)));
-  for (const k of ['walker', 'runner', 'thrower', 'brute']) assert.ok(kinds.has(k as never), k);
-  for (const w of MISSION_1.waves) for (const s of w.spawns) assert.ok(Math.abs(s.lane) <= 1);
-  assert.ok(MISSION_1.waves.at(-1)!.spawns.length > MISSION_1.waves[1].spawns.length);
-});
-
-test('patio: diez oleadas crecientes, con nuevos infectados y umbrales alcanzables', () => {
-  assert.equal(MISSION_2.waves.length, 10);
-  for (const [index, wave] of MISSION_2.waves.entries()) {
-    if (index > 0) assert.ok(wave.spawns.length >= MISSION_2.waves[index - 1].spawns.length);
-  }
-  const spawns = MISSION_2.waves.flatMap((wave) => wave.spawns);
-  for (const kind of ['elder', 'hopper', 'crow']) assert.ok(spawns.some((spawn) => spawn.kind === kind));
-  const bodyScore = spawns.reduce((score, spawn) => score + GAME_CONFIG.infected[spawn.kind].score, 0);
-  assert.ok(bodyScore > PATIO_REWARD_SCORES.at(-1)!);
-  assert.ok(PATIO_REWARD_SCORES.every((score, index) => index === 0 || score > PATIO_REWARD_SCORES[index - 1]));
-});

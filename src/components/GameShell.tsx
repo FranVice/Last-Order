@@ -5,6 +5,7 @@ import type { GameController, HudState, IntroFrame, RunSummary } from '@/game/br
 import { Hud } from './Hud';
 import { IntroOverlay } from './IntroOverlay';
 import { TitleScreen, PauseScreen, GameOverScreen } from './Menus';
+import { loadSave } from '@/game/systems/save';
 
 type Screen = 'loading' | 'title' | 'intro' | 'playing' | 'paused' | 'over';
 
@@ -21,7 +22,11 @@ export function GameShell() {
   const [screen, setScreen] = useState<Screen>('loading');
   const [progress, setProgress] = useState(0);
   const [hud, setHud] = useState<HudState | null>(null);
-  const [waveBanner, setWaveBanner] = useState<{ wave: number; total: number; key: number } | null>(null);
+  const [waveBanner, setWaveBanner] = useState<{ title: string; sub: string; key: number } | null>(null);
+  const [stageCard, setStageCard] = useState<{ title: string; text: string; index: number; total: number; key: number } | null>(null);
+  const [unlock, setUnlock] = useState<{ title: string; text: string; key: number } | null>(null);
+  const [hurtSource, setHurtSource] = useState<{ text: string; key: number } | null>(null);
+  const [saveInfo, setSaveInfo] = useState<{ checkpoint: string | null; rifle: boolean }>({ checkpoint: null, rifle: false });
   const [subtitle, setSubtitle] = useState<{ text: string; key: number } | null>(null);
   const [introFrame, setIntroFrame] = useState<IntroFrame | null>(null);
   const [hitKey, setHitKey] = useState(0);
@@ -46,10 +51,12 @@ export function GameShell() {
     } catch {
       /* sin almacenamiento */
     }
+    const sv = loadSave();
     queueMicrotask(() => {
       setMuted(m);
       setBest(b);
       setIntroSeen(seen);
+      setSaveInfo({ checkpoint: sv.checkpoint?.label ?? null, rifle: sv.unlocks.rifle });
     });
   }, []);
 
@@ -58,6 +65,9 @@ export function GameShell() {
     if (!host) return;
     let cancelled = false;
     let subtitleTimer: ReturnType<typeof setTimeout> | undefined;
+    let stageTimer: ReturnType<typeof setTimeout> | undefined;
+    let unlockTimer: ReturnType<typeof setTimeout> | undefined;
+    let hurtTimer: ReturnType<typeof setTimeout> | undefined;
     const offs: (() => void)[] = [];
 
     void import('@/game/createGame').then(({ createGame }) => {
@@ -76,8 +86,23 @@ export function GameShell() {
         ev.on('loadProgress', setProgress),
         ev.on('ready', () => setScreen((s) => (s === 'loading' ? 'title' : s))),
         ev.on('hud', setHud),
-        ev.on('wave', ({ wave, total }) => setWaveBanner({ wave, total, key: Date.now() })),
-        ev.on('hurt', () => setHitKey((k) => k + 1)),
+        ev.on('wave', ({ title, sub }) => setWaveBanner({ title, sub, key: Date.now() })),
+        ev.on('stage', (st) => {
+          clearTimeout(stageTimer);
+          setStageCard({ ...st, key: Date.now() });
+          stageTimer = setTimeout(() => setStageCard(null), 2600);
+        }),
+        ev.on('unlock', (u) => {
+          clearTimeout(unlockTimer);
+          setUnlock({ ...u, key: Date.now() });
+          unlockTimer = setTimeout(() => setUnlock(null), 3400);
+        }),
+        ev.on('hurt', ({ damage, source }) => {
+          setHitKey((k) => k + 1);
+          clearTimeout(hurtTimer);
+          setHurtSource({ text: `−${Math.round(damage)} · ${source}`, key: Date.now() });
+          hurtTimer = setTimeout(() => setHurtSource(null), 1200);
+        }),
         ev.on('intro', setIntroFrame),
         ev.on('introEnd', () => {
           // Completada o saltada: se entra en la misión (una sola vez, la carga Play).
@@ -98,7 +123,9 @@ export function GameShell() {
         }),
         ev.on('gameOver', (sum) => {
           setSummary(sum);
-          if (sum.missionId === 'm1') setBest(sum.best);
+          setBest(sum.best);
+          const sv = loadSave();
+          setSaveInfo({ checkpoint: sv.checkpoint?.label ?? null, rifle: sv.unlocks.rifle });
           setScreen('over');
         }),
       );
@@ -107,6 +134,9 @@ export function GameShell() {
     return () => {
       cancelled = true;
       clearTimeout(subtitleTimer);
+      clearTimeout(stageTimer);
+      clearTimeout(unlockTimer);
+      clearTimeout(hurtTimer);
       offs.forEach((off) => off());
       if (ctrlRef.current) {
         ctrlRef.current.destroy();
@@ -120,7 +150,15 @@ export function GameShell() {
     setSummary(null);
     setSubtitle(null);
     setWaveBanner(null);
+    setStageCard(null);
+    setUnlock(null);
+    setHurtSource(null);
     setIntroFrame(null);
+  }, []);
+
+  const refreshSave = useCallback(() => {
+    const sv = loadSave();
+    setSaveInfo({ checkpoint: sv.checkpoint?.label ?? null, rifle: sv.unlocks.rifle });
   }, []);
 
   /** Empezar desde el menú: la primera vez con introducción (saltable). */
@@ -134,18 +172,19 @@ export function GameShell() {
     [resetUi],
   );
 
-  const restart = useCallback(() => {
+  /** Continuar desde el punto de control guardado. */
+  const resume = useCallback(() => {
     if (!ctrlRef.current) return;
     resetUi();
     setScreen('playing');
-    ctrlRef.current.restart();
+    ctrlRef.current.startMission({ intro: false, continue: true });
   }, [resetUi]);
 
-  const enterPatio = useCallback(() => {
+  const restart = useCallback((fromCheckpoint = false) => {
     if (!ctrlRef.current) return;
     resetUi();
     setScreen('playing');
-    ctrlRef.current.enterPatio();
+    ctrlRef.current.restart(fromCheckpoint);
   }, [resetUi]);
 
   const toMenu = useCallback(() => {
@@ -153,8 +192,9 @@ export function GameShell() {
     resetUi();
     setHud(null);
     ctrlRef.current.toMenu();
+    refreshSave();
     setScreen('title');
-  }, [resetUi]);
+  }, [resetUi, refreshSave]);
 
   const pause = useCallback((paused: boolean) => {
     if (!ctrlRef.current) return;
@@ -195,7 +235,7 @@ export function GameShell() {
         // Los botones enfocados ya responden a Enter/Espacio por sí mismos.
         if (document.activeElement instanceof HTMLButtonElement) return;
         if (s === 'title') start(!introSeen);
-        else if (s === 'over') restart();
+        else if (s === 'over') restart(true);
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -218,13 +258,17 @@ export function GameShell() {
               hitKey={hitKey}
               muted={muted}
               onPause={() => pause(true)}
-              onAdvance={() => ctrlRef.current?.advance()}
-              onKnife={() => ctrlRef.current?.knife()}
+              onMelee={() => ctrlRef.current?.melee()}
+              onSwapMelee={() => ctrlRef.current?.swapMelee()}
               onToggleCover={() => ctrlRef.current?.toggleCover()}
               onReload={() => ctrlRef.current?.reload()}
               onSwitch={() => ctrlRef.current?.switchWeapon()}
+              onExit={() => ctrlRef.current?.exitMission()}
               waveBanner={waveBanner}
+              stageCard={stageCard}
+              unlock={unlock}
               subtitle={subtitle}
+              hurtSource={hurtSource}
             />
           ) : null}
           {screen === 'intro' ? <IntroOverlay frame={introFrame} onSkip={() => ctrlRef.current?.skipIntro()} /> : null}
@@ -235,13 +279,16 @@ export function GameShell() {
               best={best}
               muted={muted}
               introSeen={introSeen}
+              checkpoint={saveInfo.checkpoint}
+              rifle={saveInfo.rifle}
+              onContinue={resume}
               onStart={() => start(!introSeen)}
               onWatchIntro={() => start(true)}
               onToggleMute={toggleMute}
             />
           ) : null}
-          {screen === 'paused' ? <PauseScreen muted={muted} onResume={() => pause(false)} onRestart={restart} onMenu={toMenu} onToggleMute={toggleMute} /> : null}
-          {screen === 'over' && summary ? <GameOverScreen summary={summary} onRestart={restart} onMenu={toMenu} onEnterPatio={enterPatio} /> : null}
+          {screen === 'paused' ? <PauseScreen muted={muted} onResume={() => pause(false)} onRestart={() => restart(!!saveInfo.checkpoint)} onMenu={toMenu} onToggleMute={toggleMute} checkpoint={saveInfo.checkpoint} /> : null}
+          {screen === 'over' && summary ? <GameOverScreen summary={summary} onRetry={() => restart(true)} onRestart={() => restart(false)} onMenu={toMenu} /> : null}
         </div>
       </div>
     </main>

@@ -3,77 +3,86 @@
  * El juego emite estado; la interfaz envía órdenes a través del controlador.
  */
 
-import type { GunId } from './systems/weapons';
-export type { GunId } from './systems/weapons';
+import type { GunId, MeleeId } from './systems/weapons';
+import type { RewardId, StageId } from './mission';
+export type { GunId, MeleeId } from './systems/weapons';
+
+export type Prompt = 'cover' | 'reload' | 'move' | 'pickup' | null;
 
 export interface HudState {
-  missionId: 'm1' | 'm2';
-  nextWeapon: GunId;
+  stageId: StageId;
+  stageTitle: string;
+  stageIndex: number;
+  stageCount: number;
   hp: number;
   maxHp: number;
+  /** Oleada dentro de la escena (1..total). */
   wave: number;
   totalWaves: number;
   score: number;
   kills: number;
-  /** Infectados vivos en la carretera. */
+  /** Infectados vivos. */
   alive: number;
-  /** Arma activa y munición de cada arma (cargador / reserva). */
+  /** Arma activa, armas disponibles y munición de cada arma (cargador / reserva / capacidad). */
   weapon: GunId;
+  weapons: GunId[];
+  nextWeapon: GunId;
   ammo: Record<GunId, { mag: number; reserve: number; magazine: number }>;
+  /** Mejoras de la pistola. */
+  capacity: boolean;
+  explosive: boolean;
   /** Recarga en curso: arma y duración total (para la animación). */
   reloading: { gun: GunId; ms: number; id: number } | null;
   /** Se puede iniciar una recarga del arma activa. */
   canReload: boolean;
-  /** El cuchillo está listo (no en recuperación). */
-  knifeReady: boolean;
-  /** Hay un infectado dentro del alcance del cuchillo. */
-  knifeInRange: boolean;
-  /** Un infectado está preparando una embestida. */
+  /** Cargador bajo o vacío con reserva. */
+  lowAmmo: boolean;
+  /** Arma cuerpo a cuerpo equipada y si se tiene el hacha. */
+  melee: MeleeId;
+  hasAxe: boolean;
+  meleeReady: boolean;
+  /** Hay un infectado al alcance del cuerpo a cuerpo. */
+  meleeInRange: boolean;
+  /** Un infectado al alcance está preparando una embestida (córtala). */
   meleeThreat: boolean;
-  /** A cubierto tras la barrera. */
+  /** A cubierto. */
   covered: boolean;
-  /** Hay un objeto a punto de salir o en el aire y no estás protegido. */
-  threat: boolean;
-  /** Aún no se ha usado la cobertura en esta partida. */
-  coverHint: boolean;
-  /** Se puede avanzar a la siguiente cobertura ahora. */
-  canAdvance: boolean;
-  /** Desplazándose entre coberturas. */
-  moving: boolean;
-  /** Posición actual (0 = la primera) y su nombre. */
-  position: number;
-  positionName: string;
-  /** Multiplicador de puntos de la posición. */
-  multiplier: number;
-  smgUnlocked: boolean;
-  /** Nivel de potencia (0 = sin mejora) y máximo. */
-  powerLevel: number;
-  maxPower: number;
-  /** Patio: próximo umbral de puntos para un globo (null si no quedan o fuera del patio). */
-  nextReward: number | null;
-  /** Patio: globo en pantalla y segundos antes de que toque el suelo. */
-  balloon: { reward: 'smg' | 'damage' | 'ammo'; secondsLeft: number } | null;
+  /** Ataque anunciado en curso: cubrirse o cambiar de posición. */
+  threat: 'cover' | 'move' | null;
+  /** Aviso táctil principal (uno cada vez). */
+  prompt: Prompt;
+  /** Cobertura lateral actual y número de coberturas. */
+  lane: number;
+  lanes: number;
+  coverName: string;
+  /** Jefe en pantalla. */
+  boss: { name: string; hp: number; max: number; state: string; enraged: boolean } | null;
+  /** Tras recoger el fusil: se puede salir de la misión. */
+  exitReady: boolean;
+  /** Globo en pantalla y segundos antes de que toque el suelo. */
+  balloon: { reward: RewardId; secondsLeft: number } | null;
 }
 
 export interface RunSummary {
-  missionId: 'm1' | 'm2';
   missionTitle: string;
   completeText: string;
   outcome: 'dead' | 'complete';
+  stageTitle: string;
   score: number;
-  wave: number;
-  totalWaves: number;
   kills: number;
   shots: number;
   hits: number;
   headshots: number;
-  knifeKills: number;
-  /** Posición más avanzada alcanzada (1 = la primera). */
-  reached: number;
-  /** Objetos detenidos con la barrera o derribados en el aire. */
+  meleeKills: number;
+  /** Ataques detenidos con la cobertura (o derribados en el aire) y esquivados. */
   blocked: number;
+  dodged: number;
   best: number;
   newBest: boolean;
+  /** Punto de control desde el que se puede reintentar (nombre) o null. */
+  checkpoint: string | null;
+  rifleUnlocked: boolean;
+  bossDefeated: boolean;
 }
 
 /** Fotograma de la introducción que se está mostrando. */
@@ -90,10 +99,14 @@ export interface GameEvents {
   ready: void;
   loadProgress: number;
   hud: HudState;
-  /** Comienza una oleada (aviso en pantalla). */
-  wave: { wave: number; total: number };
-  /** El jugador recibe un golpe. */
-  hurt: { damage: number; hp: number };
+  /** Aviso grande de oleada / encuentro. */
+  wave: { title: string; sub: string };
+  /** Tarjeta de transición al entrar en una escena. */
+  stage: { title: string; text: string; index: number; total: number };
+  /** Desbloqueo destacado (arma nueva, mejora). */
+  unlock: { title: string; text: string };
+  /** El jugador recibe un golpe (y de quién). */
+  hurt: { damage: number; hp: number; source: string };
   gameOver: RunSummary;
   /** Subtítulo narrativo breve (opcional, no bloquea). */
   subtitle: { text: string; ms: number } | null;
@@ -136,23 +149,25 @@ export interface GameController {
   /**
    * Empieza la misión desde el menú (debe llamarse desde un gesto para el audio).
    * Con `intro`, primero se reproduce la introducción; al terminarla o saltarla
-   * se carga la misión una sola vez.
+   * se carga la misión una sola vez. Con `continue`, se reanuda desde el punto de control.
    */
-  startMission(opts: { intro: boolean }): void;
+  startMission(opts: { intro: boolean; continue?: boolean }): void;
   /** Salta la introducción en curso. */
   skipIntro(): void;
-  /** Reinicia la misión de inmediato (sin introducción). */
-  restart(): void;
+  /** Reinicia: desde el punto de control si existe (`fromCheckpoint`), o desde el principio. */
+  restart(fromCheckpoint?: boolean): void;
   /** Vuelve al menú principal (partida detenida y limpia). */
   toMenu(): void;
   setPaused(paused: boolean): void;
-  /** Avanza a la siguiente cobertura si está disponible. */
-  advance(): void;
-  knife(): void;
+  melee(): void;
+  swapMelee(): void;
   reload(): void;
   toggleCover(): void;
-  enterPatio(): void;
   switchWeapon(): void;
+  /** Cambia de cobertura lateral (−1 izquierda, 1 derecha). */
+  shiftLane(dir: -1 | 1): void;
+  /** Sale de la misión tras el jefe (resumen final). */
+  exitMission(): void;
   setMuted(muted: boolean): void;
   destroy(): void;
 }

@@ -25,32 +25,44 @@ export function TitleScreen(props: {
   best: number;
   muted: boolean;
   introSeen: boolean;
+  checkpoint: string | null;
+  rifle: boolean;
+  onContinue: () => void;
   onStart: () => void;
   onWatchIntro: () => void;
   onToggleMute: () => void;
 }) {
   const startRef = useAutoFocus<HTMLButtonElement>(!props.loading);
+  const canContinue = !!props.checkpoint && !props.loading;
   return (
     <section className="menu title-screen" aria-label="Inicio">
       <div>
-        <p className="kicker">Misión 1 · Carretera de servicio</p>
+        <p className="kicker">Misión 1 · La casa de la montaña</p>
         <h1 className="logo">
           Last <span>Order</span>
         </h1>
+        <p className="version-tag">v0.7 · Carretera, casa rural y patio · Primer jefe</p>
       </div>
       <div className="menu-actions">
         <p className="hint">
-          Toca para disparar. Arma y recarga abajo a la izquierda; cuchillo abajo a la derecha.
+          Toca para disparar · mantén pulsado para cubrirte · desliza a un lado para cambiar de cobertura.
           <br />
-          Mantén la barrera para cubrirte.
+          Arma y recarga abajo a la izquierda; cuchillo abajo a la derecha.
         </p>
+        {props.rifle ? <p className="unlock-tag">Arsenal: fusil de asalto desbloqueado</p> : null}
         {props.loading ? (
           <div className="progress" role="progressbar" aria-label="Cargando" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(props.progress * 100)}>
             <div style={{ width: `${Math.round(props.progress * 100)}%` }} />
           </div>
         ) : null}
-        <button ref={startRef} type="button" className="btn primary" onClick={props.onStart} disabled={props.loading}>
-          {props.loading ? 'Cargando…' : props.introSeen ? 'Empezar misión' : 'Empezar'}
+        {canContinue ? (
+          <button ref={startRef} type="button" className="btn primary" onClick={props.onContinue}>
+            Continuar
+            <small className="btn-sub">{props.checkpoint}</small>
+          </button>
+        ) : null}
+        <button ref={canContinue ? undefined : startRef} type="button" className={canContinue ? 'btn' : 'btn primary'} onClick={props.onStart} disabled={props.loading}>
+          {props.loading ? 'Cargando…' : canContinue ? 'Nueva partida' : props.introSeen ? 'Empezar misión' : 'Empezar'}
         </button>
         <div className="row">
           <button type="button" className="small-link" onClick={props.onWatchIntro} disabled={props.loading}>
@@ -66,7 +78,7 @@ export function TitleScreen(props: {
   );
 }
 
-export function PauseScreen(props: { muted: boolean; onResume: () => void; onRestart: () => void; onMenu: () => void; onToggleMute: () => void }) {
+export function PauseScreen(props: { muted: boolean; checkpoint: string | null; onResume: () => void; onRestart: () => void; onMenu: () => void; onToggleMute: () => void }) {
   const ref = useAutoFocus<HTMLButtonElement>();
   return (
     <section className="menu dim" aria-label="Pausa">
@@ -76,7 +88,9 @@ export function PauseScreen(props: { muted: boolean; onResume: () => void; onRes
           Pausa
         </h2>
         <p className="hint" style={{ textAlign: 'left', marginTop: '1.4em' }}>
-          Escritorio: clic = disparar · Q = arma · R = recargar · F = cuchillo · Espacio = cubrirse · W = avanzar
+          Móvil: toque = disparar · mantener = cubrirse · deslizar ← → = cambiar de cobertura.
+          <br />
+          Escritorio: clic = disparar · botón derecho / Espacio = cubrirse · A / D = cobertura · Q = arma · R = recargar · F = cuerpo a cuerpo · X = cuchillo/hacha
         </p>
       </div>
       <div className="menu-actions">
@@ -84,7 +98,8 @@ export function PauseScreen(props: { muted: boolean; onResume: () => void; onRes
           Reanudar
         </button>
         <button type="button" className="btn" onClick={props.onRestart}>
-          Reiniciar misión
+          {props.checkpoint ? 'Volver al punto de control' : 'Reiniciar misión'}
+          {props.checkpoint ? <small className="btn-sub">{props.checkpoint}</small> : null}
         </button>
         <div className="row">
           <button type="button" className="small-link" onClick={props.onMenu}>
@@ -99,15 +114,15 @@ export function PauseScreen(props: { muted: boolean; onResume: () => void; onRes
   );
 }
 
-export function GameOverScreen({ summary, onRestart, onMenu, onEnterPatio }: { summary: RunSummary; onRestart: () => void; onMenu: () => void; onEnterPatio: () => void }) {
+export function GameOverScreen({ summary, onRetry, onRestart, onMenu }: { summary: RunSummary; onRetry: () => void; onRestart: () => void; onMenu: () => void }) {
   const ref = useAutoFocus<HTMLButtonElement>();
   const accuracy = summary.shots ? Math.round((summary.hits / summary.shots) * 100) : 0;
   const won = summary.outcome === 'complete';
-  const canEnterPatio = won && summary.missionId === 'm1';
+  const retry = !won && !!summary.checkpoint;
   return (
     <section className={`menu over${won ? ' won' : ''}`} aria-label={won ? 'Misión completada' : 'Fin de partida'}>
       <div>
-        <p className="kicker">{won ? summary.missionTitle : 'Fin de la partida'}</p>
+        <p className="kicker">{won ? summary.missionTitle : `Has caído en: ${summary.stageTitle}`}</p>
         <h2 className="over-title">
           {won ? (
             <>
@@ -120,16 +135,11 @@ export function GameOverScreen({ summary, onRestart, onMenu, onEnterPatio }: { s
           )}
         </h2>
         {won ? <p className="hint" style={{ textAlign: 'left', marginTop: '0.8em' }}>{summary.completeText}</p> : null}
+        {won && summary.rifleUnlocked ? <p className="unlock-tag">Fusil de asalto desbloqueado · guardado en tu arsenal</p> : null}
         <dl className="stats">
           <div className="wide">
             <dt>Puntos {summary.newBest ? '· nuevo récord' : ''}</dt>
             <dd>{summary.score.toLocaleString('es-ES')}</dd>
-          </div>
-          <div>
-            <dt>Oleada</dt>
-            <dd>
-              {summary.wave} / {summary.totalWaves}
-            </dd>
           </div>
           <div>
             <dt>Abatidos</dt>
@@ -144,22 +154,29 @@ export function GameOverScreen({ summary, onRestart, onMenu, onEnterPatio }: { s
             <dd>{summary.headshots}</dd>
           </div>
           <div>
-            <dt>Con cuchillo</dt>
-            <dd>{summary.knifeKills}</dd>
+            <dt>Cuerpo a cuerpo</dt>
+            <dd>{summary.meleeKills}</dd>
           </div>
-          {summary.missionId === 'm1' ? <div>
-            <dt>Posición</dt>
-            <dd>{summary.reached} / 3</dd>
-          </div> : null}
+          <div>
+            <dt>Bloqueados</dt>
+            <dd>{summary.blocked}</dd>
+          </div>
+          <div>
+            <dt>Esquivados</dt>
+            <dd>{summary.dodged}</dd>
+          </div>
         </dl>
       </div>
       <div className="menu-actions">
         <p className="hint">Mejor puntuación: {summary.best.toLocaleString('es-ES')}</p>
-        {canEnterPatio ? <button ref={ref} type="button" className="btn primary" onClick={onEnterPatio}>
-          Entrar al patio
-        </button> : null}
-        <button ref={canEnterPatio ? undefined : ref} type="button" className={canEnterPatio ? 'small-link' : 'btn primary'} onClick={onRestart}>
-          {won ? 'Repetir misión' : 'Reintentar'}
+        {retry ? (
+          <button ref={ref} type="button" className="btn primary" onClick={onRetry}>
+            Reintentar
+            <small className="btn-sub">desde: {summary.checkpoint}</small>
+          </button>
+        ) : null}
+        <button ref={retry ? undefined : ref} type="button" className={retry ? 'small-link' : 'btn primary'} onClick={onRestart}>
+          {won ? 'Jugar de nuevo' : 'Empezar desde el principio'}
         </button>
         <button type="button" className="small-link" onClick={onMenu}>
           Menú principal

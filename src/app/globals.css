@@ -943,3 +943,434 @@ button {
   color: var(--amber);
   border-color: var(--amber);
 }
+
+/* ---------- v0.7: escenas, jefe, avisos y armas ---------- */
+.hud-stage .hud-label {
+  max-width: 12em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-value.small {
+  font-size: 1.05em;
+}
+
+.boss-bar {
+  position: absolute;
+  top: calc(var(--safe-top) + 3.4em);
+  left: 9%;
+  right: 9%;
+  padding: 0.4em 0.6em 0.5em;
+  background: rgba(8, 6, 6, 0.72);
+  border: 1px solid rgba(232, 163, 61, 0.35);
+  border-radius: 6px;
+  text-shadow: 0 1px 4px #000;
+}
+
+.boss-name {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  font-size: 0.95em;
+}
+
+.boss-name em {
+  font-style: normal;
+  font-family: var(--font-mono), monospace;
+  font-weight: 600;
+  font-size: 0.72em;
+  letter-spacing: 0.05em;
+  color: var(--bone-dim);
+}
+
+.boss-track {
+  position: relative;
+  margin-top: 0.3em;
+  height: 0.85em;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(0, 0, 0, 0.8);
+  overflow: hidden;
+}
+
+.boss-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  background: linear-gradient(90deg, #8c1d14, #d24a2a 70%, #f08a3a);
+  transition: transform 180ms ease-out;
+  animation: boss-hit 260ms ease-out;
+}
+
+.boss-bar.enraged .boss-fill {
+  background: linear-gradient(90deg, #b0180e, #ff4a2a);
+}
+
+@keyframes boss-hit {
+  from {
+    filter: brightness(2.2);
+  }
+}
+
+.boss-state {
+  margin-top: 0.3em;
+  font-size: 0.66em;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #b9c6ff;
+  animation: blink 600ms steps(2) infinite;
+}
+
+.boss-state.calm {
+  color: var(--amber);
+  animation: none;
+}
+
+.stage-card {
+  position: absolute;
+  top: 34%;
+  left: 7%;
+  right: 7%;
+  text-align: center;
+  animation: banner 2600ms ease-out forwards;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.95);
+}
+
+.stage-card small {
+  display: block;
+  font-size: 0.72em;
+  letter-spacing: 0.4em;
+  color: var(--amber);
+}
+
+.stage-card strong {
+  display: block;
+  margin-top: 0.15em;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 900;
+  font-size: 2.6em;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.stage-card p {
+  margin: 0.8em auto 0;
+  max-width: 22em;
+  font-size: 0.86em;
+  line-height: 1.45;
+  color: var(--bone);
+}
+
+.unlock-banner {
+  position: absolute;
+  top: 12.5%;
+  left: 8%;
+  right: 8%;
+  padding: 0.6em 0.9em;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(60, 38, 8, 0.88), rgba(20, 12, 4, 0.88));
+  border: 1px solid var(--amber);
+  box-shadow: 0 0 40px rgba(232, 163, 61, 0.35);
+  animation: banner 3400ms ease-out forwards;
+}
+
+.unlock-banner strong {
+  display: block;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 900;
+  font-size: 1.5em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ffd892;
+}
+
+.unlock-banner span {
+  display: block;
+  margin-top: 0.3em;
+  font-size: 0.78em;
+  line-height: 1.4;
+}
+
+.exit-btn {
+  position: absolute;
+  top: calc(var(--safe-top) + 4em);
+  left: 50%;
+  transform: translateX(-50%);
+  min-height: 48px;
+  padding: 0.5em 1.1em;
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  font-size: 1.05em;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #1a1206;
+  background: var(--amber);
+  border: none;
+  border-radius: 999px;
+  box-shadow: 0 0 26px rgba(232, 163, 61, 0.5);
+  cursor: pointer;
+}
+
+.exit-btn svg {
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.threat.move {
+  background: #b7f158;
+  box-shadow: 0 0 30px rgba(183, 241, 88, 0.5);
+}
+
+.hurt-source {
+  position: absolute;
+  top: 26%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  font-size: 1.1em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #ff8a7a;
+  text-shadow: 0 2px 10px #000;
+  animation: fadein 120ms ease-out;
+}
+
+/* Aviso principal: uno cada vez, encima de los controles y lejos de la mirilla. */
+.prompt-slot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--safe-bottom) + 9.2em);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.prompt {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.5em 1em;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  font-size: 1.05em;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border-radius: 999px;
+  text-shadow: none;
+  animation: fadein 150ms ease-out;
+}
+
+.prompt svg {
+  width: 1.25em;
+  height: 1.25em;
+}
+
+.prompt.cover {
+  color: #1a1206;
+  background: var(--amber);
+  box-shadow: 0 0 30px rgba(232, 163, 61, 0.6);
+  animation: prompt-pulse 520ms ease-in-out infinite;
+}
+
+.prompt.move {
+  color: #142004;
+  background: #b7f158;
+  box-shadow: 0 0 30px rgba(183, 241, 88, 0.55);
+  animation: prompt-pulse 420ms ease-in-out infinite;
+}
+
+.prompt.pickup {
+  color: #ffe2a8;
+  background: rgba(30, 18, 4, 0.85);
+  border: 1px solid var(--amber);
+}
+
+.prompt.reload {
+  min-height: 48px;
+  color: var(--bone);
+  background: rgba(120, 22, 14, 0.85);
+  border: 1px solid #ff7a5a;
+  box-shadow: 0 0 24px rgba(200, 53, 43, 0.5);
+  cursor: pointer;
+}
+
+.prompt.quiet {
+  font-family: var(--font-mono), monospace;
+  font-weight: 600;
+  font-size: 0.7em;
+  letter-spacing: 0.14em;
+  color: var(--amber);
+  background: rgba(0, 0, 0, 0.5);
+}
+
+@keyframes prompt-pulse {
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+.subtitle {
+  bottom: calc(var(--safe-bottom) + 12.2em);
+}
+
+/* Botón de arma: icono + nombre, balas como casquillos y reserva. */
+.weapon-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.2em;
+  min-width: 9.4em;
+}
+
+.weapon-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+}
+
+.weapon-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35em;
+}
+
+.weapon-name .mod {
+  padding: 0.05em 0.35em;
+  font-weight: 600;
+  font-size: 0.86em;
+  letter-spacing: 0.06em;
+  color: #1a1206;
+  background: var(--amber);
+  border-radius: 3px;
+}
+
+.weapon-name .mod.hot {
+  background: #ff8a3a;
+}
+
+.weapon-ammo {
+  justify-self: auto;
+  display: flex;
+  align-items: baseline;
+  gap: 0.1em;
+}
+
+.weapon-ammo i {
+  font-style: normal;
+  font-size: 0.85em;
+}
+
+.weapon-ammo em {
+  margin-left: auto;
+  font-style: normal;
+  font-family: var(--font-mono), monospace;
+  font-weight: 400;
+  font-size: 0.5em;
+  letter-spacing: 0.08em;
+  color: var(--bone-dim);
+}
+
+.pips {
+  display: flex;
+  gap: 3px;
+}
+
+.pips i {
+  width: 0.5em;
+  height: 1.05em;
+  border-radius: 2px 2px 1px 1px;
+  background: rgba(233, 228, 218, 0.15);
+  border: 1px solid rgba(233, 228, 218, 0.25);
+}
+
+.pips i.full {
+  background: linear-gradient(180deg, #f0c06a, #b07a24 60%, #6b4a16);
+  border-color: #f0c06a;
+}
+
+.pips-bar {
+  position: relative;
+  height: 0.4em;
+  background: rgba(233, 228, 218, 0.15);
+}
+
+.pips-bar span {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  background: var(--amber);
+}
+
+.reload-btn.urge:not(:disabled) {
+  border-color: #ff7a5a;
+  color: #ffd9d4;
+}
+
+.controls-right {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4em;
+  pointer-events: none;
+}
+
+.swap-btn {
+  min-height: 36px;
+  padding: 0.25em 0.7em;
+  font-size: 0.62em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.version-tag {
+  margin: 0.6em 0 0;
+  font-size: 0.66em;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--bone-dim);
+}
+
+.unlock-tag {
+  margin: 0.4em 0 0;
+  font-size: 0.72em;
+  letter-spacing: 0.1em;
+  color: #ffd892;
+}
+
+.btn-sub {
+  display: block;
+  margin-top: 0.15em;
+  font-family: var(--font-mono), monospace;
+  font-weight: 400;
+  font-size: 0.55em;
+  letter-spacing: 0.08em;
+  text-transform: none;
+  opacity: 0.8;
+}
+
+/* Coberturas laterales: indicador abajo, entre los controles. */
+.position-tag {
+  top: auto;
+  bottom: calc(var(--safe-bottom) + 0.2em);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}

@@ -5,6 +5,8 @@ import { Sfx } from './audio/Sfx';
 import { BootScene } from './scenes/BootScene';
 import { PlayScene } from './scenes/PlayScene';
 import { IntroScene } from './scenes/IntroScene';
+import { loadSave } from './systems/save';
+import type { StageId } from './mission';
 
 /**
  * Crea la instancia de Phaser dentro de `parent` y devuelve el controlador que
@@ -64,10 +66,15 @@ export function createGame(parent: HTMLElement): GameController {
 
   const controller: GameController = {
     events,
-    startMission({ intro: withIntro }) {
+    startMission({ intro: withIntro, continue: resume }) {
       sfx.unlock();
       sfx.resume();
       if (introRunning()) return;
+      const cp = resume ? loadSave().checkpoint : null;
+      if (cp) {
+        play()?.scene.restart({ autostart: true, checkpoint: cp });
+        return;
+      }
       if (withIntro) {
         beginAfterIntro = true;
         game.scene.start('Intro');
@@ -76,21 +83,25 @@ export function createGame(parent: HTMLElement): GameController {
     skipIntro() {
       if (introRunning()) intro()?.finish();
     },
-    restart() {
+    restart(fromCheckpoint = false) {
       sfx.unlock();
       stopIntro();
       const scene = play();
       if (!scene) return;
       sfx.resume();
-      scene.scene.restart({ autostart: true, missionId: scene.missionId });
+      const cp = fromCheckpoint ? loadSave().checkpoint : null;
+      scene.scene.restart({ autostart: true, checkpoint: cp });
     },
     toMenu() {
       stopIntro();
       sfx.resume();
       play()?.scene.restart({ autostart: false });
     },
-    knife() {
-      play()?.knife();
+    melee() {
+      play()?.melee();
+    },
+    swapMelee() {
+      play()?.swapMelee();
     },
     reload() {
       play()?.reload();
@@ -98,21 +109,19 @@ export function createGame(parent: HTMLElement): GameController {
     toggleCover() {
       play()?.toggleCover();
     },
-    enterPatio() {
-      sfx.unlock();
-      sfx.resume();
-      play()?.scene.restart({ autostart: true, missionId: 'm2' });
-    },
     switchWeapon() {
       play()?.switchWeapon();
+    },
+    shiftLane(dir) {
+      play()?.shiftLane(dir);
+    },
+    exitMission() {
+      play()?.exitMission();
     },
     setPaused(paused) {
       play()?.setPaused(paused);
       if (paused) sfx.suspend();
       else sfx.resume();
-    },
-    advance() {
-      play()?.requestAdvance();
     },
     setMuted(muted) {
       sfx.setMuted(muted);
@@ -135,14 +144,14 @@ export function createGame(parent: HTMLElement): GameController {
       listeners: () => events.listenerCount(),
       damage: (n: number) => play()?.debugDamage(n),
       spawn: (kind: InfectedKind, distance: number, lane = 0) => play()?.debugSpawn(kind, distance, lane),
-      reward: () => play()?.rewardInfo() ?? null,
       projectiles: () => play()?.projectilesInfo() ?? [],
       clearWave: () => play()?.debugClearWave(),
       holdWaves: (hold = true) => play()?.debugHoldWaves(hold),
       ammo: (mag: number, reserve: number) => play()?.debugAmmo(mag, reserve),
-      score: (n: number) => play()?.debugScore(n),
-      wave: (n: number) => play()?.debugWave(n),
+      stage: (id: StageId, wave = 0) => play()?.debugStage(id, wave),
       hp: (n: number) => play()?.debugHp(n),
+      bossHp: (n: number) => play()?.debugBossHp(n),
+      save: () => loadSave(),
       intro: () => ({ running: introRunning(), frame: intro()?.frameIndex ?? -1, audio: sfx.introActive }),
       gameEventListeners: () => game.events.listenerCount('lo:begin'),
       instances: () => document.querySelectorAll('canvas').length,

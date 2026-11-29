@@ -1,79 +1,71 @@
 /**
- * Globos de suministro del patio, sin dependencias de motor.
+ * Globos de suministro, sin dependencias de motor.
  *
- * - Cada umbral de puntos (conseguidos dentro del patio) crea un globo.
- * - Mientras la metralleta no esté desbloqueada, el globo es siempre la
- *   metralleta: si se deja caer, el siguiente hito la ofrece de nuevo.
- * - Después alterna potencia y munición (la potencia tiene un máximo).
- * - Un globo solo puede cobrarse una vez (`claim` devuelve null la segunda).
+ * Cada globo trae una recompensa concreta y reconocible (color y rótulo):
+ * - amarillo «+ CARGADOR»: la pistola pasa de 5 a 9 balas por cargador;
+ * - rojo «EXPLOSIVA»: los disparos de pistola estallan y alcanzan a los cercanos;
+ * - azul «SUMINISTROS»: botiquín y munición.
+ * Un globo solo puede cobrarse una vez; si toca el suelo, vuelve a ofrecerse
+ * al empezar la siguiente oleada (las mejoras no se pierden para siempre).
  */
 import { GAME_CONFIG } from '../config.ts';
+import type { RewardId } from '../mission.ts';
 
-export type Reward = 'smg' | 'damage' | 'ammo';
+export type Reward = RewardId;
 
-const PC = GAME_CONFIG.patio;
+const B = GAME_CONFIG.balloon;
 
 export interface RewardTrack {
-  /** Índice del próximo umbral. */
-  index: number;
-  last: Reward | null;
   /** Globo en el aire (o null): edad en ms y si ya se ha cobrado. */
   balloon: { reward: Reward; age: number; claimed: boolean } | null;
   claimed: Reward[];
   lost: Reward[];
+  /** Mejoras pendientes de ofrecer de nuevo (se dejaron caer). */
+  retry: Reward[];
 }
 
-export function createRewardTrack(): RewardTrack {
-  return { index: 0, last: null, balloon: null, claimed: [], lost: [] };
+export function createRewardTrack(claimed: Reward[] = []): RewardTrack {
+  return { balloon: null, claimed: [...claimed], lost: [], retry: [] };
 }
 
-/** Próximo umbral de puntos, o null si ya no quedan. */
-export function nextThreshold(t: RewardTrack): number | null {
-  return PC.rewardScores[t.index] ?? null;
-}
-
-export function chooseReward(t: RewardTrack, smgUnlocked: boolean, powerLevel: number): Reward {
-  if (!smgUnlocked) return 'smg';
-  if (powerLevel >= GAME_CONFIG.power.maxLevel) return 'ammo';
-  return t.last === 'damage' ? 'ammo' : 'damage';
-}
-
-/** Si toca, crea el globo y avanza al siguiente umbral. Devuelve el globo nuevo. */
-export function maybeSpawn(t: RewardTrack, score: number, smgUnlocked: boolean, powerLevel: number): Reward | null {
-  if (t.balloon) return null;
-  const need = nextThreshold(t);
-  if (need === null || score < need) return null;
-  const reward = chooseReward(t, smgUnlocked, powerLevel);
+/** Lanza el globo si no se ha cobrado ya y no hay otro en el aire. */
+export function offer(t: RewardTrack, reward: Reward): boolean {
+  if (t.balloon || t.claimed.includes(reward)) return false;
   t.balloon = { reward, age: 0, claimed: false };
-  t.index += 1;
-  return reward;
+  t.retry = t.retry.filter((r) => r !== reward);
+  return true;
+}
+
+/** Siguiente mejora pendiente de volver a ofrecer (perdida antes). */
+export function pendingRetry(t: RewardTrack): Reward | null {
+  return t.retry.find((r) => !t.claimed.includes(r)) ?? null;
 }
 
 /** Avanza la caída. Devuelve el globo si acaba de tocar el suelo (perdido). */
 export function stepBalloon(t: RewardTrack, ms: number): Reward | null {
   const b = t.balloon;
   if (!b) return null;
-  b.age = Math.min(PC.balloonMs, b.age + ms);
-  if (b.age < PC.balloonMs) return null;
+  b.age = Math.min(B.fallMs, b.age + ms);
+  if (b.age < B.fallMs) return null;
   t.balloon = null;
   t.lost.push(b.reward);
+  if (b.reward !== 'supply') t.retry.push(b.reward);
   return b.reward;
 }
 
 /** Cobra el globo una sola vez. */
 export function claim(t: RewardTrack): Reward | null {
   const b = t.balloon;
-  if (!b || b.claimed) return null;
+  if (!b || b.claimed || t.claimed.includes(b.reward)) return null;
   b.claimed = true;
   t.balloon = null;
-  t.last = b.reward;
   t.claimed.push(b.reward);
   return b.reward;
 }
 
 /** Progreso de la caída 0..1 con un inicio y un final suaves. */
 export function fallProgress(ageMs: number): number {
-  const k = Math.min(1, Math.max(0, ageMs / PC.balloonMs));
+  const k = Math.min(1, Math.max(0, ageMs / B.fallMs));
   // Desciende algo más rápido al principio y frena al acercarse al suelo.
   return 1 - Math.pow(1 - k, 1.35);
 }

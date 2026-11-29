@@ -464,6 +464,100 @@ export class Sfx {
     this.tone({ at: 0.15, dur: 0.2, gain: 0.12, type: 'sine', freq: 1175 });
   }
 
+  /** Disparo explosivo: estallido grave con cola de cascotes. */
+  explosion(pan = 0): void {
+    this.noiseBurst({ dur: 0.5, gain: 0.85, type: 'lowpass', freq: 1800, freqEnd: 120, pan });
+    this.tone({ dur: 0.45, gain: 0.8, type: 'sine', freq: 70, freqEnd: 26, pan });
+    this.noiseBurst({ at: 0.08, dur: 0.6, gain: 0.18, type: 'highpass', freq: 2200, pan });
+  }
+
+  /** Fusil de asalto: disparo seco y corto (cada bala de la ráfaga). */
+  rifle(pan = 0): void {
+    this.noiseBurst({ dur: 0.07, gain: 0.85, type: 'highpass', freq: 1400, pan });
+    this.tone({ dur: 0.11, gain: 0.55, type: 'sine', freq: 120, freqEnd: 50, pan });
+    this.noiseBurst({ at: 0.015, dur: 0.3, gain: 0.12, type: 'lowpass', freq: 1100, freqEnd: 250, pan });
+  }
+
+  /** Hacha: barrido pesado; en acierto, golpe sordo. */
+  axe(hit: boolean): void {
+    this.noiseBurst({ dur: 0.26, gain: 0.34, type: 'bandpass', freq: 1200, freqEnd: 380, q: 2 });
+    if (hit) {
+      this.tone({ at: 0.17, dur: 0.18, gain: 0.7, type: 'sine', freq: 95, freqEnd: 40 });
+      this.noiseBurst({ at: 0.17, dur: 0.16, gain: 0.55, type: 'lowpass', freq: 900, freqEnd: 200 });
+    }
+  }
+
+  /** Cambio de cobertura: pasos rápidos y roce de ropa. */
+  laneShift(): void {
+    this.noiseBurst({ dur: 0.1, gain: 0.22, type: 'lowpass', freq: 700, freqEnd: 180 });
+    this.noiseBurst({ at: 0.11, dur: 0.09, gain: 0.2, type: 'lowpass', freq: 650, freqEnd: 170 });
+    this.noiseBurst({ dur: 0.28, gain: 0.07, type: 'bandpass', freq: 1800, q: 0.8 });
+  }
+
+  /** El saltador se agacha: chillido que sube. */
+  leapWarn(pan = 0): void {
+    this.tone({ dur: 0.7, gain: 0.2, type: 'sawtooth', freq: 260, freqEnd: 620, pan, lowpass: 1800 });
+    this.noiseBurst({ dur: 0.6, gain: 0.12, type: 'bandpass', freq: 1400, q: 3, pan });
+  }
+
+  /** Salto en el aire. */
+  leap(pan = 0): void {
+    this.noiseBurst({ dur: 0.45, gain: 0.22, type: 'bandpass', freq: 500, freqEnd: 2000, q: 2, pan });
+    this.tone({ dur: 0.35, gain: 0.18, type: 'sawtooth', freq: 400, freqEnd: 220, pan, lowpass: 1500 });
+  }
+
+  /** Bola de ácido en arco: borboteo y silbido. */
+  lob(pan = 0): void {
+    this.noiseBurst({ dur: 1.0, gain: 0.14, type: 'bandpass', freq: 900, freqEnd: 300, q: 3, pan });
+    this.tone({ dur: 0.3, gain: 0.12, type: 'sine', freq: 300, freqEnd: 150, pan });
+  }
+
+  /** Salpicadura de ácido. */
+  splash(): void {
+    this.noiseBurst({ dur: 0.4, gain: 0.45, type: 'bandpass', freq: 1500, freqEnd: 500, q: 0.9 });
+    this.noiseBurst({ at: 0.05, dur: 0.6, gain: 0.12, type: 'highpass', freq: 3000 });
+  }
+
+  /** El jefe pisa fuerte y baja el hombro. */
+  bossStomp(): void {
+    this.tone({ dur: 0.35, gain: 0.75, type: 'sine', freq: 55, freqEnd: 30 });
+    this.noiseBurst({ dur: 0.25, gain: 0.35, type: 'lowpass', freq: 500, freqEnd: 90 });
+  }
+
+  /** Rugido del jefe. */
+  bossRoar(): void {
+    this.tone({ dur: 1.1, gain: 0.34, type: 'sawtooth', freq: 95, freqEnd: 60, lowpass: 600 });
+    this.tone({ dur: 0.9, gain: 0.18, type: 'sawtooth', freq: 140, freqEnd: 85, lowpass: 900 });
+    this.noiseBurst({ dur: 1.0, gain: 0.2, type: 'bandpass', freq: 400, q: 1.5 });
+  }
+
+  /** Carrera del jefe: pisadas aceleradas. */
+  bossCharge(): void {
+    for (let i = 0; i < 5; i++) this.noiseBurst({ at: i * 0.1, dur: 0.1, gain: 0.3 + i * 0.08, type: 'lowpass', freq: 400, freqEnd: 90 });
+    this.noiseBurst({ dur: 0.55, gain: 0.16, type: 'bandpass', freq: 300, freqEnd: 1600, q: 1.4 });
+  }
+
+  /** Choque del jefe contra la cobertura: golpe enorme. */
+  bossBlocked(): void {
+    this.tone({ dur: 0.5, gain: 0.95, type: 'sine', freq: 60, freqEnd: 24 });
+    this.noiseBurst({ dur: 0.45, gain: 0.7, type: 'lowpass', freq: 2200, freqEnd: 150 });
+    this.noiseBurst({ at: 0.06, dur: 0.6, gain: 0.16, type: 'highpass', freq: 2600 });
+  }
+
+  /** Arma nueva recogida. */
+  weaponPickup(): void {
+    this.noiseBurst({ dur: 0.08, gain: 0.35, type: 'bandpass', freq: 1500, q: 2 });
+    this.tone({ at: 0.05, dur: 0.25, gain: 0.2, type: 'triangle', freq: 392, freqEnd: 523 });
+    this.tone({ at: 0.22, dur: 0.3, gain: 0.2, type: 'triangle', freq: 523, freqEnd: 784 });
+    this.tone({ at: 0.42, dur: 0.5, gain: 0.18, type: 'triangle', freq: 784, freqEnd: 784 });
+  }
+
+  /** Transición entre escenas: puerta / paso. */
+  door(): void {
+    this.noiseBurst({ dur: 0.7, gain: 0.18, type: 'bandpass', freq: 380, freqEnd: 220, q: 4 });
+    this.tone({ at: 0.55, dur: 0.25, gain: 0.35, type: 'triangle', freq: 120, freqEnd: 60, lowpass: 600 });
+  }
+
   /** Viento continuo de montaña. */
   startAmbient(): void {
     const n = this.nodes();

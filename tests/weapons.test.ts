@@ -4,28 +4,41 @@ import { GAME_CONFIG } from '../src/game/config.ts';
 import {
   createArsenal,
   tryFire,
-  unlockSmg,
   startReload,
   tickArsenal,
   switchGun,
-  canKnife,
-  spendKnife,
+  canMelee,
+  spendMelee,
   addReserve,
   resetActions,
   shotgunFalloff,
   pelletPoints,
   knifeTarget,
+  meleeTargets,
   reloadProgress,
+  unlockGun,
+  upgradeCapacity,
+  upgradeExplosive,
+  magazineOf,
+  lowAmmo,
+  splashDamage,
+  giveAxe,
+  swapMelee,
+  snapshotArsenal,
+  restoreArsenal,
+  nextGun,
 } from '../src/game/systems/weapons.ts';
 import { makeRng } from '../src/game/systems/waves.ts';
 
 const WC = GAME_CONFIG.weapons;
 
-test('pistola: cargador, cadencia y disparo en vacío', () => {
+test('pistola: empieza con 5 balas por cargador, cadencia y disparo en vacío', () => {
   const a = createArsenal();
   assert.equal(a.active, 'pistol');
+  assert.equal(WC.pistol.magazine, 5);
+  assert.equal(a.guns.pistol.mag, 5);
   let t = 0;
-  for (let i = 0; i < WC.pistol.magazine; i++) {
+  for (let i = 0; i < 5; i++) {
     assert.equal(tryFire(a, t), 'fired');
     assert.equal(tryFire(a, t + 1), 'cooldown');
     t += WC.pistol.fireCooldownMs;
@@ -34,29 +47,55 @@ test('pistola: cargador, cadencia y disparo en vacío', () => {
   assert.equal(tryFire(a, t), 'empty');
 });
 
-test('recarga: transfiere una sola vez y respeta la reserva', () => {
+test('recarga manual: transfiere una sola vez y respeta la reserva', () => {
   const a = createArsenal();
   a.guns.pistol.mag = 2;
-  a.guns.pistol.reserve = 4;
+  a.guns.pistol.reserve = 2;
   assert.equal(startReload(a, 0), true);
   assert.equal(startReload(a, 10), false, 'no se encadena otra recarga');
   assert.equal(tryFire(a, 50), 'reloading');
   assert.equal(tickArsenal(a, WC.pistol.reloadMs - 1), null);
   assert.ok((reloadProgress(a, WC.pistol.reloadMs / 2) ?? 0) > 0.4);
   assert.equal(tickArsenal(a, WC.pistol.reloadMs), 'pistol');
-  assert.deepEqual(a.guns.pistol, { mag: 6, reserve: 0 });
+  assert.deepEqual(a.guns.pistol, { mag: 4, reserve: 0 });
   assert.equal(tickArsenal(a, WC.pistol.reloadMs + 500), null, 'no transfiere dos veces');
-  assert.deepEqual(a.guns.pistol, { mag: 6, reserve: 0 });
   assert.equal(startReload(a, 2000), false, 'sin reserva no recarga');
 });
 
-test('recarga: no procede con el cargador lleno', () => {
+test('mejora de capacidad: el contador sube a 9, se aplica una vez y se mantiene al recargar', () => {
   const a = createArsenal();
-  assert.equal(startReload(a, 0), false);
+  a.guns.pistol.mag = 3;
+  assert.equal(upgradeCapacity(a), true);
+  assert.equal(magazineOf(a, 'pistol'), WC.pistol.upgradedMagazine);
+  assert.equal(a.guns.pistol.mag, 3 + (WC.pistol.upgradedMagazine - WC.pistol.magazine));
+  assert.equal(upgradeCapacity(a), false, 'una sola vez');
+  a.guns.pistol.mag = 0;
+  startReload(a, 0);
+  tickArsenal(a, WC.pistol.reloadMs);
+  assert.equal(a.guns.pistol.mag, WC.pistol.upgradedMagazine, 'recarga hasta la nueva capacidad');
+});
+
+test('disparos explosivos: una sola vez y daño de onda decreciente con la distancia', () => {
+  const a = createArsenal();
+  assert.equal(upgradeExplosive(a), true);
+  assert.equal(upgradeExplosive(a), false);
+  assert.ok(splashDamage(0) > splashDamage(1));
+  assert.ok(splashDamage(1) > 0);
+  assert.equal(splashDamage(WC.pistol.explosiveRadiusM + 0.1), 0);
+});
+
+test('poca munición: aviso con un tercio del cargador o vacío (y con reserva)', () => {
+  const a = createArsenal();
+  assert.equal(lowAmmo(a), false);
+  a.guns.pistol.mag = 1;
+  assert.equal(lowAmmo(a), true);
+  a.guns.pistol.reserve = 0;
+  assert.equal(lowAmmo(a), false, 'sin reserva no hay nada que recargar');
 });
 
 test('cambiar de arma a mitad de recarga la cancela sin transferir', () => {
   const a = createArsenal();
+  unlockGun(a, 'shotgun', 0, false);
   a.guns.pistol.mag = 1;
   const reserve = a.guns.pistol.reserve;
   startReload(a, 0);
@@ -69,9 +108,16 @@ test('cambiar de arma a mitad de recarga la cancela sin transferir', () => {
   assert.equal(a.guns.shotgun.mag, WC.shotgun.magazine - 1);
 });
 
+test('armas bloqueadas: no se puede cambiar a ellas', () => {
+  const a = createArsenal();
+  assert.equal(switchGun(a, 0, 'shotgun'), 'pistol');
+  assert.equal(switchGun(a, 0, 'rifle'), 'pistol');
+  assert.equal(nextGun(a), 'pistol');
+});
+
 test('escopeta: menor cadencia y daño que cae con la distancia', () => {
   const a = createArsenal();
-  switchGun(a, 0, 'shotgun');
+  unlockGun(a, 'shotgun', 0, true);
   const t = WC.switchMs;
   assert.equal(tryFire(a, t), 'fired');
   assert.equal(tryFire(a, t + WC.pistol.fireCooldownMs), 'cooldown');
@@ -89,6 +135,21 @@ test('escopeta: perdigones repartidos dentro de la dispersión', () => {
   assert.ok(spreadX > WC.shotgun.spreadPx, 'la dispersión es visible');
 });
 
+test('fusil: ráfaga de 3 por toque, desbloqueo único y cambio cíclico', () => {
+  const a = createArsenal();
+  assert.equal(unlockGun(a, 'rifle', 0, true), true);
+  assert.equal(unlockGun(a, 'rifle', 0, true), false, 'una sola vez');
+  assert.equal(a.active, 'rifle');
+  assert.equal(tryFire(a, WC.switchMs), 'fired');
+  assert.equal(a.lastRounds, 3);
+  assert.equal(a.guns.rifle.mag, WC.rifle.magazine - 3);
+  a.guns.rifle.mag = 2;
+  assert.equal(tryFire(a, 5000), 'fired');
+  assert.equal(a.lastRounds, 2, 'la ráfaga se corta si no quedan balas');
+  assert.equal(switchGun(a, 6000), 'pistol');
+  assert.equal(switchGun(a, 6500), 'rifle');
+});
+
 test('cuchillo: solo alcanza de cerca, prioriza al más cercano y tiene recuperación', () => {
   const targets = [
     { id: 1, distance: 2.8, alive: true },
@@ -101,37 +162,60 @@ test('cuchillo: solo alcanza de cerca, prioriza al más cercano y tiene recupera
   const a = createArsenal();
   a.guns.pistol.mag = 0;
   a.guns.pistol.reserve = 0;
-  assert.equal(canKnife(a, 0), true, 'sin munición sigue disponible');
-  spendKnife(a, 0, false);
-  assert.equal(canKnife(a, WC.knife.missRecoveryMs - 1), false);
-  assert.equal(canKnife(a, WC.knife.missRecoveryMs), true);
-  spendKnife(a, 1000, true);
-  assert.equal(canKnife(a, 1000 + WC.knife.hitCooldownMs), true);
+  assert.equal(canMelee(a, 0), true, 'sin munición sigue disponible');
+  spendMelee(a, 0, false);
+  assert.equal(canMelee(a, WC.knife.missRecoveryMs - 1), false);
+  assert.equal(canMelee(a, WC.knife.missRecoveryMs), true);
+});
+
+test('hacha: más daño, alcanza a dos, recuperación más larga y alterna con el cuchillo', () => {
+  const a = createArsenal();
+  assert.equal(swapMelee(a), 'knife', 'sin hacha no cambia');
+  assert.equal(giveAxe(a), true);
+  assert.equal(a.melee, 'axe');
+  assert.ok(WC.axe.damage > WC.knife.damage);
+  const ts = [{ id: 1, distance: 2, alive: true }, { id: 2, distance: 2.5, alive: true }, { id: 3, distance: 2.6, alive: true }];
+  assert.equal(meleeTargets(ts, WC.axe.range, WC.axe.targets).length, 2);
+  spendMelee(a, 0, true);
+  assert.equal(canMelee(a, WC.axe.windupMs + WC.axe.hitCooldownMs - 1), false);
+  assert.equal(swapMelee(a), 'knife');
+  assert.equal(swapMelee(a), 'axe');
+});
+
+test('cuerpo a cuerpo: prioriza la embestida más avanzada', () => {
+  const ts = [{ id: 1, distance: 1.9, alive: true, p: 0.2 }, { id: 2, distance: 2.4, alive: true, p: 0.9 }];
+  assert.equal(meleeTargets(ts, 3, 1, (t) => t.p)[0].id, 2);
 });
 
 test('reserva con máximo y limpieza de acciones pendientes', () => {
   const a = createArsenal();
   assert.equal(addReserve(a, 'pistol', 999), WC.pistol.maxReserve - WC.pistol.reserve);
+  assert.equal(addReserve(a, 'shotgun', 5), 0, 'arma bloqueada: no suma');
   a.guns.pistol.mag = 0;
   startReload(a, 0);
-  spendKnife(a, 0, false);
+  spendMelee(a, 0, false);
   resetActions(a);
   assert.equal(a.reload, null);
-  assert.equal(canKnife(a, 0), true);
+  assert.equal(canMelee(a, 0), true);
   assert.equal(tryFire(a, 0), 'empty');
 });
 
-test('metralleta: se desbloquea una sola vez y conserva su munición al cambiar', () => {
+test('punto de control: el arsenal se guarda y se restablece con sus mejoras', () => {
   const a = createArsenal();
-  assert.equal(switchGun(a, 0, 'smg'), 'pistol');
-  unlockSmg(a, 0);
-  assert.equal(a.active, 'smg');
-  assert.equal(tryFire(a, WC.switchMs), 'fired');
-  assert.equal(tryFire(a, WC.switchMs + WC.smg.fireCooldownMs), 'fired');
-  unlockSmg(a, 600);
-  assert.equal(a.guns.smg.mag, WC.smg.magazine - 2);
-  assert.equal(switchGun(a, 600), 'pistol');
-  assert.equal(switchGun(a, 900), 'shotgun');
-  assert.equal(switchGun(a, 1200), 'smg');
-  assert.equal(a.guns.smg.mag, WC.smg.magazine - 2);
+  unlockGun(a, 'shotgun', 0, false);
+  upgradeCapacity(a);
+  upgradeExplosive(a);
+  giveAxe(a);
+  a.guns.pistol.mag = 7;
+  const snap = JSON.parse(JSON.stringify(snapshotArsenal(a)));
+  const b = restoreArsenal(snap);
+  assert.deepEqual(b.upgrades, { capacity: true, explosive: true });
+  assert.equal(b.unlocked.shotgun, true);
+  assert.equal(b.unlocked.rifle, false);
+  assert.equal(b.guns.pistol.mag, 7);
+  assert.equal(b.melee, 'axe');
+  // Datos corruptos: valores seguros.
+  const c = restoreArsenal({ guns: { pistol: { mag: 99, reserve: -4 } } } as never);
+  assert.equal(c.guns.pistol.mag, WC.pistol.magazine);
+  assert.equal(c.guns.pistol.reserve, 0);
 });

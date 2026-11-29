@@ -1,13 +1,52 @@
 /**
  * Proyección de cámara estenopeica sencilla: convierte la posición de un
- * infectado en la carretera (distancia y carril) en coordenadas y escala
- * del lienzo. Sin Phaser, para poder probarla aislada.
+ * infectado (distancia y carril) en coordenadas y escala del lienzo.
+ * Sin Phaser, para poder probarla aislada.
+ *
+ * Cada escena puede mover el punto de fuga (interiores centrados) y la cámara
+ * se desplaza en horizontal al cambiar de cobertura. Lo cercano «te sigue»
+ * (a menos de ~3 m no se desplaza): quien te ataca sigue delante de ti.
  */
 import { GAME_CONFIG } from '../config.ts';
 
-const V = GAME_CONFIG.view;
-const FOCAL_PX = V.pxPerMeter * V.focal;
+const BASE = GAME_CONFIG.view;
 const CENTER_X = GAME_CONFIG.width / 2;
+
+export interface ViewOverride {
+  vanishX?: number;
+  horizonY?: number;
+  laneHalfWidth?: number;
+}
+
+const view: { vanishX: number; horizonY: number; laneHalfWidth: number } = { vanishX: BASE.vanishX, horizonY: BASE.horizonY, laneHalfWidth: BASE.laneHalfWidth };
+let cameraX = 0;
+
+const FOCAL_PX = BASE.pxPerMeter * BASE.focal;
+
+/** Cambia el punto de fuga de la escena actual (sin argumentos: valores por defecto). */
+export function setView(o: ViewOverride = {}): void {
+  view.vanishX = o.vanishX ?? BASE.vanishX;
+  view.horizonY = o.horizonY ?? BASE.horizonY;
+  view.laneHalfWidth = o.laneHalfWidth ?? BASE.laneHalfWidth;
+}
+
+export function currentView(): Readonly<typeof view> {
+  return view;
+}
+
+/** Desplazamiento lateral de la cámara en metros (posición de cobertura). */
+export function setCameraX(m: number): void {
+  cameraX = m;
+}
+
+export function getCameraX(): number {
+  return cameraX;
+}
+
+/** Cuánto afecta el desplazamiento de cámara a algo a esa distancia (0 cerca, 1 lejos). */
+export function parallaxFactor(distance: number): number {
+  return Math.min(1, Math.max(0, (distance - 3) / 6));
+}
 
 export interface Projection {
   /** Posición de los pies en el lienzo. */
@@ -19,20 +58,20 @@ export interface Projection {
 
 /** Desplazamiento lateral máximo (m) a una distancia dada: se cierran hacia el jugador al acercarse. */
 export function lateralLimit(distance: number): number {
-  return Math.min(V.laneHalfWidth, 0.2 * distance + 0.05);
+  return Math.min(view.laneHalfWidth, 0.2 * distance + 0.05);
 }
 
 /** `lane` en −1..1; `distance` en metros delante de la cámara. */
 export function project(distance: number, lane: number): Projection {
   const d = Math.max(0.35, distance);
   const pxPerMeter = FOCAL_PX / d;
-  const lateral = lane * lateralLimit(d);
+  const lateral = lane * lateralLimit(d) - cameraX * parallaxFactor(d);
   // Al acercarse, el punto de convergencia pasa del punto de fuga al centro de la pantalla.
   const near = 1 - Math.min(1, d / 14);
-  const anchorX = V.vanishX + (CENTER_X - V.vanishX) * near;
+  const anchorX = view.vanishX + (CENTER_X - view.vanishX) * near;
   return {
     x: anchorX + lateral * pxPerMeter,
-    y: V.horizonY + V.cameraHeight * pxPerMeter,
+    y: view.horizonY + BASE.cameraHeight * pxPerMeter,
     pxPerMeter,
   };
 }
@@ -42,7 +81,7 @@ export function project(distance: number, lane: number): Projection {
  * disparo fallido). Devuelve `null` por encima del horizonte.
  */
 export function groundDistanceAt(y: number): number | null {
-  const dy = y - V.horizonY;
+  const dy = y - view.horizonY;
   if (dy <= 2) return null;
-  return (V.cameraHeight * FOCAL_PX) / dy;
+  return (BASE.cameraHeight * FOCAL_PX) / dy;
 }

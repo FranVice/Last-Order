@@ -13,11 +13,22 @@ export class BootScene extends Phaser.Scene {
     this.load.setPath('/assets');
     this.load.image('bg', 'bg-mission.jpg');
     this.load.image('bg-patio', 'bg-patio.jpg');
+    // Casa rural: salón y dormitorio, coberturas de cada escena.
+    this.load.image('bg-salon', 'bg-salon.jpg');
+    this.load.image('bg-bedroom', 'bg-bedroom.jpg');
+    this.load.image('cover-sofa', 'cover-sofa.png');
+    this.load.image('cover-nightstand', 'cover-nightstand.png');
+    this.load.image('cover-wall', 'cover-wall.png');
+    // Escupidor, jefe y armas en primera persona.
+    this.load.image('infected-spitter', 'infected-spitter.png');
+    this.load.image('boss-linebacker', 'boss-linebacker.png');
+    for (const k of ['pistol', 'shotgun', 'rifle', 'knife', 'axe']) this.load.image(`fp-${k}`, `fp-${k}.png`);
+    this.load.image('pickup-rifle', 'pickup-rifle.png');
     this.load.image('fog', 'fog.png');
     this.load.image('infected-walker', 'infected-walker.png');
     this.load.image('infected-runner', 'infected-runner.png');
     this.load.image('infected-brute', 'infected-brute.png');
-    // Patio: infectado mayor, saltador y cuervo (recortados de la lámina) y globos de suministro.
+    // Infectado mayor, saltador y cuervo (recortados de la lámina) y globos de suministro.
     this.load.image('infected-elder', 'infected-elder.png');
     this.load.image('infected-hopper', 'infected-hopper.png');
     this.load.image('infected-crow', 'infected-crow.png');

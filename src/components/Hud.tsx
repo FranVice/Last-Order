@@ -5,21 +5,25 @@ interface Props {
   hitKey: number;
   muted: boolean;
   onPause: () => void;
-  onAdvance: () => void;
-  onKnife: () => void;
+  onMelee: () => void;
+  onSwapMelee: () => void;
   onReload: () => void;
   onToggleCover: () => void;
   onSwitch: () => void;
-  waveBanner: { wave: number; total: number; key: number } | null;
+  onExit: () => void;
+  waveBanner: { title: string; sub: string; key: number } | null;
+  stageCard: { title: string; text: string; index: number; total: number; key: number } | null;
+  unlock: { title: string; text: string; key: number } | null;
   subtitle: { text: string; key: number } | null;
+  hurtSource: { text: string; key: number } | null;
 }
 
-const LABEL: Record<GunId, string> = { pistol: 'Pistola', shotgun: 'Escopeta', smg: 'Metralleta' };
+const LABEL: Record<GunId, string> = { pistol: 'Pistola', shotgun: 'Escopeta', rifle: 'Fusil' };
 
 function GunIcon({ gun }: { gun: GunId }) {
-  if (gun === 'smg') return (
+  if (gun === 'rifle') return (
     <svg viewBox="0 0 64 24" aria-hidden>
-      <path d="M2 7h13l5-3h26l3 4h13v4H42l-4 4h-6l-4 7h-8l3-7H12l-5 4H2z" fill="currentColor" />
+      <path d="M2 8h10l2-3h30l2 3h16v4H46l-3 2h-5l-3 9h-7l2-9H24l-6 6h-6l3-6H2z" fill="currentColor" />
     </svg>
   );
   return gun === 'pistol' ? (
@@ -33,31 +37,68 @@ function GunIcon({ gun }: { gun: GunId }) {
   );
 }
 
+function MeleeIcon({ axe }: { axe: boolean }) {
+  return axe ? (
+    <svg viewBox="0 0 24 24" aria-hidden>
+      <path d="M4 22l9-12 2 1.5L6 23z" fill="currentColor" />
+      <path d="M12 9c1-4 4-7 9-7-1 2-1 5 0 8-3-1-6-1-9-1z" fill="currentColor" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 24 24" aria-hidden>
+      <path d="M3 21l7-7 2 2-7 7zM11 13L20 3c1 3 0 7-3 10l-4 2z" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Balas del cargador como casquillos: la capacidad (5 → 9) se ve de un vistazo. */
+function Pips({ mag, magazine }: { mag: number; magazine: number }) {
+  if (magazine > 12) {
+    return (
+      <span className="pips-bar" aria-hidden>
+        <span style={{ transform: `scaleX(${Math.max(0, mag / magazine)})` }} />
+      </span>
+    );
+  }
+  return (
+    <span className="pips" aria-hidden>
+      {Array.from({ length: magazine }, (_, i) => (
+        <i key={i} className={i < mag ? 'full' : ''} />
+      ))}
+    </span>
+  );
+}
+
 /**
  * Indicadores y controles de partida. El contenedor deja pasar los toques al
  * juego (pointer-events: none); solo los botones los capturan, así que pulsar
  * el HUD nunca dispara. Controles en la franja inferior, al alcance del pulgar:
- * arma y recarga a la izquierda, cuchillo a la derecha.
+ * arma, cobertura y recarga a la izquierda; cuerpo a cuerpo a la derecha.
+ * Un único aviso principal cada vez (abajo, lejos de la mirilla).
  */
-export function Hud({ hud, hitKey, muted, onPause, onAdvance, onKnife, onReload, onToggleCover, onSwitch, waveBanner, subtitle }: Props) {
+export function Hud(p: Props) {
+  const { hud, hitKey, muted } = p;
   const hp = hud?.hp ?? 100;
   const max = hud?.maxHp ?? 100;
   const ratio = Math.max(0, hp / max);
   const gun: GunId = hud?.weapon ?? 'pistol';
-  const ammo = hud?.ammo[gun] ?? { mag: 0, reserve: 0, magazine: 8 };
-  const other: GunId = hud?.nextWeapon ?? 'shotgun';
-  const otherAmmo = hud?.ammo[other];
+  const ammo = hud?.ammo[gun] ?? { mag: 0, reserve: 0, magazine: 5 };
+  const other: GunId = hud?.nextWeapon ?? gun;
+  const otherAmmo = other !== gun ? hud?.ammo[other] : null;
   const reloading = hud?.reloading;
-  const knifeState = hud?.meleeThreat && hud.knifeInRange ? ' danger' : hud?.knifeInRange ? ' in-range' : '';
+  const meleeState = hud?.meleeThreat ? ' danger' : hud?.meleeInRange ? ' in-range' : '';
+  const prompt = hud?.prompt ?? null;
+  const showThreat = !!hud?.threat && prompt !== 'cover' && prompt !== 'move';
+  const boss = hud?.boss;
+  const lanes = hud?.lanes ?? 1;
 
   return (
     <>
       <div className="hud-top">
-        <div>
-          <div className="hud-label">Oleada</div>
-          <div className="hud-value">
-            {hud?.wave || '—'}
-            <span className="hud-of">/{hud?.totalWaves ?? 6}</span>
+        <div className="hud-stage">
+          <div className="hud-label">{hud?.stageTitle ?? '—'}</div>
+          <div className="hud-value small">
+            {hud ? `${hud.stageIndex + 1}/${hud.stageCount}` : '—'}
+            {hud && hud.totalWaves > 1 ? <span className="hud-of"> · oleada {hud.wave}/{hud.totalWaves}</span> : null}
           </div>
         </div>
         <div key={`hp-${hitKey}`} className={`health${hitKey ? ' hit' : ''}`} role="meter" aria-label="Salud" aria-valuemin={0} aria-valuemax={max} aria-valuenow={hp}>
@@ -72,13 +113,10 @@ export function Hud({ hud, hitKey, muted, onPause, onAdvance, onKnife, onReload,
           </div>
         </div>
         <div className="hud-right">
-          <div className="hud-label">
-            Puntos{hud && hud.multiplier > 1 ? ` ×${hud.multiplier.toLocaleString('es-ES')}` : ''}
-            {muted ? ' · sin sonido' : ''}
-          </div>
+          <div className="hud-label">Puntos{muted ? ' · sin sonido' : ''}</div>
           <div className="hud-value">{(hud?.score ?? 0).toLocaleString('es-ES')}</div>
         </div>
-        <button type="button" className="icon-btn small interactive" onClick={onPause} aria-label="Pausa">
+        <button type="button" className="icon-btn small interactive" onClick={p.onPause} aria-label="Pausa">
           <svg viewBox="0 0 24 24" aria-hidden>
             <rect x="5" y="4" width="5" height="16" rx="1" fill="currentColor" />
             <rect x="14" y="4" width="5" height="16" rx="1" fill="currentColor" />
@@ -86,73 +124,138 @@ export function Hud({ hud, hitKey, muted, onPause, onAdvance, onKnife, onReload,
         </button>
       </div>
 
-      <div className="position-tag" aria-label={hud?.missionId === 'm2' ? hud.positionName : `Posición ${(hud?.position ?? 0) + 1} de 3: ${hud?.positionName ?? ''}`}>
-        {hud?.missionId !== 'm2' && [0, 1, 2].map((i) => (
-          <span key={i} className={i <= (hud?.position ?? 0) ? 'done' : ''} />
-        ))}
-        <em>{hud?.positionName}</em>
-      </div>
-
-      {waveBanner ? (
-        <div key={`wave-${waveBanner.key}`} className="wave-banner" aria-hidden>
-          <small>{waveBanner.wave === 1 ? hud?.missionId === 'm2' ? 'Patio de la casa' : 'Junto a la caseta' : waveBanner.wave === waveBanner.total ? 'Última oleada' : 'Más movimiento en la niebla'}</small>
-          <strong>Oleada {waveBanner.wave}</strong>
+      {boss ? (
+        <div className={`boss-bar${boss.enraged ? ' enraged' : ''}`} role="meter" aria-label={`${boss.name}: vida`} aria-valuemin={0} aria-valuemax={boss.max} aria-valuenow={boss.hp}>
+          <div className="boss-name">
+            <span>{boss.name}</span>
+            <em>{boss.hp} / {boss.max}</em>
+          </div>
+          <div className="boss-track">
+            <div key={`bh-${boss.hp}`} className="boss-fill" style={{ transform: `scaleX(${Math.max(0, boss.hp / boss.max)})` }} />
+          </div>
+          {boss.state === 'stunned' ? <div className="boss-state">Aturdido · ¡dispara!</div> : boss.state === 'retreat' ? <div className="boss-state calm">Retrocede · recarga ahora</div> : null}
         </div>
       ) : null}
 
-      {subtitle ? (
-        <p key={`sub-${subtitle.key}`} className="subtitle" role="status">
-          {subtitle.text}
-        </p>
+      <div className="position-tag" aria-label={`Cobertura: ${hud?.coverName ?? ''}`}>
+        {lanes > 1 ? Array.from({ length: lanes }, (_, i) => <span key={i} className={i === hud?.lane ? 'done' : ''} />) : null}
+        <em>{hud?.coverName}</em>
+      </div>
+
+      {p.stageCard ? (
+        <div key={`stage-${p.stageCard.key}`} className="stage-card" aria-live="polite">
+          <small>
+            {p.stageCard.index + 1} / {p.stageCard.total}
+          </small>
+          <strong>{p.stageCard.title}</strong>
+          <p>{p.stageCard.text}</p>
+        </div>
       ) : null}
 
-      {hud?.canAdvance ? (
-        <button type="button" className="advance-btn interactive" onClick={onAdvance}>
+      {p.waveBanner && !p.stageCard ? (
+        <div key={`wave-${p.waveBanner.key}`} className="wave-banner" aria-hidden>
+          <small>{p.waveBanner.sub}</small>
+          <strong>{p.waveBanner.title}</strong>
+        </div>
+      ) : null}
+
+      {p.unlock ? (
+        <div key={`unlock-${p.unlock.key}`} className="unlock-banner" role="status">
+          <strong>{p.unlock.title}</strong>
+          <span>{p.unlock.text}</span>
+        </div>
+      ) : null}
+
+      {hud?.exitReady ? (
+        <button type="button" className="exit-btn interactive" onClick={p.onExit}>
+          Salir de la misión
           <svg viewBox="0 0 24 24" aria-hidden>
-            <path d="M5 15l7-7 7 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          Avanzar
-          <small>o desliza hacia arriba desde la barrera</small>
         </button>
       ) : null}
 
-      {hud?.moving ? <div className="moving-tag">Avanzando…</div> : null}
-
-      {hud?.threat ? (
-        <div className="threat" role="alert">
-          ¡Cúbrete!
+      {showThreat ? (
+        <div className={`threat${hud?.threat === 'move' ? ' move' : ''}`} role="alert">
+          {hud?.threat === 'move' ? '¡Muévete!' : '¡Cúbrete!'}
         </div>
       ) : null}
 
-      <div className={`cover-hint${hud?.covered ? ' on' : ''}${hud?.coverHint || hud?.threat ? ' show' : ''}`} aria-hidden>
-        {hud?.covered ? (reloading ? 'Recargando…' : 'A cubierto') : 'Mantén la barrera para cubrirte'}
+      {p.hurtSource ? (
+        <div key={`hs-${p.hurtSource.key}`} className="hurt-source" aria-live="assertive">
+          {p.hurtSource.text}
+        </div>
+      ) : null}
+
+      {p.subtitle ? (
+        <p key={`sub-${p.subtitle.key}`} className="subtitle" role="status">
+          {p.subtitle.text}
+        </p>
+      ) : null}
+
+      <div className="prompt-slot">
+        {prompt === 'cover' ? (
+          <div className="prompt cover" role="alert">
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M9 11V5a2 2 0 1 1 4 0v5h1V7a2 2 0 1 1 4 0v8c0 4-3 7-7 7s-6-2-7-5l-2-5c-.4-1 .9-2 1.8-1.2L9 13z" fill="currentColor" />
+            </svg>
+            Mantén pulsado para cubrirte
+          </div>
+        ) : prompt === 'move' ? (
+          <div className="prompt move" role="alert">
+            <span aria-hidden>⟵</span> Desliza a otra posición <span aria-hidden>⟶</span>
+          </div>
+        ) : prompt === 'pickup' ? (
+          <div className="prompt pickup" role="status">
+            Toca el fusil para recogerlo
+          </div>
+        ) : prompt === 'reload' ? (
+          <button type="button" className="prompt reload interactive" onClick={p.onReload}>
+            <svg viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
+              <path d="M20 12a8 8 0 1 1-2.3-5.6" />
+              <path d="M20 4v5h-5" />
+            </svg>
+            {ammo.mag === 0 ? 'Vacío · ' : ''}Pulsa para recargar
+          </button>
+        ) : hud?.covered ? (
+          <div className="prompt quiet">{reloading ? 'Recargando a cubierto…' : 'A cubierto · suelta para asomarte'}</div>
+        ) : null}
       </div>
 
       <div className="controls">
         <div className="controls-left">
-          <button type="button" className="weapon-btn interactive" onClick={onSwitch} aria-label={`Arma: ${LABEL[gun]}. Cambiar a ${LABEL[other]}`}>
-            <span className="weapon-icon">
-              <GunIcon gun={gun} />
+          <button type="button" className="weapon-btn interactive" onClick={p.onSwitch} aria-label={`Arma: ${LABEL[gun]}, ${ammo.mag} de ${ammo.magazine} en el cargador, ${ammo.reserve} de reserva.${otherAmmo ? ` Cambiar a ${LABEL[other]}` : ''}`}>
+            <span className="weapon-head">
+              <span className="weapon-icon">
+                <GunIcon gun={gun} />
+              </span>
+              <span className="weapon-name">
+                {LABEL[gun]}
+                {gun === 'pistol' && hud?.explosive ? <b className="mod hot">Explosiva</b> : null}
+                {gun === 'pistol' && hud?.capacity ? <b className="mod">+Cargador</b> : null}
+              </span>
             </span>
-            <span className="weapon-name">{LABEL[gun]}</span>
             <span className={`weapon-ammo${ammo.mag === 0 ? ' empty' : ''}`}>
-              <b>{ammo.mag}</b>/{ammo.reserve}
+              <b>{ammo.mag}</b>
+              <i>/{ammo.magazine}</i>
+              <em>{ammo.reserve} reserva</em>
             </span>
+            <Pips mag={ammo.mag} magazine={ammo.magazine} />
             {otherAmmo ? (
               <span className="weapon-other" aria-hidden>
                 ⇄ {LABEL[other]} {otherAmmo.mag}/{otherAmmo.reserve}
               </span>
             ) : null}
-            {reloading ? <span key={`r-${reloading.gun}-${reloading.ms}`} className="reload-bar" style={{ animationDuration: `${reloading.ms}ms` }} /> : null}
+            {reloading ? <span key={`r-${reloading.id}`} className="reload-bar" style={{ animationDuration: `${reloading.ms}ms` }} /> : null}
           </button>
           <div className="cover-actions">
-            <button type="button" className="icon-btn reload-btn cover-action interactive" onClick={onToggleCover} aria-pressed={!!hud?.covered}>
+            <button type="button" className="icon-btn reload-btn cover-action interactive" onClick={p.onToggleCover} aria-pressed={!!hud?.covered}>
               {hud?.covered ? 'Asomarse' : 'Cubrirse'}
             </button>
             <button
               type="button"
-              className={`icon-btn reload-btn cover-action interactive${reloading ? ' busy' : ''}`}
-              onClick={onReload}
+              className={`icon-btn reload-btn cover-action interactive${reloading ? ' busy' : ''}${hud?.lowAmmo ? ' urge' : ''}`}
+              onClick={p.onReload}
               disabled={!hud?.canReload}
               aria-label={reloading ? 'Recargando' : 'Recargar'}
             >
@@ -164,17 +267,22 @@ export function Hud({ hud, hitKey, muted, onPause, onAdvance, onKnife, onReload,
             </button>
           </div>
         </div>
-        <button
-          type="button"
-          className={`knife-btn interactive${knifeState}${hud && !hud.knifeReady ? ' cooling' : ''}`}
-          onClick={onKnife}
-          aria-label={hud?.knifeInRange ? 'Cuchillo: infectado a tu alcance' : 'Cuchillo'}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden>
-            <path d="M3 21l7-7 2 2-7 7zM11 13L20 3c1 3 0 7-3 10l-4 2z" fill="currentColor" />
-          </svg>
-          <span>Cuchillo</span>
-        </button>
+        <div className="controls-right">
+          {hud?.hasAxe ? (
+            <button type="button" className="swap-btn interactive" onClick={p.onSwapMelee} aria-label={`Cambiar a ${hud.melee === 'axe' ? 'cuchillo' : 'hacha'}`}>
+              ⇄ {hud.melee === 'axe' ? 'Cuchillo' : 'Hacha'}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className={`knife-btn interactive${meleeState}${hud && !hud.meleeReady ? ' cooling' : ''}`}
+            onClick={p.onMelee}
+            aria-label={`${hud?.melee === 'axe' ? 'Hacha' : 'Cuchillo'}${hud?.meleeInRange ? ': infectado a tu alcance' : ''}`}
+          >
+            <MeleeIcon axe={hud?.melee === 'axe'} />
+            <span>{hud?.melee === 'axe' ? 'Hacha' : 'Cuchillo'}</span>
+          </button>
+        </div>
       </div>
     </>
   );
