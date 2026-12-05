@@ -52,6 +52,24 @@ ataque anunciado cada vez. Las cantidades por oleada son las de
 Un punto de control de la 0.7 (salón, patio…) se descarta al migrar; el fusil
 desbloqueado y las estadísticas se conservan.
 
+## Cambios de la 0.8.1
+
+- **Cobertura integrada**: al mantener pulsado, la cámara se agacha tras el objeto real del
+  escenario (coche, contenedor, furgón, murete) en lugar de subir un recorte a media pantalla.
+  A cubierto el objeto tapa a los infectados, que asoman por encima. Al asomarse el encuadre
+  vuelve a ser exacto (el disparo sigue saliendo donde tocas). Encuadre por punto: `coverView`
+  en `data/route.ts`.
+- **Nadie atraviesa los objetos**: cada punto define un `blocker` (tramo de suelo que ocupa el
+  objeto, con borde en diagonal si hace falta). Los infectados lo rodean por el lado libre
+  (`avoidLateral` en `systems/perspective.ts`).
+- **Cuerpo a cuerpo**: el cuchillo abate a un infectado normal en 3 golpes y el hacha en 2
+  (`hits` en la configuración); a los colosos les hace daño fijo.
+- **El Coloso final**: cierra la oleada 13 como jefe, con barra de vida, rugido y presentación;
+  vida ×2,5 la de un coloso normal (30 PV, diez veces un caminante). La escena guionizada del
+  contenedor (oleada 7) no cambia.
+- Lo fijo en pantalla (viñetas, avisos, secuencias) va en una segunda cámara para que el
+  acercamiento no lo deforme.
+
 ## Sin arma visible y sin mirilla
 
 No hay arma en primera persona, ni mirilla, ni cruz al disparar. El disparo sale

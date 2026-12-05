@@ -144,7 +144,9 @@ export const GAME_CONFIG = {
     },
     knife: {
       label: 'Cuchillo',
+      /** Daño a colosos; a los infectados normales los abate en `hits` golpes. */
       damage: 2,
+      hits: 3,
       /** Alcance cuerpo a cuerpo (m). */
       range: 3.4,
       /** Retroceso (m) y tambaleo (ms) del infectado al acertar. */
@@ -161,6 +163,7 @@ export const GAME_CONFIG = {
     axe: {
       label: 'Hacha',
       damage: 5,
+      hits: 2,
       range: 3.0,
       knockback: 2.6,
       staggerMs: 1000,
@@ -313,6 +316,15 @@ export const GAME_CONFIG = {
     holdMax: 19,
     /** Se puede derribar en el aire de un disparo. */
     shootable: true,
+  },
+
+  /** Coloso final de la fase (oleada 13): jefe con barra, mucha más vida que un coloso normal. */
+  colossus: {
+    name: 'El Coloso',
+    /** Vida ×2,5 la de un coloso normal (12 → 30): diez veces la de un caminante. */
+    hpMult: 2.5,
+    sizeMult: 1.18,
+    damageMult: 1.25,
   },
 
   spawn: {

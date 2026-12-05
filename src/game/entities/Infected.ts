@@ -56,6 +56,12 @@ export class Infected {
   readonly id = nextId++;
   readonly kind: GroundKind;
   readonly stats: InfectedStats;
+  /** Jefe final (Coloso): más vida, más grande, barra de jefe. */
+  readonly elite: boolean;
+  /** Vida inicial (para la barra y el daño cuerpo a cuerpo). */
+  readonly maxHp: number;
+  /** Media anchura del cuerpo (m) para rodear el objeto de cobertura. */
+  readonly bodyHalf: number;
   readonly sprite: Phaser.GameObjects.Image;
   /** Animación por poses (0.8): `null` = figura fija de la 0.7 (respaldo). */
   private readonly anim: AnimDef | null = null;
@@ -103,10 +109,16 @@ export class Infected {
     lane: number,
     speedMultiplier: number,
     spawnDistance: number = GAME_CONFIG.spawn.farDistance,
+    elite = false,
   ) {
     this.kind = (kind in LOOK ? kind : 'walker') as GroundKind;
-    this.stats = GAME_CONFIG.infected[this.kind];
+    const base = GAME_CONFIG.infected[this.kind];
+    const E = GAME_CONFIG.colossus;
+    this.elite = elite;
+    this.stats = elite ? { ...base, hp: base.hp * E.hpMult, height: base.height * E.sizeMult, damage: Math.round(base.damage * E.damageMult) } : base;
+    this.maxHp = this.stats.hp;
     this.hp = this.stats.hp;
+    this.bodyHalf = (this.kind === 'brute' ? 0.55 : 0.4) * (elite ? E.sizeMult : 1);
     this.lane = lane;
     this.distance = spawnDistance;
     this.speed = this.stats.speed * speedMultiplier * (0.9 + Math.random() * 0.2);
@@ -434,7 +446,7 @@ export class Infected {
 
   private layoutDying(): void {
     if (!this.anim) return;
-    const p = project(this.distance, this.lane);
+    const p = project(this.distance, this.lane, this.bodyHalf);
     const s = this.sprite;
     s.setScale(this.animScale(p.pxPerMeter)).setAngle(0).setPosition(p.x, p.y);
     s.setDepth(1000 - this.distance * 10);
@@ -450,7 +462,7 @@ export class Infected {
     const holding = this.state === 'holding';
     this.setPose(this.currentPose(now), now);
     const sway = Math.sin(this.phase * 0.5) * st.sway * (holding ? 0.3 : 1);
-    const p = project(this.distance, this.lane + sway);
+    const p = project(this.distance, this.lane + sway, this.bodyHalf);
     const s = this.sprite;
     const scale = this.animScale(p.pxPerMeter);
     const h = BODY_METERS * st.height * p.pxPerMeter;
@@ -487,7 +499,7 @@ export class Infected {
     const st = this.stats;
     const holding = this.state === 'holding';
     const sway = Math.sin(this.phase * 0.5) * st.sway * (holding ? 0.4 : 1);
-    const p = project(this.distance, this.lane + sway);
+    const p = project(this.distance, this.lane + sway, this.bodyHalf);
     const s = this.sprite;
     const h = BODY_METERS * st.height * p.pxPerMeter;
     const scale = h / s.height;

@@ -13,6 +13,7 @@
 import type { InfectedKind } from './config.ts';
 import { FIRST_INFECTED, ROUTE } from './data/route.ts';
 import { LEGACY_STAGES } from './data/legacyStages.ts';
+import type { ViewOverride } from './systems/perspective.ts';
 
 /** Puntos activos de la 0.8. */
 export type RouteStageId = 'car' | 'container' | 'van' | 'wall';
@@ -29,6 +30,8 @@ export interface MissionSpawn {
   delayMs: number;
   /** Distancia de aparición (m). Si falta, la de la escena. */
   distance?: number;
+  /** Jefe final de la fase (Coloso): mucha más vida, barra de jefe y presentación propia. */
+  elite?: boolean;
 }
 
 export interface MissionWave {
@@ -57,8 +60,13 @@ export interface StageDef {
   coverName: string;
   /** Capa de oclusión: el objeto de cobertura recortado, en su sitio del fondo (px del lienzo). */
   occluder?: { key: string; x: number; y: number };
+  /**
+   * Encuadre a cubierto (0.8): la cámara se acerca al objeto real del fondo. (x, y) es un punto
+   * del borde superior del objeto en coordenadas del fondo; queda centrado a la altura `screenY`.
+   */
+  coverView?: { x: number; y: number; zoom: number; screenY: number };
   /** Encuadre: punto de fuga (interiores centrados). */
-  view?: { vanishX?: number; horizonY?: number; laneHalfWidth?: number; roadOffsetM?: number };
+  view?: ViewOverride;
   /** Reparto de los carriles de aparición sobre el asfalto libre: carril = carril·spread + shift. */
   path?: { shift: number; spread: number };
   /** Número de coberturas laterales entre las que deslizarse. */

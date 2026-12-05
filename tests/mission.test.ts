@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME_CONFIG } from '../src/game/config.ts';
-import { project, setView, setCameraX, parallaxFactor } from '../src/game/systems/perspective.ts';
+import { project, setView, setCameraX, parallaxFactor, avoidLateral, blockerWeight } from '../src/game/systems/perspective.ts';
 import { readFileSync } from 'node:fs';
 import { STAGES, LEGACY_STAGES, FIRST_INFECTED, BOSS_WAVE, TOTAL_WAVES, getStage, globalWave, nextStage } from '../src/game/mission.ts';
 import { SEQUENCES, COLOSSUS_BEATS, sequenceFrom, sequenceMs } from '../src/game/data/sequences.ts';
@@ -22,6 +22,43 @@ test('fase 1: cuatro puntos en orden coche → contenedor → furgón → murete
   assert.equal(BOSS_WAVE, -1);
   assert.equal(TOTAL_WAVES, 13);
   assert.deepEqual(STAGES.map((s) => s.waves.length), [4, 3, 3, 3]);
+});
+
+test('fase 1: el Coloso final cierra la oleada 13 con mucha más vida', () => {
+  const last = STAGES[3].waves[2].spawns;
+  const elite = last.filter((s) => s.elite);
+  assert.equal(elite.length, 1);
+  assert.equal(elite[0].kind, 'brute');
+  assert.equal(last[last.length - 1], elite[0], 'aparece el último');
+  const C = GAME_CONFIG.colossus;
+  assert.ok(GAME_CONFIG.infected.brute.hp * C.hpMult >= GAME_CONFIG.infected.brute.hp * 2, 'al menos el doble que un coloso normal');
+});
+
+test('cuerpo a cuerpo: el cuchillo abate a un infectado normal en 3 golpes y el hacha en 2', () => {
+  for (const [id, hits] of [['knife', 3], ['axe', 2]] as const) {
+    const w = GAME_CONFIG.weapons[id];
+    assert.equal(w.hits, hits);
+    for (const kind of ['walker', 'runner', 'thrower'] as const) {
+      const hp = GAME_CONFIG.infected[kind].hp;
+      const dmg = hp / w.hits + 1e-6;
+      let left = hp;
+      let n = 0;
+      while (left > 0) { left -= dmg; n += 1; }
+      assert.equal(n, hits, `${id} contra ${kind}`);
+    }
+  }
+});
+
+test('perspectiva: los infectados rodean el objeto de cobertura en vez de atravesarlo', () => {
+  const b = { near: 3, far: 9, edgeNear: -0.7, edgeFar: -0.1, side: -1 as const };
+  // Dentro del tramo, un cuerpo pegado al objeto se aparta al lado libre.
+  assert.ok(avoidLateral(6, -1, 0.4, b) >= -0.4 + 0.4 - 1e-9);
+  assert.ok(avoidLateral(3, -1, 0.4, b) >= -0.7 + 0.4 - 1e-9);
+  // Lo que ya va por el lado libre no se toca, ni lejos ni ya pasado el objeto.
+  assert.equal(avoidLateral(6, 1.2, 0.4, b), 1.2);
+  assert.equal(avoidLateral(20, -1, 0.4, b), -1);
+  assert.equal(avoidLateral(1.9, -1, 0.4, b), -1);
+  assert.equal(blockerWeight(9.5, b) > 0 && blockerWeight(9.5, b) < 1, true, 'se apartan antes de llegar');
 });
 
 test('fase 1: cantidades por oleada y tipo idénticas a OLEADAS_PROPUESTA.json', () => {

@@ -488,7 +488,7 @@ def sec_pwa(b):
       let n = 0; for (const k of keys) n += (await (await caches.open(k)).keys()).length;
       return { reg: !!r, keys, n };
     }''')
-    check('PWA: service worker registrado con la caché lo-v0.8.0', info['reg'] and any(k.startswith('lo-v0.8.0') for k in info['keys']), info)
+    check('PWA: service worker registrado con la caché lo-v0.8.1', info['reg'] and any(k.startswith('lo-v0.8.1') for k in info['keys']), info)
     check('PWA: precarga los recursos de la 0.8', info['n'] >= 40, info['n'])
     man = page.evaluate('fetch("/manifest.webmanifest").then(r => r.ok)')
     check('PWA: manifiesto disponible', man)

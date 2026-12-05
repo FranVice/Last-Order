@@ -22,9 +22,23 @@ export interface ViewOverride {
    * y larga distancia y se anula al acercarse (quien ataca acaba delante del jugador).
    */
   roadOffsetM?: number;
+  /**
+   * Objeto de cobertura en el suelo (coche, contenedor…): entre `near` y `far` metros ocupa los
+   * laterales por debajo del borde (side −1) o por encima (side 1). El borde va de `edgeNear`
+   * a `edgeFar` (objetos en diagonal). Los infectados lo rodean por el lado libre.
+   */
+  blocker?: Blocker;
 }
 
-const view: { vanishX: number; horizonY: number; laneHalfWidth: number; roadOffsetM: number } = { vanishX: BASE.vanishX, horizonY: BASE.horizonY, laneHalfWidth: BASE.laneHalfWidth, roadOffsetM: 0 };
+export interface Blocker {
+  edgeNear: number;
+  edgeFar: number;
+  near: number;
+  far: number;
+  side: -1 | 1;
+}
+
+const view: { vanishX: number; horizonY: number; laneHalfWidth: number; roadOffsetM: number; blocker: Blocker | null } = { vanishX: BASE.vanishX, horizonY: BASE.horizonY, laneHalfWidth: BASE.laneHalfWidth, roadOffsetM: 0, blocker: null };
 let cameraX = 0;
 
 const FOCAL_PX = BASE.pxPerMeter * BASE.focal;
@@ -35,6 +49,7 @@ export function setView(o: ViewOverride = {}): void {
   view.horizonY = o.horizonY ?? BASE.horizonY;
   view.laneHalfWidth = o.laneHalfWidth ?? BASE.laneHalfWidth;
   view.roadOffsetM = o.roadOffsetM ?? 0;
+  view.blocker = o.blocker ?? null;
 }
 
 /** Peso del desplazamiento del camino a una distancia: 0 a menos de 2,5 m, 1 a partir de 6,5 m. */
@@ -73,11 +88,39 @@ export function lateralLimit(distance: number): number {
   return Math.min(view.laneHalfWidth, 0.2 * distance + 0.05);
 }
 
-/** `lane` en −1..1; `distance` en metros delante de la cámara. */
-export function project(distance: number, lane: number): Projection {
+/** Margen de entrada/salida (m) del rodeo: se apartan antes de llegar al objeto. */
+const BLOCK_RAMP_FAR = 3;
+const BLOCK_RAMP_NEAR = 0.4;
+
+/** Peso 0..1 del objeto de cobertura a esa distancia (1 dentro de su tramo). */
+export function blockerWeight(distance: number, b: Blocker | null = view.blocker): number {
+  if (!b) return 0;
+  if (distance > b.far) return Math.max(0, 1 - (distance - b.far) / BLOCK_RAMP_FAR);
+  if (distance < b.near) return Math.max(0, 1 - (b.near - distance) / BLOCK_RAMP_NEAR);
+  return 1;
+}
+
+/**
+ * Lateral (m, sin cámara) de un cuerpo de media anchura `half`: si cae dentro del objeto de
+ * cobertura, se desplaza al lado libre (gradualmente al acercarse al objeto).
+ */
+export function avoidLateral(distance: number, lateral: number, half: number, b: Blocker | null = view.blocker): number {
+  const w = blockerWeight(distance, b);
+  if (!b || w <= 0) return lateral;
+  const k = Math.min(1, Math.max(0, (distance - b.near) / Math.max(0.01, b.far - b.near)));
+  const edge = b.edgeNear + (b.edgeFar - b.edgeNear) * k;
+  const limit = edge - b.side * half;
+  const inside = b.side < 0 ? lateral < limit : lateral > limit;
+  return inside ? lateral + (limit - lateral) * w : lateral;
+}
+
+/** `lane` en −1..1; `distance` en metros delante de la cámara. `half` > 0: cuerpo que rodea el objeto. */
+export function project(distance: number, lane: number, half = 0): Projection {
   const d = Math.max(0.35, distance);
   const pxPerMeter = FOCAL_PX / d;
-  const lateral = lane * lateralLimit(d) + view.roadOffsetM * roadWeight(d) - cameraX * parallaxFactor(d);
+  let world = lane * lateralLimit(d) + view.roadOffsetM * roadWeight(d);
+  if (half > 0) world = avoidLateral(d, world, half);
+  const lateral = world - cameraX * parallaxFactor(d);
   // Al acercarse, el punto de convergencia pasa del punto de fuga al centro de la pantalla.
   const near = 1 - Math.min(1, d / 14);
   const anchorX = view.vanishX + (CENTER_X - view.vanishX) * near;

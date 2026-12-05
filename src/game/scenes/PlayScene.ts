@@ -67,6 +67,8 @@ const LN = GAME_CONFIG.lanes;
 const SP = GAME_CONFIG.spitter;
 /** Profundidad de la capa de oclusión: tapa a los infectados a más de ~3,8 m (los que pasan por detrás del objeto). */
 const OCC_DEPTH = 962;
+/** Profundidad del objeto a cubierto: por delante de todos los infectados, por detrás del oscurecido. */
+const COVERED_OCC_DEPTH = 1510;
 /** Tras empezar una secuencia, un toque la salta solo pasado este tiempo (el último disparo no la salta). */
 const SKIP_ARM_MS = 500;
 /** Escala de la cobertura a cubierto (está mucho más cerca de los ojos). */
@@ -170,6 +172,8 @@ export class PlayScene extends Phaser.Scene {
   private lungeRecover!: Phaser.GameObjects.Image;
   /** Capa de oclusión del punto: el objeto de cobertura en su sitio, por delante de los infectados lejanos. */
   private occ!: Phaser.GameObjects.Image;
+  /** Cámara de lo fijo en pantalla (viñetas, avisos, secuencias): no se acerca al cubrirse. */
+  private uiCam!: Phaser.Cameras.Scene2D.Camera;
   /** Carreras y secuencias cinematográficas entre puntos. */
   private seq!: SequencePlayer;
   /** Fin de fase: umbral del almacén, fusil y salida. */
@@ -246,8 +250,18 @@ export class PlayScene extends Phaser.Scene {
     // El reloj y las interpolaciones sobreviven al reinicio: se dejan siempre en marcha.
     this.time.paused = false;
     this.tweens.resumeAll();
-    this.cameras.main.setScroll(0, 0);
+    this.cameras.main.setScroll(0, 0).setZoom(1);
     this.cameras.main.resetFX();
+    this.cameras.main.removeAllListeners(Phaser.Cameras.Scene2D.Events.SHAKE_START);
+    this.cameras.main.removeAllListeners(Phaser.Cameras.Scene2D.Events.FADE_OUT_START);
+    this.cameras.main.removeAllListeners(Phaser.Cameras.Scene2D.Events.FADE_IN_START);
+    const oldUi = this.cameras.getCamera('ui');
+    if (oldUi) this.cameras.remove(oldUi);
+    this.uiCam = this.cameras.add(0, 0, W, H, false, 'ui');
+    // La cámara fija acompaña las sacudidas y fundidos de la principal.
+    this.cameras.main.on(Phaser.Cameras.Scene2D.Events.SHAKE_START, (_c: unknown, _e: unknown, ms: number, k: number) => this.uiCam.shake(ms, k));
+    this.cameras.main.on(Phaser.Cameras.Scene2D.Events.FADE_OUT_START, (_c: unknown, _e: unknown, ms: number, r: number, g: number, b: number) => this.uiCam.fadeOut(ms, r, g, b));
+    this.cameras.main.on(Phaser.Cameras.Scene2D.Events.FADE_IN_START, (_c: unknown, _e: unknown, ms: number, r: number, g: number, b: number) => this.uiCam.fadeIn(ms, r, g, b));
 
     this.bg = this.add.image(0, 0, 'bg').setDepth(-100);
     this.lampGlow = this.add.image(0, 0, 'flash').setBlendMode(Phaser.BlendModes.ADD).setDepth(-90).setAlpha(0);
@@ -497,6 +511,11 @@ export class PlayScene extends Phaser.Scene {
     const oc = stage.occluder;
     if (oc && this.textures.exists(oc.key)) this.occ.setTexture(oc.key).setVisible(true).setData('ox', oc.x).setData('oy', oc.y);
     else this.occ.setVisible(false);
+    // Los infectados que pasan junto al objeto (ya rodeándolo) se dibujan delante; los de detrás, tapados.
+    const bl = stage.view?.blocker;
+    this.occ.setDepth(bl ? 1000 - (bl.near + (bl.far - bl.near) * 0.4) * 10 : OCC_DEPTH).setData('depth', this.occ.depth);
+    this.barrier.setVisible(!stage.coverView);
+    this.barrierBase.setVisible(!stage.coverView);
     this.bg.clearTint();
     this.lane = Math.floor((stage.lanes - 1) / 2);
     this.camX = this.laneMeters(this.lane);
@@ -595,7 +614,18 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
+  /** Reparte cada objeto entre la cámara del mundo y la fija (lo que no se desplaza con el scroll). */
+  private syncCameras(): void {
+    const main = this.cameras.main.id;
+    const ui = this.uiCam.id;
+    for (const o of this.children.list) {
+      const fixed = (o as unknown as { scrollFactorX?: number }).scrollFactorX === 0;
+      o.cameraFilter = fixed ? main : ui;
+    }
+  }
+
   update(_time: number, deltaMs: number): void {
+    this.syncCameras();
     if (this.paused) return;
     // Se limita el paso para que una pestaña en segundo plano no provoque saltos.
     const dt = Math.min(deltaMs, 50);
@@ -974,7 +1004,27 @@ export class PlayScene extends Phaser.Scene {
     const bottom = this.barrier.y + this.barrier.displayHeight - 4;
     this.barrierBase.setPosition(W / 2, bottom).setSize(W * 2, Math.max(0, H - bottom + 60));
     this.coverDim.setFillStyle(0x05070a, 0.32 * e);
-    this.cameras.main.setScroll(0, 34 * e);
+    const cam = this.cameras.main;
+    const cv = this.stage.coverView;
+    if (!cv || !this.occ.visible) {
+      cam.setZoom(1).setScroll(0, 34 * e);
+      return;
+    }
+    // A cubierto: la cámara se agacha tras el objeto real del escenario (el mismo que se ve de lejos).
+    // Solo empieza cuando ya no se puede disparar: al asomarse el encuadre es exacto (zoom 1).
+    const k = Phaser.Math.Easing.Sine.InOut(Phaser.Math.Clamp((this.cover.t - 0.15) / 0.85, 0, 1)) * this.barrierShown;
+    const z = Phaser.Math.Linear(1, cv.zoom, k);
+    const v = this.stage.view ?? {};
+    const vx = v.vanishX ?? GAME_CONFIG.view.vanishX;
+    const vy = v.horizonY ?? GAME_CONFIG.view.horizonY;
+    // Punto del objeto (coordenadas del fondo) que queda en (centro, cv.screenY).
+    const fx = this.bg.x + (cv.x - vx) * this.bg.scaleX;
+    const fy = vy + (cv.y - vy) * this.bg.scaleY;
+    const sx = fx - W / 2;
+    const sy = fy - H / 2 - (H * cv.screenY - H / 2) / z;
+    cam.setZoom(z).setScroll(Phaser.Math.Linear(0, sx, k), Phaser.Math.Linear(34 * e, sy, k));
+    // Tras el objeto, todos los infectados quedan al otro lado: el objeto los tapa (asoman por encima).
+    this.occ.setDepth(k > 0.3 ? COVERED_OCC_DEPTH : ((this.occ.getData('depth') as number | undefined) ?? OCC_DEPTH));
   }
 
   // ---------- Gestos ----------
@@ -1121,8 +1171,10 @@ export class PlayScene extends Phaser.Scene {
     else this.sfx.block();
     this.cameras.main.shake(big ? 320 : 130, big ? 0.014 : 0.006);
     const bx = Phaser.Math.Clamp(x, 120, W - 120);
-    this.debris.explode(big ? 34 : 14, bx, this.barrier.y + 18);
-    this.sparks.explode(big ? 30 : 12, bx, this.barrier.y + 10 + this.cameras.main.scrollY);
+    const top = this.stage.coverView ? H * this.stage.coverView.screenY : this.barrier.y;
+    this.debris.explode(big ? 34 : 14, bx, top + 18);
+    const wp = this.cameras.main.getWorldPoint(bx, top + 10);
+    this.sparks.explode(big ? 30 : 12, wp.x, wp.y);
     this.floatText(W / 2, H * 0.42, label, big ? '#ffd27a' : '#e9e4da', big ? 44 : 34);
   }
 
@@ -1453,7 +1505,9 @@ export class PlayScene extends Phaser.Scene {
         this.slashFx(cx, cy - this.cameras.main.scrollY, kind === 'axe' ? 0xffe0c0 : 0xffffff, kind === 'axe');
         this.blood.setParticleScale(kind === 'axe' ? 1.4 : 1.1, 0.15);
         this.blood.explode(kind === 'axe' ? 26 : 16, cx, cy);
-        const dmg = this.damageFor(target, spec.damage, false);
+        // Infectados normales: el cuchillo los abate en 3 golpes y el hacha en 2. Colosos: daño fijo.
+        const normal = target instanceof Infected && target.kind !== 'brute' && !target.elite;
+        const dmg = normal ? (target as Infected).maxHp / spec.hits + 1e-6 : this.damageFor(target, spec.damage, false);
         const died = target.meleeHit(this.elapsed, dmg, spec.knockback, spec.staggerMs);
         if (target instanceof Boss) this.bossHitText(cx, cy, dmg, false);
         if (wasPrepping) {
@@ -1751,9 +1805,27 @@ export class PlayScene extends Phaser.Scene {
     } else if (order.kind === 'boss') {
       this.boss = new Boss(this, distance);
       this.enemies.push(this.boss);
-    } else this.enemies.push(new Infected(this, order.kind, order.lane, speed, distance));
+    } else {
+      const inf = new Infected(this, order.kind, order.lane, speed, distance, order.elite === true);
+      this.enemies.push(inf);
+      if (inf.elite) this.announceColossus();
+    }
     this.spawnedTotal += 1;
     this.emitHud(true);
+  }
+
+  /** El Coloso final sale de la niebla: rugido, sacudida y barra de jefe. */
+  private announceColossus(): void {
+    this.sfx.bossRoar();
+    this.cameras.main.shake(700, 0.012);
+    this.floatText(W / 2, H * 0.3, GAME_CONFIG.colossus.name.toUpperCase(), '#ffd27a', 52);
+    this.events$.emit('subtitle', { text: 'El Coloso vuelve a por ti. Aguanta mucho más que los otros: a la cabeza, y el hacha cuando prepare el golpe.', ms: 4200 });
+  }
+
+  /** Coloso final vivo (si lo hay). */
+  private eliteAlive(): Infected | null {
+    for (const e of this.enemies) if (e instanceof Infected && e.elite && e.alive) return e;
+    return null;
   }
 
   private launchBalloon(reward: Reward): void {
@@ -1864,6 +1936,7 @@ export class PlayScene extends Phaser.Scene {
     const threat = this.threatNow();
     const rb = this.rewards.balloon;
     const boss = this.boss;
+    const elite = boss ? null : this.eliteAlive();
     const ammo = (id: 'pistol' | 'shotgun' | 'rifle') => ({ ...a.guns[id], magazine: magazineOf(a, id) });
     const hud: HudState = {
       stageId: this.stage.id,
@@ -1901,7 +1974,11 @@ export class PlayScene extends Phaser.Scene {
       lane: this.lane,
       lanes: this.stage.lanes,
       coverName: this.stage.coverName,
-      boss: boss ? { name: GAME_CONFIG.boss.name, hp: Math.ceil(boss.hp), max: boss.maxHp, state: boss.state, enraged: boss.enraged } : null,
+      boss: boss
+        ? { name: GAME_CONFIG.boss.name, hp: Math.ceil(boss.hp), max: boss.maxHp, state: boss.state, enraged: boss.enraged }
+        : elite
+          ? { name: GAME_CONFIG.colossus.name, hp: Math.ceil(elite.hp), max: elite.maxHp, state: elite.state, enraged: elite.hp < elite.maxHp / 3 }
+          : null,
       exitReady: this.exitReady && this.phase !== 'over',
       balloon: rb ? { reward: rb.reward, secondsLeft: Math.ceil((GAME_CONFIG.balloon.fallMs - rb.age) / 1000) } : null,
     };
