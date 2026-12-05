@@ -67,7 +67,7 @@ export const SEQUENCES: Record<SequenceId, SequenceDef> = {
     to: 'van',
     colossus: true,
     shots: [
-      { bg: 'v08-container-clean', toward: { x: 360, y: 700 }, zoom: [1.14, 0.96], ms: 800, bob: 0.4, rain: true, cue: 'breath', caption: '¡Huye! ¡Al furgón!' },
+      { bg: 'v08-container-clean', toward: { x: 360, y: 700 }, zoom: [1.14, 0.96], ms: 800, bob: 0.4, rain: true, cue: 'breath', caption: '¡Viene otro! ¡Al furgón!' },
       { bg: 'v08-van-bg', toward: { x: 526, y: 597 }, zoom: [1.8, 1.25], ms: 1050, bob: 1, rain: true, cue: 'roar' },
       { bg: 'v08-van-bg', toward: { x: 526, y: 597 }, zoom: [1.25, 1.14], ms: 900, bob: 0.5, rain: true },
     ],

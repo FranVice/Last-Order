@@ -211,8 +211,8 @@ export class Infected {
         this.distance -= (this.speed * dtMs) / 1000;
         this.walkT += dtMs;
       }
-      if ((this.kind === 'thrower' || this.kind === 'spitter') && this.distance <= this.holdDistance) {
-        // El lanzador se planta a media distancia y lanza desde ahí.
+      if ((this.kind === 'thrower' || this.kind === 'spitter') && this.distance <= this.holdDistance && !ctx.hidden?.(this.target(), this.distance)) {
+        // El lanzador se planta a media distancia y lanza desde ahí, nunca tapado por la cobertura.
         this.state = 'holding';
         this.nextThrowAt = Math.max(this.nextThrowAt, now + 450);
       } else if (this.distance <= atk) {

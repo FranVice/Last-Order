@@ -106,8 +106,8 @@ export function createGame(parent: HTMLElement): GameController {
     reload() {
       play()?.reload();
     },
-    toggleCover() {
-      play()?.toggleCover();
+    coverButton(down: boolean) {
+      play()?.coverButton(down);
     },
     switchWeapon() {
       play()?.switchWeapon();

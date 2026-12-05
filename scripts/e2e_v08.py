@@ -133,10 +133,11 @@ def sec_shoot(b):
     page.evaluate('window.__lastOrder.clearWave()')
     page.evaluate('window.__lastOrder.spawn("walker", 9, 0)')
     page.wait_for_timeout(500)
-    t = tg(page)[0]
-    s0 = st(page)
-    hx, hy = head_of(t)
     page.screenshot(path=f'{SHOTS}/02_antes_disparo.png')
+    s0 = st(page)
+    # Posición leída justo antes del toque: el caminante no se para.
+    t = tg(page)[0]
+    hx, hy = head_of(t)
     click_canvas(page, hx, hy)
     page.wait_for_timeout(40)
     page.screenshot(path=f'{SHOTS}/02_disparo_impacto.png')
@@ -192,6 +193,16 @@ def sec_cover(b):
     s2 = st(page)
     check('cobertura: mantener pulsado cubre y soltar asoma', s1['coverHeld'] and not s2['coverHeld'], (s1['coverHeld'], s2['coverHeld']))
     check('cobertura: el gesto de cubrirse no dispara', s2['shots'] == s0['shots'], (s0['shots'], s2['shots']))
+    # Botón «Cubrirse»: a cubierto mientras se mantiene, al soltar asoma.
+    btn = page.locator('button.cover-hold')
+    bb = btn.bounding_box()
+    page.mouse.move(bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2)
+    page.mouse.down()
+    wait_game(page, 400)
+    held_btn = st(page)['coverHeld']
+    page.mouse.up()
+    wait_game(page, 300)
+    check('cobertura: el botón cubre mientras se mantiene y al soltar asoma', held_btn and not st(page)['coverHeld'] and st(page)['shots'] == s0['shots'], (held_btn, st(page)['coverHeld']))
     lane0 = s2['lane']
     a = to_page(page, 360, 700)
     c = to_page(page, 120, 705)
@@ -477,6 +488,32 @@ def sec_run(b):
     ctx.close()
 
 
+def sec_throwers(b):
+    """Los lanzadores nunca se plantan tapados por el objeto de cobertura."""
+    ctx, page = new_page(b)
+    boot(page)
+    start_skip(page)
+    for stage in ['car', 'container', 'van', 'wall']:
+        page.evaluate(f'window.__lastOrder.stage("{stage}", 0)')
+        page.evaluate('window.__lastOrder.holdWaves(true)')
+        page.evaluate('window.__lastOrder.clearWave()')
+        bad, held = [], 0
+        for lane in [-0.65, -0.4, -0.15, 0.1, 0.35, 0.6]:
+            page.evaluate('window.__lastOrder.hp(100)')
+            page.evaluate(f'window.__lastOrder.spawn("thrower", 22, {lane})')
+            wait_for(page, 'window.__lastOrder.targets().some(t => t.kind === "thrower" && t.state === "holding")', 15)
+            ts = [t for t in tg(page) if t['kind'] == 'thrower']
+            for t in ts:
+                if t['state'] == 'holding':
+                    held += 1
+                    if t['hidden']:
+                        bad.append((lane, round(t['distance'], 1)))
+            page.evaluate('window.__lastOrder.clearWave()')
+        check(f'lanzador ({stage}): se planta siempre a la vista', held >= 5 and not bad, (held, bad))
+    check('lanzadores: sin errores', not page.errors, page.errors[:5])
+    ctx.close()
+
+
 def sec_pwa(b):
     ctx, page = new_page(b)
     boot(page)
@@ -488,7 +525,7 @@ def sec_pwa(b):
       let n = 0; for (const k of keys) n += (await (await caches.open(k)).keys()).length;
       return { reg: !!r, keys, n };
     }''')
-    check('PWA: service worker registrado con la caché lo-v0.8.1', info['reg'] and any(k.startswith('lo-v0.8.1') for k in info['keys']), info)
+    check('PWA: service worker registrado con la caché lo-v0.8.2', info['reg'] and any(k.startswith('lo-v0.8.2') for k in info['keys']), info)
     check('PWA: precarga los recursos de la 0.8', info['n'] >= 40, info['n'])
     man = page.evaluate('fetch("/manifest.webmanifest").then(r => r.ok)')
     check('PWA: manifiesto disponible', man)

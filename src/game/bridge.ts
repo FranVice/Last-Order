@@ -169,7 +169,8 @@ export interface GameController {
   melee(): void;
   swapMelee(): void;
   reload(): void;
-  toggleCover(): void;
+  /** Botón «Cubrirse»: a cubierto mientras está pulsado; al soltar, asoma. */
+  coverButton(down: boolean): void;
   switchWeapon(): void;
   /** Cambia de cobertura lateral (−1 izquierda, 1 derecha). */
   shiftLane(dir: -1 | 1): void;

@@ -8,7 +8,8 @@ interface Props {
   onMelee: () => void;
   onSwapMelee: () => void;
   onReload: () => void;
-  onToggleCover: () => void;
+  /** Mantener pulsado = a cubierto; soltar = asomarse. */
+  onCover: (down: boolean) => void;
   onSwitch: () => void;
   onExit: () => void;
   onSkip: () => void;
@@ -261,8 +262,31 @@ export function Hud(p: Props) {
             {reloading ? <span key={`r-${reloading.id}`} className="reload-bar" style={{ animationDuration: `${reloading.ms}ms` }} /> : null}
           </button>
           <div className="cover-actions">
-            <button type="button" className="icon-btn reload-btn cover-action interactive" onClick={p.onToggleCover} aria-pressed={!!hud?.covered}>
-              {hud?.covered ? 'Asomarse' : 'Cubrirse'}
+            <button
+              type="button"
+              className="icon-btn reload-btn cover-action cover-hold interactive"
+              aria-pressed={!!hud?.covered}
+              aria-label="Cubrirse (mantener pulsado)"
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                p.onCover(true);
+              }}
+              onPointerUp={() => p.onCover(false)}
+              onPointerCancel={() => p.onCover(false)}
+              onLostPointerCapture={() => p.onCover(false)}
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+                  e.preventDefault();
+                  p.onCover(true);
+                }
+              }}
+              onKeyUp={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') p.onCover(false);
+              }}
+              onBlur={() => p.onCover(false)}
+              onContextMenu={(e) => e.preventDefault()}
+            >
+              {hud?.covered ? 'A cubierto' : 'Cubrirse'}
             </button>
             <button
               type="button"

@@ -934,6 +934,18 @@ button {
   gap: 0.35em;
 }
 
+/* Mantener pulsado: sin menú contextual, selección ni desplazamiento en móvil. */
+.cover-hold {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.cover-hold[aria-pressed='true'] {
+  background: rgba(255, 210, 122, 0.22);
+}
+
 .cover-action svg {
   width: 1.15em;
   height: 1.15em;

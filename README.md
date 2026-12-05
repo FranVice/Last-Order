@@ -52,6 +52,12 @@ ataque anunciado cada vez. Las cantidades por oleada son las de
 Un punto de control de la 0.7 (salón, patio…) se descarta al migrar; el fusil
 desbloqueado y las estadísticas se conservan.
 
+## Cambios de la 0.8.2
+
+- El Coloso jefe (×2,5 de vida, barra de jefe) también cierra la oleada 7; al caer, otro mueve el contenedor y empieza la huida.
+- Los lanzadores no se plantan nunca tapados por el objeto de cobertura: si su cabeza o su pecho quedan detrás de la parte opaca, siguen avanzando hasta quedar a la vista.
+- El botón «Cubrirse» funciona igual que el gesto: a cubierto mientras se mantiene pulsado, al soltar se asoma.
+
 ## Cambios de la 0.8.1
 
 - **Cobertura integrada**: al mantener pulsado, la cámara se agacha tras el objeto real del

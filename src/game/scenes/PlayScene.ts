@@ -12,7 +12,7 @@ import { RewardBalloon } from '../entities/RewardBalloon';
 import { Pickup } from '../entities/Pickup';
 import type { EnemyCtx } from '../entities/types';
 import { claim, createRewardTrack, offer, pendingRetry, stepBalloon, type Reward, type RewardTrack } from '../systems/rewards';
-import { hurtPlayer, resolveShot, type PlayerState } from '../systems/combat';
+import { hurtPlayer, resolveShot, type PlayerState, type Box, type Target } from '../systems/combat';
 import { canShootFromCover, isProtected, projectileDamage, stepCover, type CoverState } from '../systems/cover';
 import {
   addReserve,
@@ -614,6 +614,25 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * Un enemigo queda tapado por el objeto de cobertura si está detrás de él (en
+   * profundidad) y su cabeza o su pecho caen sobre la parte opaca del recorte.
+   */
+  private hiddenByCover(t: Target, distance: number): boolean {
+    const o = this.occ;
+    if (!o.visible) return false;
+    const depth = (o.getData('depth') as number | undefined) ?? OCC_DEPTH;
+    if (1000 - distance * 10 > depth) return false;
+    const opaque = (b: Box): boolean => {
+      const tx = (b.x + b.w / 2 - o.x) / o.scaleX;
+      const ty = (b.y + b.h / 2 - o.y) / o.scaleY;
+      if (tx < 0 || ty < 0 || tx >= o.width || ty >= o.height) return false;
+      return (this.textures.getPixelAlpha(Math.floor(tx), Math.floor(ty), o.texture.key) ?? 0) > 96;
+    };
+    const chest: Box = { x: t.body.x, y: t.body.y, w: t.body.w, h: t.body.h * 0.5 };
+    return opaque(t.head) || opaque(chest);
+  }
+
   /** Reparte cada objeto entre la cámara del mundo y la fija (lo que no se desplaza con el scroll). */
   private syncCameras(): void {
     const main = this.cameras.main.id;
@@ -668,6 +687,7 @@ export class PlayScene extends Phaser.Scene {
       lanes: this.stage.lanes,
       turn: (id) => requestTurn(this.director, id, now),
       done: (id, gap) => releaseTurn(this.director, id, now, gap),
+      hidden: (t, d) => this.hiddenByCover(t, d),
     };
     for (const e of this.enemies) {
       if (!e.alive) continue;
@@ -929,9 +949,10 @@ export class PlayScene extends Phaser.Scene {
 
   // ---------- Cobertura y coberturas laterales ----------
 
-  toggleCover(): void {
-    if (this.coverOwner === 'button') this.endCover('button');
-    else this.startCover('button');
+  /** Botón «Cubrirse»: mantener pulsado cubre y soltar asoma (como el gesto). */
+  coverButton(down: boolean): void {
+    if (down) this.startCover('button');
+    else this.endCover('button');
   }
 
   private startCover(owner: number | 'key' | 'button'): void {
@@ -2147,6 +2168,7 @@ export class PlayScene extends Phaser.Scene {
         prep: e.meleePrep(now),
         inKnife: e.inKnifeRange,
         threatening: e instanceof Leaper || e instanceof Boss ? e.threatening : false,
+        hidden: this.hiddenByCover(e.target(), e.distance),
       }));
   }
 

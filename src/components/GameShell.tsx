@@ -260,7 +260,7 @@ export function GameShell() {
               onPause={() => pause(true)}
               onMelee={() => ctrlRef.current?.melee()}
               onSwapMelee={() => ctrlRef.current?.swapMelee()}
-              onToggleCover={() => ctrlRef.current?.toggleCover()}
+              onCover={(down) => ctrlRef.current?.coverButton(down)}
               onReload={() => ctrlRef.current?.reload()}
               onSwitch={() => ctrlRef.current?.switchWeapon()}
               onExit={() => ctrlRef.current?.exitMission()}

@@ -1,3 +1,4 @@
+import type { Target } from '../systems/combat';
 /** Contexto que la escena pasa a cada enemigo en cada paso de simulación. */
 export interface EnemyCtx {
   now: number;
@@ -13,6 +14,8 @@ export interface EnemyCtx {
   turn(id: number): boolean;
   /** Devuelve el turno (con una pausa opcional antes del siguiente aviso). */
   done(id: number, gapMs?: number): void;
+  /** El cuerpo queda tapado por el objeto de cobertura (no se puede abatir desde aquí). */
+  hidden?(target: Target, distance: number): boolean;
 }
 
 /** Lo que pide un enemigo a la escena en un paso de simulación. */

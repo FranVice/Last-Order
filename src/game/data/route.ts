@@ -5,7 +5,7 @@
  * pruebas (como mucho 4–5 vivos a la vez, uno ataca cada vez).
  *
  *  1. Coche abandonado  · oleadas 1–4  · A/B      · disparo, recarga y cobertura.
- *  2. Contenedor        · oleadas 5–7  · A/B      · al despejar la 7, el Coloso mueve el contenedor.
+ *  2. Contenedor        · oleadas 5–7  · A/B      · la 7 la cierra el Coloso; al caer, otro mueve el contenedor.
  *  3. Furgón volcado    · oleadas 8–10 · A/B/D    · el lanzador: recoge, prepara y lanza.
  *  4. Murete (tienda)   · oleadas 11–13· A/B/C/D  · combate final y carrera al escaparate.
  *
@@ -99,9 +99,9 @@ export const ROUTE: StageDef[] = [
         spawns: [A(-0.3, 800), B(0.4, 1500), A(0.1, 1400), B(-0.5, 1600), A(0.5, 1500), A(-0.1, 1300), B(0.2, 1700), A(-0.6, 1400), B(0.6, 1500)],
       },
       {
-        tip: 'Algo grande golpea metal entre la niebla. Despeja la carretera.',
+        tip: 'Algo grande golpea metal entre la niebla. El Coloso cierra la oleada: a la cabeza, y cúbrete cuando prepare el golpe.',
         event: 'colossus',
-        spawns: [A(-0.2, 800), B(0.5, 1500), A(0.3, 1400), B(-0.4, 1600), A(-0.6, 1400), B(0.1, 1500), A(0.0, 1300)],
+        spawns: [A(-0.2, 800), B(0.5, 1500), A(0.3, 1400), B(-0.4, 1600), A(-0.6, 1400), B(0.1, 1500), A(0.0, 1300), { ...C(0.2, 3200), elite: true }],
       },
     ],
   },

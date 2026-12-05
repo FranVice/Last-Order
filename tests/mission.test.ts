@@ -24,12 +24,14 @@ test('fase 1: cuatro puntos en orden coche → contenedor → furgón → murete
   assert.deepEqual(STAGES.map((s) => s.waves.length), [4, 3, 3, 3]);
 });
 
-test('fase 1: el Coloso final cierra la oleada 13 con mucha más vida', () => {
-  const last = STAGES[3].waves[2].spawns;
-  const elite = last.filter((s) => s.elite);
-  assert.equal(elite.length, 1);
-  assert.equal(elite[0].kind, 'brute');
-  assert.equal(last[last.length - 1], elite[0], 'aparece el último');
+test('fase 1: el Coloso jefe cierra las oleadas 7 y 13 con mucha más vida', () => {
+  for (const last of [STAGES[1].waves[2].spawns, STAGES[3].waves[2].spawns]) {
+    const elite = last.filter((s) => s.elite);
+    assert.equal(elite.length, 1);
+    assert.equal(elite[0].kind, 'brute');
+    assert.equal(last[last.length - 1], elite[0], 'aparece el último');
+  }
+  assert.equal(STAGES.flatMap((s) => s.waves).flatMap((w) => w.spawns).filter((s) => s.elite).length, 2);
   const C = GAME_CONFIG.colossus;
   assert.ok(GAME_CONFIG.infected.brute.hp * C.hpMult >= GAME_CONFIG.infected.brute.hp * 2, 'al menos el doble que un coloso normal');
 });
@@ -70,7 +72,9 @@ test('fase 1: cantidades por oleada y tipo idénticas a OLEADAS_PROPUESTA.json',
     const { cover, w } = flat[p.wave - 1];
     assert.equal(cover, p.cover, `oleada ${p.wave}: punto`);
     for (const [k, n] of Object.entries(p.enemies)) {
-      assert.equal(w.spawns.filter((sp) => sp.kind === KIND[k as 'A']).length, n, `oleada ${p.wave}: ${k}`);
+      // El Coloso jefe de la 7 es un añadido de la 0.8.2 (no figura en la propuesta).
+      const extra = p.wave === 7 && k === 'C' ? 1 : 0;
+      assert.equal(w.spawns.filter((sp) => sp.kind === KIND[k as 'A']).length, n + extra, `oleada ${p.wave}: ${k}`);
     }
   }
   assert.equal(flat[6].w.event, 'colossus', 'el Coloso guionizado llega al despejar la 7');
@@ -83,10 +87,11 @@ test('fase 1: sin saltadores, escupidores, cuervos ni jefe en el flujo activo; l
   assert.ok(STAGES.every((s) => !['road', 'salon', 'bedroom', 'patio'].includes(s.id)));
 });
 
-test('fase 1: el lanzador no sale antes del furgón y el coloso de combate solo en el murete', () => {
-  const first = (k: string) => STAGES.findIndex((s) => s.waves.some((w) => w.spawns.some((sp) => sp.kind === k)));
+test('fase 1: el lanzador no sale antes del furgón y el coloso normal solo en el murete (antes, solo el jefe de la 7)', () => {
+  const first = (k: string, elite = false) => STAGES.findIndex((s) => s.waves.some((w) => w.spawns.some((sp) => sp.kind === k && !!sp.elite === elite)));
   assert.equal(first('thrower'), 2);
   assert.equal(first('brute'), 3);
+  assert.equal(first('brute', true), 1);
   assert.equal(first('runner'), 0);
 });
 
