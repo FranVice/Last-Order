@@ -2,54 +2,124 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME_CONFIG } from '../src/game/config.ts';
 import { project, setView, setCameraX, parallaxFactor } from '../src/game/systems/perspective.ts';
-import { STAGES, FIRST_INFECTED, BOSS_WAVE, getStage, nextStage } from '../src/game/mission.ts';
+import { readFileSync } from 'node:fs';
+import { STAGES, LEGACY_STAGES, FIRST_INFECTED, BOSS_WAVE, TOTAL_WAVES, getStage, globalWave, nextStage } from '../src/game/mission.ts';
+import { SEQUENCES, COLOSSUS_BEATS, sequenceFrom, sequenceMs } from '../src/game/data/sequences.ts';
+import { ANIMS, walkPose } from '../src/game/data/animations.ts';
+import { ENEMY_FRAMES } from '../src/game/data/enemyFrames.ts';
 import { beginGesture, moveGesture, tickGesture, endGesture } from '../src/game/systems/gesture.ts';
-import { createAim, addShotFatigue, recoverAim, swayAmplitude, swayOffset, woundFactor } from '../src/game/systems/aim.ts';
 import { createDirector, requestTurn, releaseTurn, meleeAllowed, noteMelee } from '../src/game/systems/director.ts';
-import { emptySave, loadSave, saveCheckpoint, clearCheckpoint, unlockRifle, recordCompletion, type StorageLike, type Checkpoint } from '../src/game/systems/save.ts';
+import { emptySave, loadSave, saveCheckpoint, clearCheckpoint, unlockRifle, recordCompletion, SAVE_KEY, LEGACY_SAVE_KEY, type StorageLike, type Checkpoint } from '../src/game/systems/save.ts';
 import { createRewardTrack, offer, claim, stepBalloon, pendingRetry } from '../src/game/systems/rewards.ts';
 import { createArsenal, snapshotArsenal } from '../src/game/systems/weapons.ts';
 
 const G = GAME_CONFIG.gesture;
 
-test('misión: orden carretera → salón → dormitorio → patio con el jefe al final', () => {
-  assert.deepEqual(STAGES.map((s) => s.id), ['road', 'salon', 'bedroom', 'patio']);
-  assert.equal(nextStage('road')?.id, 'salon');
-  assert.equal(nextStage('patio'), null);
-  const patio = getStage('patio');
-  assert.equal(BOSS_WAVE, patio.waves.length - 1);
-  assert.equal(patio.waves[BOSS_WAVE].spawns[0].kind, 'boss');
+test('fase 1: cuatro puntos en orden coche → contenedor → furgón → murete, sin jefe', () => {
+  assert.deepEqual(STAGES.map((s) => s.id), ['car', 'container', 'van', 'wall']);
+  assert.equal(nextStage('car')?.id, 'container');
+  assert.equal(nextStage('wall'), null);
+  assert.equal(BOSS_WAVE, -1);
+  assert.equal(TOTAL_WAVES, 13);
+  assert.deepEqual(STAGES.map((s) => s.waves.length), [4, 3, 3, 3]);
 });
 
-test('misión: la carretera empieza con un solo infectado donde estaba la silueta', () => {
-  setView();
+test('fase 1: cantidades por oleada y tipo idénticas a OLEADAS_PROPUESTA.json', () => {
+  const proposal = JSON.parse(readFileSync(new URL('../design/v0.8/OLEADAS_PROPUESTA.json', import.meta.url), 'utf8')) as { waves: { wave: number; cover: number; enemies: Record<'A' | 'B' | 'C' | 'D', number> }[] };
+  const KIND = { A: 'walker', B: 'runner', C: 'brute', D: 'thrower' } as const;
+  const flat = STAGES.flatMap((s, si) => s.waves.map((w) => ({ cover: si + 1, w })));
+  assert.equal(flat.length, proposal.waves.length);
+  for (const p of proposal.waves) {
+    const { cover, w } = flat[p.wave - 1];
+    assert.equal(cover, p.cover, `oleada ${p.wave}: punto`);
+    for (const [k, n] of Object.entries(p.enemies)) {
+      assert.equal(w.spawns.filter((sp) => sp.kind === KIND[k as 'A']).length, n, `oleada ${p.wave}: ${k}`);
+    }
+  }
+  assert.equal(flat[6].w.event, 'colossus', 'el Coloso guionizado llega al despejar la 7');
+});
+
+test('fase 1: sin saltadores, escupidores, cuervos ni jefe en el flujo activo; las escenas antiguas se conservan', () => {
+  const kinds = new Set(STAGES.flatMap((s) => s.waves.flatMap((w) => w.spawns.map((sp) => sp.kind))));
+  assert.deepEqual([...kinds].sort(), ['brute', 'runner', 'thrower', 'walker']);
+  assert.deepEqual(LEGACY_STAGES.map((s) => s.id), ['road', 'salon', 'bedroom', 'patio']);
+  assert.ok(STAGES.every((s) => !['road', 'salon', 'bedroom', 'patio'].includes(s.id)));
+});
+
+test('fase 1: el lanzador no sale antes del furgón y el coloso de combate solo en el murete', () => {
+  const first = (k: string) => STAGES.findIndex((s) => s.waves.some((w) => w.spawns.some((sp) => sp.kind === k)));
+  assert.equal(first('thrower'), 2);
+  assert.equal(first('brute'), 3);
+  assert.equal(first('runner'), 0);
+});
+
+test('fase 1: el primer infectado aparece al fondo, junto al punto de fuga del coche', () => {
+  const car = getStage('car');
+  setView(car.view);
   setCameraX(0);
-  const road = getStage('road');
-  assert.equal(road.waves[0].spawns.length, 1);
-  assert.deepEqual(road.waves[0].spawns[0], FIRST_INFECTED);
-  const p = project(FIRST_INFECTED.distance!, FIRST_INFECTED.lane);
-  assert.ok(Math.abs(p.x - 300) < 12, `x=${p.x}`);
-  assert.ok(Math.abs(p.y - 660) < 8, `y=${p.y}`);
+  assert.equal(car.waves[0].spawns[0], FIRST_INFECTED);
+  const lane = FIRST_INFECTED.lane * car.path!.spread + car.path!.shift;
+  const p = project(FIRST_INFECTED.distance!, lane);
+  assert.ok(Math.abs(p.x - car.view!.vanishX!) < 60, `x=${p.x}`);
+  assert.ok(p.y > car.view!.horizonY! && p.y < car.view!.horizonY! + 120, `y=${p.y}`);
+  setView();
 });
 
-test('misión: salón con dos infectados mayores; dormitorio con el de la cama; patio con saltadores, ácido y combinación', () => {
-  const salon = getStage('salon').waves.flatMap((w) => w.spawns);
-  assert.equal(salon.filter((s) => s.kind === 'elder').length, 2);
-  assert.equal(getStage('bedroom').waves[0].spawns[0].kind, 'sleeper');
-  const pw = getStage('patio').waves;
-  assert.ok(pw[0].spawns.every((s) => s.kind === 'walker'), 'empieza con infectados normales');
-  const first = (k: string) => pw.findIndex((w) => w.spawns.some((s) => s.kind === k));
-  assert.ok(first('leaper') < first('spitter'), 'primero saltadores, luego ácido');
-  const combo = pw.findIndex((w) => w.spawns.some((s) => s.kind === 'leaper') && w.spawns.some((s) => s.kind === 'spitter'));
-  assert.ok(combo > first('spitter') && combo < BOSS_WAVE, 'combina ambos antes del jefe');
+test('fase 1: recompensas y armas en orden (cargador, escopeta, hacha, explosivas, suministros)', () => {
+  const flat = STAGES.flatMap((s) => s.waves);
+  const at = (pred: (w: (typeof flat)[number]) => boolean) => flat.findIndex(pred) + 1;
+  assert.equal(at((w) => w.balloon === 'capacity'), 3);
+  assert.equal(at((w) => w.grant === 'shotgun'), 5);
+  assert.equal(at((w) => w.grant === 'axe'), 8);
+  assert.equal(at((w) => w.balloon === 'explosive'), 9);
+  assert.equal(at((w) => w.balloon === 'supply'), 12);
+  assert.equal(globalWave('van', 0), 8);
+  assert.equal(globalWave('wall', 2), 13);
 });
 
-test('misión: globos de mejora antes o durante el patio y armas en orden', () => {
-  const balloons = STAGES.flatMap((s) => s.waves.filter((w) => w.balloon).map((w) => [s.id, w.balloon]));
-  assert.deepEqual(balloons.map((b) => b[1]), ['capacity', 'explosive', 'supply']);
-  assert.equal(balloons[1][0], 'patio');
-  const grants = STAGES.flatMap((s) => s.waves.filter((w) => w.grant).map((w) => w.grant));
-  assert.deepEqual(grants, ['shotgun', 'axe']);
+test('secuencias: T01–T03 enlazan los puntos, T02 con el Coloso, T04 termina la fase', () => {
+  assert.equal(sequenceFrom('car')?.id, 'T01');
+  assert.equal(sequenceFrom('container')?.id, 'T02');
+  assert.equal(SEQUENCES.T02.colossus, true);
+  assert.equal(sequenceFrom('van')?.id, 'T03');
+  assert.equal(sequenceFrom('wall')?.id, 'T04');
+  assert.equal(SEQUENCES.T04.to, null);
+  assert.ok(SEQUENCES.T04.shots.some((s) => s.cue === 'glass'), 'el escaparate se rompe');
+  assert.ok(SEQUENCES.T04.shots.at(-1)!.bg === 'v08-warehouse', 'acaba en el umbral del almacén');
+  for (const id of ['T01', 'T02', 'T03'] as const) {
+    const def = SEQUENCES[id];
+    const to = getStage(def.to!);
+    const last = def.shots.at(-1)!;
+    // El plano de llegada termina en el encuadre de juego del punto (sin salto al empezar a jugar).
+    assert.equal(last.bg, to.bg, id);
+    assert.deepEqual(last.toward, { x: to.view!.vanishX, y: to.view!.horizonY }, id);
+    assert.equal(last.zoom[1], to.bgScale, id);
+    assert.ok(def.shots.every((s) => s.zoom[0] !== s.zoom[1] || s.bob > 0), `${id}: ningún plano es un fundido quieto`);
+    assert.ok(sequenceMs(def) >= 2000 && sequenceMs(def) <= 5000, `${id}: ${sequenceMs(def)} ms`);
+  }
+  assert.ok(COLOSSUS_BEATS.grab < COLOSSUS_BEATS.shove && COLOSSUS_BEATS.shove < COLOSSUS_BEATS.end);
+});
+
+test('animación: poses de cada tipo con cajas dentro del lienzo y cabeza encima del cuerpo', () => {
+  for (const [kind, def] of Object.entries(ANIMS)) {
+    const fr = ENEMY_FRAMES[kind as keyof typeof ENEMY_FRAMES];
+    const needed = [...def.walk.poses, def.ready, def.attack, def.fall, def.hit, def.pickup, def.windup, def.throw].filter(Boolean) as string[];
+    for (const pose of needed) assert.ok(pose in fr.poses, `${kind}: falta ${pose}`);
+    for (const [pose, f] of Object.entries(fr.poses)) {
+      for (const b of [f.body, f.head]) {
+        assert.ok(b[0] >= 0 && b[1] >= 0 && b[0] + b[2] <= 1.001 && b[1] + b[3] <= 1.001, `${kind}/${pose}: caja fuera`);
+        assert.ok(b[2] > 0.02 && b[3] > 0.02, `${kind}/${pose}: caja vacía`);
+      }
+      if (pose !== 'fall') assert.ok(f.head[1] < f.body[1] + 0.05, `${kind}/${pose}: la cabeza está arriba`);
+      assert.ok(f.foot > 0.15 && f.foot < 0.85, `${kind}/${pose}: anclaje de pies`);
+    }
+    assert.equal(def.hit === null, kind === 'thrower', 'solo el lanzador usa reacción procedural');
+  }
+  // Ciclo de avance por tiempo: igual a cualquier ritmo de fotogramas.
+  const w = ANIMS.walker;
+  assert.equal(walkPose(w, 0), w.walk.poses[0]);
+  assert.equal(walkPose(w, w.walk.cycleMs * 0.3), w.walk.poses[1]);
+  assert.equal(walkPose(w, w.walk.cycleMs * 5 + 1), w.walk.poses[0]);
 });
 
 test('perspectiva: punto de fuga por escena y lo cercano no se desplaza con la cámara', () => {
@@ -96,21 +166,6 @@ test('gestos: empezar en la cobertura cubre al instante; deslizar desde ahí tam
   assert.deepEqual(moveGesture(g, 360 + G.swipePx + 1, 1195), { type: 'swipe', dir: 1 });
 });
 
-test('mirilla: el cansancio y las heridas la desestabilizan de forma graduada y se recupera a cubierto', () => {
-  const a = createAim();
-  assert.equal(swayAmplitude(a, 100), 0);
-  addShotFatigue(a, 5);
-  const tired = swayAmplitude(a, 100);
-  assert.ok(tired > 0 && tired <= GAME_CONFIG.aim.fatiguePx);
-  assert.ok(swayAmplitude(a, 20) > tired, 'las heridas suman');
-  assert.ok(woundFactor(10) <= 1);
-  assert.ok(swayAmplitude(a, 1) <= GAME_CONFIG.aim.fatiguePx + GAME_CONFIG.aim.woundPx, 'nunca impide apuntar');
-  const o = swayOffset(a, 20, 1234);
-  assert.ok(Math.hypot(o.x, o.y) <= swayAmplitude(a, 20) * 1.5);
-  recoverAim(a, 2000, true);
-  assert.equal(a.fatigue, 0);
-});
-
 test('turnos de ataque: uno cada vez y pausa antes del siguiente', () => {
   const d = createDirector();
   assert.equal(requestTurn(d, 1, 0), true);
@@ -133,9 +188,10 @@ function memStore(): StorageLike & { data: Map<string, string> } {
 test('guardado: punto de control y desbloqueo del fusil (una sola vez)', () => {
   const st = memStore();
   assert.deepEqual(loadSave(st), emptySave());
-  const cp: Checkpoint = { stage: 'patio', wave: BOSS_WAVE, hp: 80, score: 1000, kills: 20, arsenal: snapshotArsenal(createArsenal()), rewards: ['capacity'], label: 'Patio · antes del jefe' };
+  const cp: Checkpoint = { stage: 'van', wave: 0, hp: 80, score: 1000, kills: 20, arsenal: snapshotArsenal(createArsenal()), rewards: ['capacity'], label: 'Furgón volcado' };
   saveCheckpoint(cp, st);
-  assert.equal(loadSave(st).checkpoint?.label, 'Patio · antes del jefe');
+  assert.equal(loadSave(st).checkpoint?.label, 'Furgón volcado');
+  assert.ok(st.data.has(SAVE_KEY) && !st.data.has(LEGACY_SAVE_KEY), 'escribe solo el guardado v2');
   assert.equal(unlockRifle(st), true);
   assert.equal(unlockRifle(st), false, 'se registra una sola vez');
   clearCheckpoint(st);
@@ -143,8 +199,27 @@ test('guardado: punto de control y desbloqueo del fusil (una sola vez)', () => {
   assert.equal(loadSave(st).unlocks.rifle, true, 'el desbloqueo persiste');
   recordCompletion(st);
   assert.equal(loadSave(st).completions, 1);
-  st.setItem('lastorder.save.v1', '{roto');
+  st.setItem(SAVE_KEY, '{roto');
   assert.deepEqual(loadSave(st), emptySave());
+});
+
+test('guardado: migración segura desde la 0.7 (punto antiguo descartado, desbloqueos conservados)', () => {
+  const st = memStore();
+  const old = { version: 1, checkpoint: { stage: 'patio', wave: 4, hp: 80, score: 900, kills: 30, arsenal: snapshotArsenal(createArsenal()), rewards: ['capacity'], label: 'Patio · antes del jefe' }, unlocks: { rifle: true }, bossDefeats: 2, completions: 1 };
+  st.setItem(LEGACY_SAVE_KEY, JSON.stringify(old));
+  const d = loadSave(st);
+  assert.equal(d.version, 2);
+  assert.equal(d.checkpoint, null, 'el patio ya no está en la ruta activa');
+  assert.equal(d.unlocks.rifle, true);
+  assert.equal(d.bossDefeats, 2);
+  assert.equal(d.completions, 1);
+  assert.equal(st.data.get(LEGACY_SAVE_KEY), JSON.stringify(old), 'el guardado v1 no se toca');
+  // Un punto de control v2 incoherente también se descarta.
+  st.setItem(SAVE_KEY, JSON.stringify({ ...old, version: 2, checkpoint: { ...old.checkpoint, stage: 'car', wave: -1 } }));
+  assert.equal(loadSave(st).checkpoint, null);
+  // Fin de fase: oleada «siguiente» (fuera de rango por arriba) es válida.
+  st.setItem(SAVE_KEY, JSON.stringify({ ...old, version: 2, checkpoint: { ...old.checkpoint, stage: 'wall', wave: 3, label: 'Umbral del almacén' } }));
+  assert.equal(loadSave(st).checkpoint?.label, 'Umbral del almacén');
 });
 
 test('globos: cada recompensa se cobra una sola vez; si cae, la mejora vuelve a ofrecerse', () => {

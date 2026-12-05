@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME_CONFIG } from '../src/game/config.ts';
 import { project, groundDistanceAt } from '../src/game/systems/perspective.ts';
-import { planWave, waveCount, spawnInterval, kindShares } from '../src/game/systems/waves.ts';
 import { resolveShot, hurtPlayer, type Target } from '../src/game/systems/combat.ts';
 
 test('perspectiva: más cerca = más grande y más abajo', () => {
@@ -26,28 +25,6 @@ test('perspectiva: suelo bajo un punto', () => {
   const p = project(10, 0);
   assert.ok(Math.abs((groundDistanceAt(p.y) ?? 0) - 10) < 1e-6);
   assert.equal(groundDistanceAt(GAME_CONFIG.view.horizonY - 10), null);
-});
-
-test('oleadas: crecen en número y cadencia', () => {
-  assert.ok(waveCount(5) > waveCount(1));
-  assert.ok(spawnInterval(6) < spawnInterval(1));
-  assert.ok(spawnInterval(60) >= GAME_CONFIG.waves.minIntervalMs);
-});
-
-test('oleadas: la primera solo trae caminantes y luego entran los demás', () => {
-  assert.ok(planWave(1).spawns.every((s) => s.kind === 'walker'));
-  assert.ok(planWave(2).spawns.some((s) => s.kind === 'runner'));
-  assert.ok(planWave(3).spawns.some((s) => s.kind === 'thrower'));
-  assert.ok(planWave(3).spawns.every((s) => s.kind !== 'brute'));
-  assert.ok(planWave(4).spawns.some((s) => s.kind === 'brute'));
-  const s = kindShares(10);
-  assert.ok(Math.abs(s.walker + s.runner + s.thrower + s.brute - 1) < 1e-9);
-  assert.ok(s.walker > 0.25);
-});
-
-test('oleadas: deterministas y con carriles dentro de rango', () => {
-  assert.deepEqual(planWave(4), planWave(4));
-  for (const s of planWave(8).spawns) assert.ok(Math.abs(s.lane) <= GAME_CONFIG.spawn.laneSpread);
 });
 
 const t = (id: number, distance: number, x: number): Target => ({

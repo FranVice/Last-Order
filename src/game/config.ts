@@ -73,20 +73,6 @@ export const GAME_CONFIG = {
     swipeRatio: 1.3,
   },
 
-  /** Mirilla: aparece al asomarse; cansancio y heridas la desestabilizan (graduado). */
-  aim: {
-    /** Tiempo en aparecer al asomarse (ms). */
-    showMs: 90,
-    /** Oscilación máxima (px del lienzo) por cansancio y por heridas. */
-    fatiguePx: 16,
-    woundPx: 18,
-    /** Cansancio que suma cada disparo y recuperación por segundo (a cubierto / asomado). */
-    perShot: 0.09,
-    recoverCovered: 0.9,
-    recoverPeek: 0.18,
-    /** Por debajo de esta vida empiezan a notarse las heridas. */
-    woundFromHp: 65,
-  },
 
   /** Posiciones laterales (coberturas) entre las que se desliza el jugador. */
   lanes: {
@@ -334,22 +320,9 @@ export const GAME_CONFIG = {
     farDistance: 30,
     /** Distancia a la que golpean. */
     attackDistance: 1.9,
-    /** Margen lateral de aparición (unidades de carril). */
-    laneSpread: 0.85,
   },
 
   waves: {
-    /** Pausa entre oleadas (ms). */
-    breakMs: 2600,
-    baseCount: 5,
-    countPerWave: 2,
-    /** Intervalo entre apariciones (ms): empieza en `startInterval` y baja hasta `minInterval`. */
-    startIntervalMs: 2100,
-    minIntervalMs: 650,
-    intervalDecay: 0.86,
-    /** Multiplicador de velocidad por oleada (se suma). */
-    speedPerWave: 0.06,
-    maxSpeedBonus: 0.6,
     /** Máximo de infectados vivos a la vez. */
     maxAlive: 8,
     /** Máximo de lanzadores vivos a la vez. */
@@ -358,8 +331,8 @@ export const GAME_CONFIG = {
 
   infected: {
     walker: { hp: 3, speed: 1.7, damage: 14, prepMs: 800, attackEvery: 1.4, knockback: 0.55, sway: 0.05, height: 1, score: 100 },
-    runner: { hp: 2, speed: 3.4, damage: 9, prepMs: 600, attackEvery: 1.0, knockback: 0.9, sway: 0.12, height: 0.86, score: 150 },
-    brute: { hp: 8, speed: 1.05, damage: 24, prepMs: 1000, attackEvery: 1.8, knockback: 0.22, sway: 0.03, height: 1.08, score: 300 },
+    runner: { hp: 2, speed: 3.4, damage: 9, prepMs: 600, attackEvery: 1.0, knockback: 0.9, sway: 0.22, height: 0.86, score: 150 },
+    brute: { hp: 12, speed: 1.0, damage: 24, prepMs: 1100, attackEvery: 1.9, knockback: 0.2, sway: 0.03, height: 1.08, score: 300 },
     thrower: { hp: 3, speed: 1.6, damage: 12, prepMs: 800, attackEvery: 1.4, knockback: 0.5, sway: 0.04, height: 1.02, score: 250 },
     elder: { hp: 8, speed: 1.25, damage: 18, prepMs: 1050, attackEvery: 2.1, knockback: 0.45, sway: 0.06, height: 1.04, score: 260 },
     spitter: { hp: 4, speed: 1.5, damage: 12, prepMs: 850, attackEvery: 1.5, knockback: 0.6, sway: 0.05, height: 0.98, score: 240 },

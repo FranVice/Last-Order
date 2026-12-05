@@ -3,6 +3,8 @@ import { GAME_CONFIG, type InfectedKind, type InfectedStats } from '../config';
 import { project } from '../systems/perspective';
 import type { Box, Target } from '../systems/combat';
 import type { EnemyCtx, EnemyStep } from './types';
+import { ANIMS, poseKey, walkPose, type AnimDef, type AnimKind } from '../data/animations';
+import { ENEMY_FRAMES, type FrameBox } from '../data/enemyFrames';
 
 export type { EnemyStep as InfectedStep } from './types';
 
@@ -39,6 +41,11 @@ const EL = GAME_CONFIG.elder;
 
 export type InfectedState = 'walking' | 'attacking' | 'holding' | 'dying' | 'dead';
 
+/** Punto de la mano con el objeto en la pose «preparar» del lanzador (normalizado sobre el lienzo). */
+const THROW_HAND = { x: 0.14, y: 0.06 };
+/** Luz base de las figuras animadas (se funden con la niebla de cada punto). */
+const ANIM_TINT: [number, number, number] = [238, 234, 230];
+
 let nextId = 1;
 
 export class Infected {
@@ -50,6 +57,18 @@ export class Infected {
   readonly kind: GroundKind;
   readonly stats: InfectedStats;
   readonly sprite: Phaser.GameObjects.Image;
+  /** Animación por poses (0.8): `null` = figura fija de la 0.7 (respaldo). */
+  private readonly anim: AnimDef | null = null;
+  /** Pose anterior que se funde al cambiar (suaviza sin deformar). */
+  private readonly ghost: Phaser.GameObjects.Image | null = null;
+  private pose = '';
+  private poseAt = 0;
+  private walkT = Math.random() * 1000;
+  private hitUntil = 0;
+  private strikeUntil = 0;
+  private pickupUntil = 0;
+  private recoil = 0;
+  private dieAt = 0;
   private readonly ground: Phaser.GameObjects.Graphics;
   private readonly rock: Phaser.GameObjects.Image | null = null;
   hp: number;
@@ -97,8 +116,17 @@ export class Infected {
       : Math.min(spawnDistance * 0.55, P.holdMin + Math.random() * (P.holdMax - P.holdMin));
     const look = LOOK[this.kind];
     this.ground = scene.add.graphics();
-    this.sprite = scene.add.image(0, 0, look.texture).setOrigin(0.5, 1).setFlipX(look.flip);
-    if (this.kind === 'thrower') this.rock = scene.add.image(0, 0, 'rock').setOrigin(0.5);
+    const def = (ANIMS as Record<string, AnimDef | undefined>)[this.kind];
+    if (def && scene.textures.exists(poseKey(this.kind as AnimKind, def.ready))) {
+      // 0.8: poses recortadas de la lámina, mismo lienzo por tipo y pies anclados.
+      this.anim = def;
+      this.ghost = scene.add.image(0, 0, poseKey(this.kind as AnimKind, def.ready)).setOrigin(0.5, 1).setAlpha(0);
+      this.sprite = scene.add.image(0, 0, poseKey(this.kind as AnimKind, def.ready)).setOrigin(0.5, 1);
+      this.pose = def.ready;
+    } else {
+      this.sprite = scene.add.image(0, 0, look.texture).setOrigin(0.5, 1).setFlipX(look.flip);
+      if (this.kind === 'thrower') this.rock = scene.add.image(0, 0, 'rock').setOrigin(0.5);
+    }
     this.layout(0);
   }
 
@@ -134,6 +162,12 @@ export class Infected {
     const h = s.displayHeight;
     const left = s.x - w * s.originX;
     const top = s.y - h;
+    if (this.anim) {
+      // Cajas medidas sobre la silueta de la pose que se ve en este momento.
+      const f = ENEMY_FRAMES[this.kind as AnimKind].poses[this.pose as 'idle'] ?? ENEMY_FRAMES[this.kind as AnimKind].poses.idle;
+      const fb = (b: FrameBox): Box => ({ x: left + b[0] * w, y: top + b[1] * h, w: b[2] * w, h: b[3] * h });
+      return { id: this.id, distance: this.distance, alive: this.alive, body: fb(f.body), head: fb(f.head) };
+    }
     const hb = HITBOXES[LOOK[this.kind].box];
     const flip = s.flipX;
     const box = (b: Box): Box => ({
@@ -163,6 +197,7 @@ export class Infected {
         this.distance = Math.min(Infected.fogFar, this.distance + (EL.retreatSpeed * dtMs) / 1000);
       } else if (now >= this.staggerUntil) {
         this.distance -= (this.speed * dtMs) / 1000;
+        this.walkT += dtMs;
       }
       if ((this.kind === 'thrower' || this.kind === 'spitter') && this.distance <= this.holdDistance) {
         // El lanzador se planta a media distancia y lanza desde ahí.
@@ -184,6 +219,8 @@ export class Infected {
           // Embestida completada: un golpe y a recuperarse.
           step.damage = this.stats.damage;
           this.markUntil = now + 700;
+          // Pose de golpe: el daño se aplica una sola vez, al entrar en ella.
+          if (this.anim) this.strikeUntil = now + this.anim.attackMs;
           this.meleePhase = 'recover';
           this.recoverUntil = now + this.stats.attackEvery * 1000;
           this.lunge = 1;
@@ -224,7 +261,13 @@ export class Infected {
         this.nextThrowAt = now + (this.kind === 'spitter' ? SP.cooldownMs : P.cooldownMs);
         this.handEmptyUntil = now + 700;
         this.lunge = 0.7;
-        const hand = this.kind === 'spitter' ? this.mouthPoint() : this.handPoint(1);
+        const hand = this.kind === 'spitter' ? this.mouthPoint() : this.anim ? this.throwHand() : this.handPoint(1);
+        if (this.anim) {
+          // Lanza (el objeto ya va separado del cuerpo) y recoge el siguiente.
+          this.strikeUntil = now + (this.anim.throwMs ?? 400);
+          this.pickupUntil = this.strikeUntil + (this.anim.pickupMs ?? 600);
+          this.nextThrowAt = Math.max(this.nextThrowAt, this.pickupUntil + 300);
+        }
         step.release = { x: hand.x, y: hand.y, distance: this.distance, lane: this.lane, kind };
       }
     }
@@ -259,6 +302,12 @@ export class Infected {
     if (!this.alive) return false;
     this.hp -= damage;
     this.flashUntil = now + 70;
+    if (this.anim) {
+      this.hitUntil = now + this.anim.hitMs;
+      this.strikeUntil = 0;
+      // Lanzador sin pose de impacto: reacción procedural breve (retroceso).
+      if (!this.anim.hit) this.recoil = 1;
+    }
     this.staggerUntil = now + (this.kind === 'brute' ? 120 : 260);
     if (this.state === 'attacking' && knockback > 0.05) {
       // Un impacto le hace retroceder: la embestida en curso se pierde.
@@ -301,6 +350,24 @@ export class Infected {
   private die(): void {
     this.state = 'dying';
     this.windupStart = null;
+    if (this.anim) {
+      // Impacto breve y caída: queda en el suelo un momento antes de retirarlo.
+      this.dieAt = this.scene.time.now;
+      this.hitUntil = 0;
+      this.setPose(this.anim.hit ?? this.anim.ready, this.dieAt);
+      this.scene.time.delayedCall(110, () => {
+        if (this.state !== 'dying') return;
+        this.setPose(this.anim!.fall, this.scene.time.now);
+        this.sprite.setTint(0x8a6a62).setTintMode(Phaser.TintModes.MULTIPLY);
+        this.layoutDying();
+      });
+      this.scene.time.delayedCall(110 + this.anim.fallHoldMs, () => {
+        if (this.state !== 'dying') return;
+        this.scene.tweens.add({ targets: [this.sprite, this.ground], alpha: 0, duration: this.anim!.fadeMs, onComplete: () => this.destroy() });
+      });
+      this.layoutDying();
+      return;
+    }
     this.ground.clear();
     this.rock?.setVisible(false);
     const s = this.sprite;
@@ -317,8 +384,106 @@ export class Infected {
     });
   }
 
+  /** Cambia de pose con un fundido cruzado corto (la pose anterior se desvanece encima). */
+  private setPose(pose: string, now: number): void {
+    if (!this.anim || pose === this.pose) return;
+    const key = poseKey(this.kind as AnimKind, pose);
+    if (!this.scene.textures.exists(key)) return;
+    if (this.ghost && this.pose) {
+      this.ghost.setTexture(poseKey(this.kind as AnimKind, this.pose));
+      this.ghost.setData('from', now);
+    }
+    this.pose = pose;
+    this.poseAt = now;
+    const f = ENEMY_FRAMES[this.kind as AnimKind].poses[pose as 'idle'];
+    this.sprite.setTexture(key).setOrigin(f?.foot ?? 0.5, 1);
+  }
+
+  /** Pose que toca ahora según el estado (todo por tiempo, independiente de los FPS). */
+  private currentPose(now: number): string {
+    const a = this.anim!;
+    if (now < this.hitUntil && a.hit) return a.hit;
+    if (now < this.strikeUntil) return this.kind === 'thrower' ? a.throw ?? a.attack : a.attack;
+    if (this.state === 'holding') {
+      if (this.windupStart !== null) {
+        // Preparar: primero se agacha a por el objeto si no lo tiene, después echa el brazo atrás.
+        return a.windup ?? a.ready;
+      }
+      if (now < this.pickupUntil) return a.pickup ?? a.ready;
+      return a.ready;
+    }
+    if (this.state === 'attacking') return a.ready;
+    if (now < this.staggerUntil || now < this.retreatUntil) return a.ready;
+    return walkPose(a, this.walkT);
+  }
+
+  /** Mano del lanzador al soltar (pose «preparar»), en el lienzo. */
+  private throwHand(): { x: number; y: number } {
+    const s = this.sprite;
+    const left = s.x - s.displayWidth * s.originX;
+    const top = s.y - s.displayHeight;
+    return { x: left + THROW_HAND.x * s.displayWidth, y: top + THROW_HAND.y * s.displayHeight };
+  }
+
+  /** Escala por profundidad: la altura de pie de la figura (de la cabeza a los pies) mide `BODY_METERS`. */
+  private animScale(pxPerMeter: number): number {
+    const fr = ENEMY_FRAMES[this.kind as AnimKind];
+    const upright = (1 - fr.poses.idle.head[1]) * fr.h;
+    return (BODY_METERS * this.stats.height * pxPerMeter) / upright;
+  }
+
+  private layoutDying(): void {
+    if (!this.anim) return;
+    const p = project(this.distance, this.lane);
+    const s = this.sprite;
+    s.setScale(this.animScale(p.pxPerMeter)).setAngle(0).setPosition(p.x, p.y);
+    s.setDepth(1000 - this.distance * 10);
+    this.ghost?.setAlpha(0);
+    const gr = this.ground;
+    gr.clear();
+    gr.fillStyle(0x000000, 0.4).fillEllipse(p.x, p.y, s.displayWidth * 0.8, s.displayWidth * 0.12);
+    gr.setDepth(s.depth - 0.5);
+  }
+
+  private layoutAnim(now: number): { p: { x: number; y: number }; h: number } {
+    const st = this.stats;
+    const holding = this.state === 'holding';
+    this.setPose(this.currentPose(now), now);
+    const sway = Math.sin(this.phase * 0.5) * st.sway * (holding ? 0.3 : 1);
+    const p = project(this.distance, this.lane + sway);
+    const s = this.sprite;
+    const scale = this.animScale(p.pxPerMeter);
+    const h = BODY_METERS * st.height * p.pxPerMeter;
+    // Leve subida y bajada en cada paso (los pasos los dan las poses, no la escala).
+    const moving = this.state === 'walking' && now >= this.staggerUntil;
+    const stepPhase = (this.walkT / this.anim!.walk.cycleMs) * Math.PI * 2 * (this.anim!.walk.poses.length / 2);
+    const bob = moving ? Math.abs(Math.sin(stepPhase)) * h * 0.008 : 0;
+    const prep = this.meleePrep(now);
+    this.recoil = Math.max(0, this.recoil - 16 / 180);
+    s.setScale(scale * (1 + this.lunge * 0.04));
+    s.setPosition(p.x + this.recoil * h * 0.04 * (this.lane >= 0 ? 1 : -1), p.y - bob);
+    // Anticipación: se echa atrás; impacto procedural del lanzador: sacudida.
+    s.setAngle((prep ?? 0) * -4 + this.recoil * 7 + (now < this.retreatUntil ? -6 : 0));
+    s.setDepth(1000 - this.distance * 10);
+    this.ground.setDepth(s.depth - 0.5);
+    if (this.ghost) {
+      const from = (this.ghost.getData('from') as number | undefined) ?? -Infinity;
+      const k = (now - from) / this.anim!.blendMs;
+      this.ghost.setVisible(k < 1).setAlpha(Math.max(0, 1 - k) * s.alpha * 0.8);
+      const gf = ENEMY_FRAMES[this.kind as AnimKind].poses[this.ghost.texture.key.split('-').pop() as 'idle'];
+      this.ghost.setOrigin(gf?.foot ?? 0.5, 1).setScale(s.scaleX).setPosition(s.x, s.y).setAngle(s.angle).setDepth(s.depth + 0.1);
+      this.ghost.tint = s.tint;
+    }
+    return { p: { x: s.x, y: p.y }, h };
+  }
+
   private layout(now: number): void {
     if (this.state === 'dying' || this.state === 'dead') return;
+    if (this.anim) {
+      const { p, h } = this.layoutAnim(now);
+      this.decorate(now, p, h);
+      return;
+    }
     const st = this.stats;
     const holding = this.state === 'holding';
     const sway = Math.sin(this.phase * 0.5) * st.sway * (holding ? 0.4 : 1);
@@ -339,13 +504,21 @@ export class Infected {
     s.setDepth(1000 - this.distance * 10);
     this.ground.setDepth(s.depth - 0.5);
 
+    this.decorate(now, p, h);
+  }
+
+  /** Niebla, tintes de aviso, objeto en la mano, sombra e indicadores (común a ambas figuras). */
+  private decorate(now: number, p: { x: number; y: number }, h: number): void {
+    const s = this.sprite;
+    const prep = this.meleePrep(now);
+    const wind = this.windupStart === null ? 0 : Math.min(1, (now - this.windupStart) / this.windupMs);
     // Niebla: lejos se funden con el fondo; cerca, nítidos.
     const far = Phaser.Math.Clamp((this.distance - 4) / (Infected.fogFar - 4), 0, 1);
     s.setAlpha(1 - far * 0.45);
     if (now < this.flashUntil) {
       s.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     } else {
-      let [r, g, b] = LOOK[this.kind].color;
+      let [r, g, b] = this.anim ? ANIM_TINT : LOOK[this.kind].color;
       if (prep !== null) {
         // Preparando la embestida: se tiñe de rojo y late cada vez más rápido.
         const k = 0.5 + 0.5 * Math.sin(now / (90 - prep * 50));
@@ -447,6 +620,7 @@ export class Infected {
     if (this.state === 'dead') return;
     this.state = 'dead';
     this.sprite.destroy();
+    this.ghost?.destroy();
     this.ground.destroy();
     this.rock?.destroy();
   }

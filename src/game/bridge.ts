@@ -19,6 +19,13 @@ export interface HudState {
   /** Oleada dentro de la escena (1..total). */
   wave: number;
   totalWaves: number;
+  /** Oleada de la fase (1..13 en la Fase 1) y total de la fase. */
+  globalWave: number;
+  globalWaves: number;
+  /** Secuencia cinematográfica en curso (se puede saltar tocando). */
+  cinematic: boolean;
+  /** Fin de fase: umbral del almacén. */
+  finale: boolean;
   score: number;
   kills: number;
   /** Infectados vivos. */
@@ -166,8 +173,10 @@ export interface GameController {
   switchWeapon(): void;
   /** Cambia de cobertura lateral (−1 izquierda, 1 derecha). */
   shiftLane(dir: -1 | 1): void;
-  /** Sale de la misión tras el jefe (resumen final). */
+  /** Sale de la misión al terminar la fase (resumen final). */
   exitMission(): void;
+  /** Salta la secuencia cinematográfica en curso (sin perder sus efectos). */
+  skipCinematic(): void;
   setMuted(muted: boolean): void;
   destroy(): void;
 }

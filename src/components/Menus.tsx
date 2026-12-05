@@ -37,11 +37,11 @@ export function TitleScreen(props: {
   return (
     <section className="menu title-screen" aria-label="Inicio">
       <div>
-        <p className="kicker">Misión 1 · La casa de la montaña</p>
+        <p className="kicker">Misión 1 · Fase 1 · La carretera</p>
         <h1 className="logo">
           Last <span>Order</span>
         </h1>
-        <p className="version-tag">v0.7 · Carretera, casa rural y patio · Primer jefe</p>
+        <p className="version-tag">v0.8 · Fase 1 · De la carretera al almacén</p>
       </div>
       <div className="menu-actions">
         <p className="hint">
@@ -126,7 +126,7 @@ export function GameOverScreen({ summary, onRetry, onRestart, onMenu }: { summar
         <h2 className="over-title">
           {won ? (
             <>
-              Misión <span className="ok">completada</span>
+              Fase <span className="ok">superada</span>
             </>
           ) : (
             <>

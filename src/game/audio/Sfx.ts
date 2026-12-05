@@ -412,6 +412,26 @@ export class Sfx {
     this.noiseBurst({ at: at + 0.02, dur: 0.08, gain: 0.08, type: 'highpass', freq: 2500 });
   }
 
+  /** Respiración agitada durante la carrera (inspirar / espirar). */
+  breath(at = 0): void {
+    this.noiseBurst({ at, dur: 0.32, gain: 0.07, type: 'bandpass', freq: 900, freqEnd: 1400, q: 1.4 });
+    this.noiseBurst({ at: at + 0.36, dur: 0.42, gain: 0.09, type: 'bandpass', freq: 1300, freqEnd: 600, q: 1.2 });
+  }
+
+  /** Escaparate que revienta: estallido, cascada de cristales y tintineo. */
+  glass(): void {
+    this.noiseBurst({ dur: 0.18, gain: 0.8, type: 'highpass', freq: 1400 });
+    this.noiseBurst({ at: 0.03, dur: 0.9, gain: 0.35, type: 'highpass', freq: 3200, freqEnd: 5200 });
+    for (let i = 0; i < 7; i++) this.tone({ at: 0.08 + i * 0.07 + Math.random() * 0.05, dur: 0.18, gain: 0.08, type: 'triangle', freq: 2400 + Math.random() * 2400, freqEnd: 1800 });
+  }
+
+  /** Metal arrastrado: el Coloso desplaza el contenedor. */
+  metalScrape(): void {
+    this.noiseBurst({ dur: 1.1, gain: 0.45, type: 'bandpass', freq: 380, freqEnd: 160, q: 2.2 });
+    this.tone({ dur: 1.0, gain: 0.16, type: 'sawtooth', freq: 70, freqEnd: 48, lowpass: 400 });
+    this.noiseBurst({ at: 0.9, dur: 0.5, gain: 0.5, type: 'lowpass', freq: 300, freqEnd: 60 });
+  }
+
   /** Suministros recogidos. */
   pickup(): void {
     this.tone({ dur: 0.18, gain: 0.18, type: 'triangle', freq: 440, freqEnd: 660 });

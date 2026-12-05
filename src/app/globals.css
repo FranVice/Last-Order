@@ -945,11 +945,15 @@ button {
 }
 
 /* ---------- v0.7: escenas, jefe, avisos y armas ---------- */
+/* Nombres largos («Murete frente a la tienda»): hasta dos líneas, sin cortar. */
 .hud-stage .hud-label {
-  max-width: 12em;
-  white-space: nowrap;
+  max-width: 13em;
+  letter-spacing: 0.14em;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .hud-value.small {
@@ -1123,6 +1127,40 @@ button {
 .exit-btn svg {
   width: 1.1em;
   height: 1.1em;
+}
+
+/* Secuencias cinematográficas: un único botón discreto para saltarlas. */
+.cine-skip {
+  position: absolute;
+  right: calc(var(--safe-right, 0px) + 0.9em);
+  bottom: calc(var(--safe-bottom, 0px) + 1.4em);
+  min-height: 44px;
+  padding: 0.4em 1em;
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 700;
+  font-size: 0.95em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(240, 236, 228, 0.86);
+  background: rgba(8, 10, 14, 0.55);
+  border: 1px solid rgba(240, 236, 228, 0.22);
+  border-radius: 999px;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+
+.cine-skip svg {
+  width: 1em;
+  height: 1em;
+}
+
+.controls[hidden],
+.position-tag[hidden],
+.prompt-slot[hidden] {
+  display: none;
 }
 
 .threat.move {

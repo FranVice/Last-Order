@@ -1,8 +1,9 @@
-# Last Order — v0.7 · Misión 1 completa
+# Last Order — v0.8 · Fase 1 (de la carretera al almacén)
 
 Shooter de supervivencia vertical para móvil, pensado para jugarse con un pulgar.
-Un helicóptero te deja en una carretera de servicio de montaña. La radio calla,
-hay una casa rural con la luz encendida y algo en su interior que no está muerto.
+Un helicóptero te deja en una carretera de montaña bajo la lluvia. La radio calla.
+Hay que avanzar de cobertura en cobertura hasta una tienda y, a través de su
+escaparate roto, llegar al umbral de un almacén grande y oscuro.
 
 Next.js 16 · TypeScript · Phaser 4 · PWA desplegada en Vercel (cada push a `main`).
 
@@ -19,111 +20,133 @@ Comprobaciones: `pnpm check` (tipos + lint + pruebas unitarias + build).
 Pruebas de juego automatizadas (servidor en marcha y Chrome instalado):
 
 ```bash
-python scripts/e2e_v07.py     http://localhost:3000   # intro, controles, armas, salón, dormitorio, patio, jefe, guardado, táctil, encuadre
-python scripts/e2e_fullrun.py http://localhost:3000   # un bot juega la misión entera con ratón y teclado reales
+python scripts/e2e_v08.py http://localhost:3000            # todas las secciones
+python scripts/e2e_v08.py http://localhost:3000 run        # un bot juega la Fase 1 entera (13 oleadas)
 ```
 
-## Recorrido de la Misión 1
+Secciones: `start shoot cover damage skip death touch run pwa`. Las pruebas de la 0.7
+(`e2e_v07.py`, `e2e_fullrun.py`) se retiraron porque recorrían escenas fuera del flujo
+activo; siguen en el historial de git.
 
-Helicóptero (intro) → **carretera de servicio** → **salón** → **dormitorio** → **patio** → **El Defensa** → fusil y salida.
+## Recorrido de la Fase 1
 
-| Escena | Qué enseña / qué pasa |
-| --- | --- |
-| Intro | 4 fotogramas con sonido y subtítulos. Saltarla lleva al mismo inicio jugable. |
-| Carretera (4 oleadas) | Apuntar, recargar (5 balas), cubrirse del lanzador y deslizar entre 3 coberturas. Globo amarillo: **cargador ampliado** (5 → 9). Escopeta en la oleada 4. |
-| Salón | Hacha junto a la chimenea. **Dos infectados mayores** (8 PV): se acercan, golpean y se apartan; sus golpes nunca coinciden. |
-| Dormitorio | El cadáver de la cama despierta, corre de lado a lado, **se agacha** (aviso) y **salta**: cúbrete tras la mesita y quedará aturdido. |
-| Patio (5 oleadas) | Globo rojo: **balas explosivas**. Infectados normales → **saltadores** → **escupidores** → combinación con cuervos (globo azul: suministros) → **jefe**. |
-| El Defensa | Avanza, baja el hombro y embiste. Cubierto en el impacto: se estrella y queda aturdido (más daño). Retrocede: ventana para disparar y recargar. Con media vida acelera (el aviso nunca baja de 0,9 s). |
-| Recompensa | Suelta un **fusil de asalto** (tócalo). Queda guardado. Tramo breve de prueba y botón «Salir de la misión». |
+Helicóptero (intro) → **coche abandonado** → *carrera* → **contenedor** → *el Coloso mueve el contenedor, huida* →
+**furgón volcado** → *carrera* → **murete frente a la tienda** → *carrera, escaparate, tienda, puerta trasera* → **umbral del almacén**.
 
-**Punto de control** al entrar en cada escena y **justo antes del jefe** (localStorage):
-guarda vida (mín. 60), puntos, armas, munición y mejoras de ese momento. Al morir,
-«Reintentar» restablece el encuentro; el menú ofrece «Continuar» tras recargar la página.
-El desbloqueo del fusil es permanente.
+| Punto | Oleadas | Enemigos | Qué enseña / qué pasa |
+| --- | --- | --- | --- |
+| 1 · Coche abandonado | 1–4 | A, B | Disparar tocando al objetivo, recargar, cubrirse y deslizar. Globo amarillo (oleada 3): **cargador ampliado** 5 → 9. |
+| 2 · Contenedor | 5–7 | A, B | **Escopeta** (oleada 5). Al despejar la 7, **el Coloso** sale de la niebla, agarra el contenedor y lo desplaza: huida obligatoria. No se le puede abatir ni bloquea el avance. |
+| 3 · Furgón volcado | 8–10 | A, B, D | **El lanzador**: recoge un ladrillo, echa el brazo atrás (aviso ≥ 1 s) y lo lanza; la cobertura lo para. **Hacha** (8), **balas explosivas** (9). |
+| 4 · Murete | 11–13 | A, B, C, D | El Coloso en combate (11 y 13), varios lanzadores, **suministros** (12). Tras la 13, carrera al escaparate. |
+| Umbral del almacén | — | — | Fin de fase y punto de control. **Fusil de asalto** junto a la puerta (tócalo) y botón «Terminar la fase». |
+
+Enemigos: **A** caminante, **B** corredor (zancadas y vaivén lateral amplio), **C** coloso
+(12 PV, golpe anunciado 1,1 s), **D** lanzador. Como mucho 4–5 vivos a la vez y un solo
+ataque anunciado cada vez. Las cantidades por oleada son las de
+`design/v0.8/OLEADAS_PROPUESTA.json` (una prueba unitaria lo comprueba).
+
+**Puntos de control** al llegar a cada cobertura y en el umbral del almacén
+(localStorage, guardado v2): vida (mín. 60), puntos, armas, munición y mejoras.
+«Reintentar» restablece el punto; el menú ofrece «Continuar» tras recargar.
+Un punto de control de la 0.7 (salón, patio…) se descarta al migrar; el fusil
+desbloqueado y las estadísticas se conservan.
+
+## Sin arma visible y sin mirilla
+
+No hay arma en primera persona, ni mirilla, ni cruz al disparar. El disparo sale
+**exactamente** donde tocas (sin desvío ni autoapuntado): en un infectado se ve un
+destello y la salpicadura en ese punto, su reacción de impacto y el sonido; en el
+escenario, chispa, agujero que se apaga en menos de medio segundo y salpicadura de
+agua y barro. Nada queda marcado en pantalla. El retroceso es una sacudida breve.
 
 ## Controles (un pulgar)
 
 | Acción | Móvil | Escritorio |
 | --- | --- | --- |
-| Disparar | Toque corto (se dispara al soltar, en el punto tocado) | Clic corto |
+| Disparar | Toque corto sobre el objetivo (se dispara al soltar, en el punto tocado) | Clic corto |
 | Cubrirse | Mantener pulsado (o tocar la cobertura de abajo) · soltar = asomarse | Mantener clic, botón derecho o `Espacio` |
-| Cambiar de cobertura | Deslizar a izquierda / derecha | Arrastrar o `A` / `D` |
+| Cambiar de posición | Deslizar a izquierda / derecha | Arrastrar o `A` / `D` |
 | Recargar | «Pulsa para recargar», botón ⟳ o cubrirse | `R` |
 | Cambiar de arma | Botón de arma | `Q` |
 | Cuchillo / hacha | Botón redondo · ⇄ alterna | `F` · `X` alterna |
+| Saltar una secuencia | Tocar la pantalla o «Saltar» | Clic |
 
 Los gestos se distinguen: un deslizamiento o una pulsación larga nunca disparan, y
-los botones del HUD capturan su toque. Un solo aviso principal cada vez (abajo,
-lejos de la mirilla): «Mantén pulsado para cubrirte» (primeros ataques y primeras
-embestidas del jefe), «Desliza a otra posición» (ácido), «Pulsa para recargar».
-La vibración está desactivada.
+los botones del HUD capturan su toque. Durante una carrera o secuencia no hay
+apariciones ni daño, la entrada no dispara y solo queda el botón «Saltar»; saltarla
+aplica igual su final (punto siguiente y punto de control).
 
-**Mirilla**: aparece en ~90 ms al asomarse. El cansancio (disparos seguidos,
-tiempo asomado) y las heridas la hacen oscilar de forma graduada (máx. ~34 px) y
-se recupera a cubierto. A la cabeza: triple daño (el casco del jefe amortigua).
+## Animación de los enemigos
 
-## Armas (`config.ts → weapons`)
-
-| | Pistola | Escopeta | Fusil | Cuchillo | Hacha |
-| --- | --- | --- | --- | --- | --- |
-| Cargador | 5 (9 con mejora) | 5 | 30 (ráfaga de 3) | — | — |
-| Daño | 1 / 3 cabeza (+onda explosiva) | 8 perdigones, caída por distancia | 1,3 / 3,4 | 2, corta embestidas | 5, alcanza a dos |
-
-## Enemigos nuevos
-
-- **Saltador**: postura agachada con anillo rojo antes de saltar; a cubierto se estrella.
-- **Escupidor**: escupitajo directo (anillo verde, lo para la cobertura) y bola en arco
-  (anillo amarillo con flecha: marca tu posición en el suelo y deja un charco; hay que deslizarse).
-- **Turnos de ataque**: solo un ataque anunciado a la vez y 0,65 s de margen entre uno y otro;
-  los golpes cuerpo a cuerpo de distintos infectados se separan 0,7 s y queda marcado quién golpea.
+Cada tipo tiene seis poses recortadas de la lámina (`tools/prepare_v08_enemies.py`):
+mismo lienzo por tipo, pies anclados y escala común. Estados por tiempo (no por
+fotogramas): reposo, ciclo de avance (dos pasos alternos con la pose de reposo como
+paso intermedio y fundido cruzado corto), anticipación (se echa atrás y se tiñe),
+ataque (el daño se aplica una vez, al entrar en la pose), impacto y caída (visible
+1–1,4 s antes de retirarlo). El lanzador: avanza con el ladrillo, se planta, prepara,
+lanza (el ladrillo vuela separado de su cuerpo) y recoge otro; su impacto es
+procedural (retroceso y destello) porque la lámina no trae esa pose. Las cajas de
+impacto (cuerpo y cabeza) se miden **por pose** sobre la silueta
+(`src/game/data/enemyFrames.ts`). Las figuras fijas de la 0.7 quedan como respaldo.
 
 ## Estructura
 
 ```
-src/app/                    Next.js: layout, página, manifiesto PWA
-src/components/             Interfaz (React): título, intro, HUD y controles, pausa, fin
 src/game/
-  createGame.ts             Crea/destruye Phaser; controlador para la interfaz
-  bridge.ts                 Eventos y órdenes tipados juego ⇄ interfaz
-  config.ts                 Valores ajustables (armas, enemigos, embestida, perspectiva…)
-  mission.ts                Misión 1: escenas (carretera, salón, dormitorio, patio) y oleadas guionizadas
-  scenes/                   BootScene (carga), IntroScene (cinemática), PlayScene (misión)
-  entities/                 Infected, Leaper (saltador y cadáver), Boss, Crow, AcidLob, WeaponView, Pickup…
-  systems/                  Lógica pura y probada: armas, gestos, mirilla, turnos de ataque,
-                            guardado, globos, combate, cobertura, perspectiva
-  audio/Sfx.ts              Sonido sintetizado con Web Audio (canal propio para la intro)
-public/assets/              Fondo de misión, fotogramas de intro y embestida, sprites
-tools/                      Scripts que generan los recursos desde Imagenes/
-tests/                      Pruebas unitarias (node --test): 41
-scripts/e2e_*.py            Partidas automatizadas con Playwright
+  mission.ts                Tipos y consultas de la misión (flujo activo: 4 puntos, 13 oleadas)
+  data/route.ts             Puntos de cobertura y oleadas de la Fase 1
+  data/sequences.ts         Carreras T01–T04 y escena del Coloso (planos, tiempos, sonidos)
+  data/animations.ts        Poses y tiempos por estado de A/B/C/D
+  data/enemyFrames.ts       Lienzos y cajas de impacto por pose (generado)
+  data/sceneLayers.ts       Posición de las capas de oclusión (generado)
+  data/legacyStages.ts      Escenas de la 0.7 (casa rural, patio, jefe): archivadas, fuera del flujo
+  scenes/SequencePlayer.ts  Reproduce las secuencias (cámara, balanceo, fundidos con movimiento)
+  scenes/PlayScene.ts       La partida
+  entities/Infected.ts      Infectado con animación por poses (y respaldo 0.7)
+  systems/                  Lógica pura y probada: armas, gestos, turnos, guardado v2, perspectiva…
+design/v0.8/                Paquete de diseño de la 0.8 (instrucciones, láminas, recortes, oleadas)
+public/assets/v08/          Recursos preparados de la 0.8 (fondos, oclusión, coberturas, poses)
+tools/prepare_v08_*.py      Preparación reproducible de esos recursos
+tests/                      Pruebas unitarias (node --test)
+scripts/e2e_v08.py          Partidas automatizadas con Playwright
 ```
 
-## Recursos
+## Recursos de la 0.8
 
-Los originales de `Imagenes/` no se modifican.
+Origen: `design/v0.8/` (bocetos de láminas: no se publican tal cual).
 
-- `tools/make_intro.py` recorta los 4 paneles del helicóptero a 720×1280.
-- `tools/make_mission_bg.py` borra la silueta del panel 4 con `cv2.inpaint` (OpenCV).
-- `tools/make_lunge.py` recorta los 3 paneles de la embestida.
-- `tools/make_sprites.py` y `tools/make_cover.py` recortan los infectados y la barrera con rembg.
-- `tools/make_icons.py` genera los iconos PWA.
-- `tools/make_patio_assets.py` recorta mayor, saltador, cuervo y globos de sus láminas.
-- `tools/make_house_assets.py` modela salón y dormitorio con la cámara del juego y texturas de la lámina de la puerta; genera coberturas, escupidor, el jefe (a partir del infectado mayor) y las armas en primera persona.
+- `tools/prepare_v08_enemies.py` segmenta la lámina de 24 poses completa con rembg
+  (los recortes de 256 px cortan manos y caídas), limpia el halo gris, ancla los pies,
+  amplía ×2 con enfoque suave, separa el ladrillo del lanzador y mide las cajas por pose.
+- `tools/prepare_v08_scenes.py` encuadra cada escenario en 720×1280 sin estirar,
+  recorta el objeto de cobertura con máscara (rembg para el contenedor; polígonos
+  para coche, furgón y murete) como **capa de oclusión** en su sitio y como cobertura
+  en primer plano, y genera el fondo sin contenedor para la escena del Coloso.
+
+## Limitaciones conocidas (0.8)
+
+- **Resolución del arte**: los escenarios vienen a 333×760 y las poses a ~230 px de
+  alto. Se amplían ×2,2 y ×2: en pantallas grandes se ven blandos. Ampliar no añade
+  detalle; hace falta arte de mayor resolución para la versión final.
+- **Secuencias**: el paquete no trae fotogramas intermedios ni vídeo. Las carreras se
+  componen con los fondos de cada punto (avance de cámara, balanceo, fundidos con
+  desplazamiento, lluvia, pasos, respiración, cristales). El Coloso «agarra» el
+  contenedor con su pose de golpe; el hueco que deja se rellena por difusión y queda
+  tapado por el movimiento y la sacudida. Es una solución provisional.
+- **Lanzador**: sin pose de impacto propia (reacción procedural).
+- La oclusión tapa a los infectados a más de ~3,8 m que pasan por detrás del objeto;
+  los caminos de aparición de cada punto los llevan por el asfalto libre.
 
 ## Créditos
 
-- Arte de concepto (las tres láminas de `Imagenes/`): proporcionado por el autor del proyecto.
+- Arte de concepto y bocetos de la 0.8: proporcionados por el autor del proyecto.
 - Herramientas de preparación (no se distribuyen con el juego):
   [rembg](https://github.com/danielgatis/rembg) (MIT) con el modelo IS-Net `isnet-general-use`
-  (Apache-2.0); [OpenCV](https://opencv.org) (Apache-2.0) para el inpainting.
+  (Apache-2.0); [OpenCV](https://opencv.org) (Apache-2.0).
 - Fuentes: Big Shoulders e IBM Plex Mono (SIL Open Font License), servidas con `next/font`.
 - Motor: [Phaser](https://phaser.io) (MIT). Todo el audio se sintetiza en tiempo real.
 
-## Pendiente
+## Siguiente
 
-- Arte definitivo del salón, el dormitorio, el jefe y las armas (ahora generados con `tools/make_house_assets.py` a partir de las láminas).
-
-- Probar en un teléfono real (todo lo táctil se ha comprobado con emulación Pixel 7).
-- Voz real para la radio: ahora es estática sintetizada con subtítulos.
-- Fatiga y mirilla inestable, y ampliar cobertura y avance, en próximas iteraciones.
+Ruta general: carretera → **almacén** → bosque → pueblo → carretera/autopista → ciudad.

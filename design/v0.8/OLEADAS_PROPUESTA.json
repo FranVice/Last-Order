@@ -1,0 +1,136 @@
+{
+  "note": "Configuración orientativa, no esquema nativo del motor. El Coloso guionizado de oleada 7 no cuenta para despejar enemigos.",
+  "waves": [
+    {
+      "wave": 1,
+      "cover": 1,
+      "enemies": {
+        "A": 2,
+        "B": 0,
+        "C": 0,
+        "D": 0
+      }
+    },
+    {
+      "wave": 2,
+      "cover": 1,
+      "enemies": {
+        "A": 3,
+        "B": 1,
+        "C": 0,
+        "D": 0
+      }
+    },
+    {
+      "wave": 3,
+      "cover": 1,
+      "enemies": {
+        "A": 4,
+        "B": 2,
+        "C": 0,
+        "D": 0
+      }
+    },
+    {
+      "wave": 4,
+      "cover": 1,
+      "enemies": {
+        "A": 5,
+        "B": 3,
+        "C": 0,
+        "D": 0
+      }
+    },
+    {
+      "wave": 5,
+      "cover": 2,
+      "enemies": {
+        "A": 4,
+        "B": 3,
+        "C": 0,
+        "D": 0
+      }
+    },
+    {
+      "wave": 6,
+      "cover": 2,
+      "enemies": {
+        "A": 5,
+        "B": 4,
+        "C": 0,
+        "D": 0
+      }
+    },
+    {
+      "wave": 7,
+      "cover": 2,
+      "enemies": {
+        "A": 4,
+        "B": 3,
+        "C": 0,
+        "D": 0
+      },
+      "event": "scripted_colossus_moves_container"
+    },
+    {
+      "wave": 8,
+      "cover": 3,
+      "enemies": {
+        "A": 3,
+        "B": 2,
+        "C": 0,
+        "D": 1
+      }
+    },
+    {
+      "wave": 9,
+      "cover": 3,
+      "enemies": {
+        "A": 4,
+        "B": 3,
+        "C": 0,
+        "D": 2
+      }
+    },
+    {
+      "wave": 10,
+      "cover": 3,
+      "enemies": {
+        "A": 5,
+        "B": 4,
+        "C": 0,
+        "D": 2
+      }
+    },
+    {
+      "wave": 11,
+      "cover": 4,
+      "enemies": {
+        "A": 4,
+        "B": 3,
+        "C": 1,
+        "D": 1
+      }
+    },
+    {
+      "wave": 12,
+      "cover": 4,
+      "enemies": {
+        "A": 5,
+        "B": 4,
+        "C": 0,
+        "D": 3
+      }
+    },
+    {
+      "wave": 13,
+      "cover": 4,
+      "enemies": {
+        "A": 6,
+        "B": 4,
+        "C": 1,
+        "D": 2
+      }
+    }
+  ]
+}

@@ -264,6 +264,7 @@ export function GameShell() {
               onReload={() => ctrlRef.current?.reload()}
               onSwitch={() => ctrlRef.current?.switchWeapon()}
               onExit={() => ctrlRef.current?.exitMission()}
+              onSkip={() => ctrlRef.current?.skipCinematic()}
               waveBanner={waveBanner}
               stageCard={stageCard}
               unlock={unlock}

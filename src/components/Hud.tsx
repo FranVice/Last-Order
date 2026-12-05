@@ -11,6 +11,7 @@ interface Props {
   onToggleCover: () => void;
   onSwitch: () => void;
   onExit: () => void;
+  onSkip: () => void;
   waveBanner: { title: string; sub: string; key: number } | null;
   stageCard: { title: string; text: string; index: number; total: number; key: number } | null;
   unlock: { title: string; text: string; key: number } | null;
@@ -73,7 +74,9 @@ function Pips({ mag, magazine }: { mag: number; magazine: number }) {
  * juego (pointer-events: none); solo los botones los capturan, así que pulsar
  * el HUD nunca dispara. Controles en la franja inferior, al alcance del pulgar:
  * arma, cobertura y recarga a la izquierda; cuerpo a cuerpo a la derecha.
- * Un único aviso principal cada vez (abajo, lejos de la mirilla).
+ * Un único aviso principal cada vez (abajo, lejos de donde se apunta). Sin mirilla:
+ * se dispara tocando directamente al objetivo.
+ * Durante una secuencia cinematográfica solo queda el botón «Saltar».
  */
 export function Hud(p: Props) {
   const { hud, hitKey, muted } = p;
@@ -98,7 +101,7 @@ export function Hud(p: Props) {
           <div className="hud-label">{hud?.stageTitle ?? '—'}</div>
           <div className="hud-value small">
             {hud ? `${hud.stageIndex + 1}/${hud.stageCount}` : '—'}
-            {hud && hud.totalWaves > 1 ? <span className="hud-of"> · oleada {hud.wave}/{hud.totalWaves}</span> : null}
+            {hud && hud.globalWaves > 1 && !hud.finale ? <span className="hud-of"> · oleada {hud.globalWave}/{hud.globalWaves}</span> : null}
           </div>
         </div>
         <div key={`hp-${hitKey}`} className={`health${hitKey ? ' hit' : ''}`} role="meter" aria-label="Salud" aria-valuemin={0} aria-valuemax={max} aria-valuenow={hp}>
@@ -137,7 +140,7 @@ export function Hud(p: Props) {
         </div>
       ) : null}
 
-      <div className="position-tag" aria-label={`Cobertura: ${hud?.coverName ?? ''}`}>
+      <div className="position-tag" hidden={!!hud?.cinematic} aria-label={`Cobertura: ${hud?.coverName ?? ''}`}>
         {lanes > 1 ? Array.from({ length: lanes }, (_, i) => <span key={i} className={i === hud?.lane ? 'done' : ''} />) : null}
         <em>{hud?.coverName}</em>
       </div>
@@ -168,7 +171,7 @@ export function Hud(p: Props) {
 
       {hud?.exitReady ? (
         <button type="button" className="exit-btn interactive" onClick={p.onExit}>
-          Salir de la misión
+          {hud.finale ? 'Terminar la fase' : 'Salir de la misión'}
           <svg viewBox="0 0 24 24" aria-hidden>
             <path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
@@ -193,7 +196,16 @@ export function Hud(p: Props) {
         </p>
       ) : null}
 
-      <div className="prompt-slot">
+      {hud?.cinematic ? (
+        <button type="button" className="cine-skip interactive" onClick={p.onSkip} aria-label="Saltar la secuencia">
+          Saltar
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path d="M5 5l7 7-7 7M13 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      ) : null}
+
+      <div className="prompt-slot" hidden={!!hud?.cinematic}>
         {prompt === 'cover' ? (
           <div className="prompt cover" role="alert">
             <svg viewBox="0 0 24 24" aria-hidden>
@@ -222,7 +234,7 @@ export function Hud(p: Props) {
         ) : null}
       </div>
 
-      <div className="controls">
+      <div className="controls" hidden={!!hud?.cinematic}>
         <div className="controls-left">
           <button type="button" className="weapon-btn interactive" onClick={p.onSwitch} aria-label={`Arma: ${LABEL[gun]}, ${ammo.mag} de ${ammo.magazine} en el cargador, ${ammo.reserve} de reserva.${otherAmmo ? ` Cambiar a ${LABEL[other]}` : ''}`}>
             <span className="weapon-head">

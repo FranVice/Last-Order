@@ -1,14 +1,26 @@
 /* Service worker de Last Order: juego disponible sin conexión tras la primera visita.
  * - Recursos estáticos con huella (/_next/static, /assets, /icons): primero caché.
  * - Navegación: primero red; si no hay conexión, la última página guardada. */
-const VERSION = 'lo-v0.7.0';
+const VERSION = 'lo-v0.8.0';
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
+// Lo que carga el juego en la 0.8 (Fase 1). Al cambiar VERSION se borran las cachés anteriores.
+const POINTS = ['car', 'container', 'van', 'wall'];
+const POSES = {
+  walker: ['idle', 'stepL', 'stepR', 'attack', 'hit', 'fall'],
+  runner: ['idle', 'stepL', 'stepR', 'attack', 'hit', 'fall'],
+  brute: ['idle', 'stepL', 'stepR', 'attack', 'hit', 'fall'],
+  thrower: ['idle', 'pickup', 'approach', 'windup', 'throw', 'fall'],
+};
 const PRECACHE = [
   '/',
   '/manifest.webmanifest',
-  '/assets/bg-mission.jpg',
-  '/assets/bg-patio.jpg',
+  ...POINTS.flatMap((p) => [`/assets/v08/scenes/${p}-bg.jpg`, `/assets/v08/scenes/${p}-occ.png`, `/assets/v08/scenes/${p}-cover.png`]),
+  '/assets/v08/scenes/container-clean.jpg',
+  '/assets/v08/scenes/shop.jpg',
+  '/assets/v08/scenes/warehouse.jpg',
+  ...Object.entries(POSES).flatMap(([k, ps]) => ps.map((p) => `/assets/v08/enemies/${k}-${p}.png`)),
+  '/assets/v08/enemies/brick.png',
   '/assets/lunge-prep.jpg',
   '/assets/lunge-hit.jpg',
   '/assets/lunge-recover.jpg',
@@ -21,19 +33,10 @@ const PRECACHE = [
   '/assets/infected-runner.png',
   '/assets/infected-brute.png',
   '/assets/cover-barrier.png',
-  '/assets/bg-salon.jpg',
-  '/assets/bg-bedroom.jpg',
-  '/assets/cover-sofa.png',
-  '/assets/cover-nightstand.png',
-  '/assets/cover-wall.png',
-  '/assets/infected-spitter.png',
-  '/assets/boss-linebacker.png',
-  '/assets/fp-pistol.png',
-  '/assets/fp-shotgun.png',
-  '/assets/fp-rifle.png',
-  '/assets/fp-knife.png',
-  '/assets/fp-axe.png',
   '/assets/pickup-rifle.png',
+  '/assets/balloon-smg.png',
+  '/assets/balloon-damage.png',
+  '/assets/balloon-ammo.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
 ];

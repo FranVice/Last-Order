@@ -115,6 +115,9 @@ export function createGame(parent: HTMLElement): GameController {
     shiftLane(dir) {
       play()?.shiftLane(dir);
     },
+    skipCinematic() {
+      play()?.skipCinematic();
+    },
     exitMission() {
       play()?.exitMission();
     },
@@ -149,6 +152,8 @@ export function createGame(parent: HTMLElement): GameController {
       holdWaves: (hold = true) => play()?.debugHoldWaves(hold),
       ammo: (mag: number, reserve: number) => play()?.debugAmmo(mag, reserve),
       stage: (id: StageId, wave = 0) => play()?.debugStage(id, wave),
+      sequence: (id: 'T01' | 'T02' | 'T03' | 'T04') => play()?.debugSequence(id),
+      skip: () => play()?.skipCinematic(),
       hp: (n: number) => play()?.debugHp(n),
       bossHp: (n: number) => play()?.debugBossHp(n),
       save: () => loadSave(),

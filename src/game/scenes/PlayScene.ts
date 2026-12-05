@@ -9,7 +9,6 @@ import { Boss } from '../entities/Boss';
 import { Projectile } from '../entities/Projectile';
 import { AcidLob, AcidPuddle, LOB_GROUND_Y, laneScreenX } from '../entities/AcidLob';
 import { RewardBalloon } from '../entities/RewardBalloon';
-import { WeaponView } from '../entities/WeaponView';
 import { Pickup } from '../entities/Pickup';
 import type { EnemyCtx } from '../entities/types';
 import { claim, createRewardTrack, offer, pendingRetry, stepBalloon, type Reward, type RewardTrack } from '../systems/rewards';
@@ -47,11 +46,12 @@ import {
   upgradeExplosive,
   type Arsenal,
 } from '../systems/weapons';
-import { addShotFatigue, createAim, recoverAim, swayAmplitude, swayOffset, type AimState } from '../systems/aim';
 import { beginGesture, endGesture, moveGesture, tickGesture, type Gesture, type GestureEvent } from '../systems/gesture';
 import { createDirector, meleeAllowed, noteMelee, releaseTurn, requestTurn, type Director } from '../systems/director';
 import { clearCheckpoint, loadSave, recordBossDefeat, recordCompletion, saveCheckpoint, unlockRifle, type Checkpoint } from '../systems/save';
-import { BOSS_WAVE, MISSION, STAGES, getStage, nextStage, stageIndex, type MissionSpawn, type StageDef, type StageId } from '../mission';
+import { BOSS_WAVE, MISSION, STAGES, TOTAL_WAVES, getStage, globalWave, isRouteStage, nextStage, stageIndex, type MissionSpawn, type StageDef, type StageId } from '../mission';
+import { SEQUENCES, sequenceFrom, type SequenceDef, type SequenceId } from '../data/sequences';
+import { SequencePlayer } from './SequencePlayer';
 import { groundDistanceAt, project, setCameraX, setView } from '../systems/perspective';
 
 type Phase = 'idle' | 'break' | 'spawning' | 'moving' | 'reward' | 'over';
@@ -65,7 +65,10 @@ const WC = GAME_CONFIG.weapons;
 const LG = GAME_CONFIG.lunge;
 const LN = GAME_CONFIG.lanes;
 const SP = GAME_CONFIG.spitter;
-const AIM = GAME_CONFIG.aim;
+/** Profundidad de la capa de oclusión: tapa a los infectados a más de ~3,8 m (los que pasan por detrás del objeto). */
+const OCC_DEPTH = 962;
+/** Tras empezar una secuencia, un toque la salta solo pasado este tiempo (el último disparo no la salta). */
+const SKIP_ARM_MS = 500;
 /** Escala de la cobertura a cubierto (está mucho más cerca de los ojos). */
 const COVER_SCALE = 1.9;
 /** Tras empezar la partida, se ignora la entrada un instante (el toque que cerró la intro no dispara). */
@@ -100,13 +103,10 @@ export class PlayScene extends Phaser.Scene {
   private player: PlayerState = { hp: GAME_CONFIG.player.maxHp, lastHurtAt: -Infinity };
   private cover: CoverState = { held: false, t: 0 };
   private arsenal: Arsenal = createArsenal();
-  private aim: AimState = createAim();
   private director: Director = createDirector();
   /** Quién mantiene la cobertura: id de puntero, 'key', 'button' o null. */
   private coverOwner: number | 'key' | 'button' | null = null;
   private gestures = new Map<number, Gesture>();
-  private aimPoint = { x: W / 2, y: H * 0.5 };
-  private crossAlpha = 0;
   private lane = 0;
   private laneSwitchUntil = 0;
   private camX = 0;
@@ -158,7 +158,6 @@ export class PlayScene extends Phaser.Scene {
   private rain!: Phaser.GameObjects.Particles.ParticleEmitter;
   private lampGlow!: Phaser.GameObjects.Image;
   private hurtVignette!: Phaser.GameObjects.Image;
-  private flash!: Phaser.GameObjects.Image;
   private blood!: Phaser.GameObjects.Particles.ParticleEmitter;
   private dust!: Phaser.GameObjects.Particles.ParticleEmitter;
   private debris!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -169,8 +168,12 @@ export class PlayScene extends Phaser.Scene {
   private lungePrep!: Phaser.GameObjects.Image;
   private lungeHit!: Phaser.GameObjects.Image;
   private lungeRecover!: Phaser.GameObjects.Image;
-  private crosshair!: Phaser.GameObjects.Graphics;
-  private weapon!: WeaponView;
+  /** Capa de oclusión del punto: el objeto de cobertura en su sitio, por delante de los infectados lejanos. */
+  private occ!: Phaser.GameObjects.Image;
+  /** Carreras y secuencias cinematográficas entre puntos. */
+  private seq!: SequencePlayer;
+  /** Fin de fase: umbral del almacén, fusil y salida. */
+  private finale = false;
   private blackout!: Phaser.GameObjects.Rectangle;
 
   constructor() {
@@ -204,11 +207,8 @@ export class PlayScene extends Phaser.Scene {
     this.arsenal = this.resumeFrom ? restoreArsenal(this.resumeFrom.arsenal) : createArsenal();
     // El fusil desbloqueado queda en el arsenal para siempre (con algo de munición).
     if (loadSave().unlocks.rifle && !this.arsenal.unlocked.rifle) unlockGun(this.arsenal, 'rifle', 0, false);
-    this.aim = createAim();
     this.director = createDirector();
     this.coverOwner = null;
-    this.aimPoint = { x: W / 2, y: H * 0.5 };
-    this.crossAlpha = 0;
     this.lane = Math.floor((this.stage.lanes - 1) / 2);
     this.laneSwitchUntil = 0;
     this.camX = 0;
@@ -234,6 +234,7 @@ export class PlayScene extends Phaser.Scene {
     this.rifleCollected = false;
     this.exitReady = false;
     this.completed = false;
+    this.finale = false;
     this.registry.set('autostart', !!data?.autostart);
   }
 
@@ -330,8 +331,8 @@ export class PlayScene extends Phaser.Scene {
     this.coverDim = this.add.rectangle(W / 2, H / 2, W, H, 0x05070a, 0).setDepth(1520).setScrollFactor(0);
     this.barrier = this.add.image(W / 2, H + 30, 'cover').setOrigin(0.5, 0).setDepth(1550).setScrollFactor(0);
     this.barrierBase = this.add.rectangle(W / 2, H, W * 2, 10, 0x1d1c1a).setOrigin(0.5, 0).setDepth(1549).setScrollFactor(0);
-    this.weapon = new WeaponView(this);
-    this.crosshair = this.add.graphics().setDepth(1590);
+    // 0.8: sin arma visible ni mirilla. El disparo se ve en el punto alcanzado (impacto, partículas, reacción y sonido).
+    this.occ = this.add.image(0, 0, 'dot').setOrigin(0, 0).setDepth(OCC_DEPTH).setVisible(false);
 
     // Ataque físico en primera persona: tres capas que nunca se superponen dos veces.
     const full = (key: string, depth: number) => this.add.image(W / 2, H / 2, key).setDisplaySize(W, H).setDepth(depth).setAlpha(0).setScrollFactor(0);
@@ -341,8 +342,18 @@ export class PlayScene extends Phaser.Scene {
 
     this.add.image(W / 2, H / 2, 'vignette-dark').setDisplaySize(W, H).setDepth(1600).setScrollFactor(0);
     this.hurtVignette = this.add.image(W / 2, H / 2, 'vignette-red').setDisplaySize(W, H).setDepth(1700).setAlpha(0).setScrollFactor(0);
-    this.flash = this.add.image(W / 2, H + 40, 'flash').setDepth(1650).setAlpha(0).setBlendMode(Phaser.BlendModes.ADD).setScale(1.6, 1.2).setScrollFactor(0);
     this.blackout = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0).setDepth(1900).setScrollFactor(0);
+    this.seq = new SequencePlayer({
+      scene: this,
+      sfx: this.sfx,
+      stageByBg: (bg) => STAGES.find((st) => st.bg === bg),
+      subtitle: (text, ms = 2400) => this.events$.emit('subtitle', text ? { text, ms } : null),
+      setRain: (on) => this.rain.setVisible(on),
+      setCoverShown: (v) => {
+        this.tweens.killTweensOf(this);
+        this.tweens.add({ targets: this, barrierShown: v, duration: 380, ease: 'Quad.easeOut', onUpdate: () => this.layoutCover() });
+      },
+    });
     this.applyStage(this.stage);
     this.layoutCover();
 
@@ -397,7 +408,7 @@ export class PlayScene extends Phaser.Scene {
       this.balloon = null;
       this.pickup?.destroy();
       this.pickup = null;
-      this.weapon.destroy();
+      this.seq.destroy();
       resetActions(this.arsenal);
       setCameraX(0);
       this.sfx.stopAmbient();
@@ -432,9 +443,11 @@ export class PlayScene extends Phaser.Scene {
     this.inputArmedAt = this.elapsed + INPUT_ARM_MS;
     // La cobertura sube a su sitio: el jugador toma posición.
     this.tweens.add({ targets: this, barrierShown: 1, duration: 520, ease: 'Quad.easeOut', onUpdate: () => this.layoutCover() });
-    this.tweens.add({ targets: this.weapon, lowered: 0, duration: 420, delay: 200, ease: 'Quad.easeOut' });
     const from = this.resumeFrom;
-    if (from) {
+    if (from && from.wave >= this.stage.waves.length && !nextStage(this.stage.id)) {
+      // Punto de control del fin de fase: directamente al umbral del almacén.
+      this.startFinale(true);
+    } else if (from) {
       this.waveIdx = from.wave - 1;
       this.events$.emit('stage', { title: this.stage.title, text: `Punto de control: ${from.label}.`, index: stageIndex(this.stage.id), total: STAGES.length });
       this.phase = 'break';
@@ -473,13 +486,18 @@ export class PlayScene extends Phaser.Scene {
     this.barrier.setTexture(stage.cover).setFlipX(false).setTint(0xffffff);
     this.barrier.setDisplaySize(W, (W / this.barrier.width) * this.barrier.height);
     const amber = stage.id === 'salon' || stage.id === 'bedroom';
-    this.weapon.setTint(stage.id === 'salon' ? 0xf2d2b0 : stage.id === 'bedroom' ? 0xc8c8dc : stage.id === 'patio' ? 0xc0c8d8 : 0xd8d4cc);
-    // Luz ámbar de la lámpara / de la puerta.
-    const glow = stage.id === 'salon' ? { x: 360, y: 300, s: 3.2, a: 0.32 } : stage.id === 'bedroom' ? { x: 210, y: 520, s: 1.6, a: 0.22 } : stage.id === 'patio' ? { x: 282, y: 545, s: 1.5, a: 0.4 } : null;
+    // Luz ámbar de la farola / del escaparate / de la lámpara.
+    const glow = stage.glow ?? (stage.id === 'salon' ? { x: 360, y: 300, s: 3.2, a: 0.32 } : stage.id === 'bedroom' ? { x: 210, y: 520, s: 1.6, a: 0.22 } : stage.id === 'patio' ? { x: 282, y: 545, s: 1.5, a: 0.4 } : null);
     if (glow) this.lampGlow.setPosition(glow.x, glow.y).setScale(glow.s, glow.s * 0.8).setTint(0xffa040).setAlpha(glow.a);
     else this.lampGlow.setAlpha(0);
     this.lampGlow.setData('base', glow?.a ?? 0);
+    this.lampGlow.setData('x', glow?.x ?? 0);
     void amber;
+    // Capa de oclusión: el objeto de cobertura recortado, en su sitio del fondo.
+    const oc = stage.occluder;
+    if (oc && this.textures.exists(oc.key)) this.occ.setTexture(oc.key).setVisible(true).setData('ox', oc.x).setData('oy', oc.y);
+    else this.occ.setVisible(false);
+    this.bg.clearTint();
     this.lane = Math.floor((stage.lanes - 1) / 2);
     this.camX = this.laneMeters(this.lane);
     this.applyCamera();
@@ -494,7 +512,14 @@ export class PlayScene extends Phaser.Scene {
     const v = this.stage.view ?? {};
     const vx = v.vanishX ?? GAME_CONFIG.view.vanishX;
     this.bg.setX(vx - this.camX * BG_PARALLAX);
-    this.lampGlow.setX((this.stage.id === 'salon' ? 360 : this.stage.id === 'bedroom' ? 210 : 282) - this.camX * BG_PARALLAX);
+    this.lampGlow.setX(((this.lampGlow.getData('x') as number) || 282) - this.camX * BG_PARALLAX);
+    if (this.occ.visible) {
+      // Misma transformación que el fondo: un punto (tx, ty) de la textura va a bg + (t − fuga)·escala.
+      const vy = v.horizonY ?? GAME_CONFIG.view.horizonY;
+      const sx = this.bg.scaleX;
+      const sy = this.bg.scaleY;
+      this.occ.setScale(sx, sy).setPosition(this.bg.x + ((this.occ.getData('ox') as number) - vx) * sx, vy + ((this.occ.getData('oy') as number) - vy) * sy);
+    }
   }
 
   /** Guarda el punto de control con el estado actual (al entrar en una escena o antes del jefe). */
@@ -532,9 +557,12 @@ export class PlayScene extends Phaser.Scene {
     this.queue = def.spawns.map((s) => ({ ...s }));
     this.nextSpawnAt = this.elapsed + (this.queue[0]?.delayMs ?? 0);
     this.phase = 'spawning';
-    if (this.waveIdx > 0 || this.stage.id !== 'road') this.sfx.waveStart();
-    const title = def.banner ?? (this.stage.waves.length > 1 ? `Oleada ${this.waveIdx + 1}` : this.stage.title);
-    const sub = def.boss ? 'Primer jefe' : this.waveIdx === 0 ? this.stage.title : this.waveIdx === this.stage.waves.length - 1 ? 'Última oleada' : `${this.stage.title} · ${this.waveIdx + 1}/${this.stage.waves.length}`;
+    const opening = this.waveIdx === 0 && stageIndex(this.stage.id) === 0;
+    if (!opening) this.sfx.waveStart();
+    const route = isRouteStage(this.stage.id);
+    const g = globalWave(this.stage.id, this.waveIdx);
+    const title = def.banner ?? (route ? `Oleada ${g}` : this.stage.waves.length > 1 ? `Oleada ${this.waveIdx + 1}` : this.stage.title);
+    const sub = def.boss ? 'Primer jefe' : route ? `${this.stage.title} · ${g}/${TOTAL_WAVES}` : this.waveIdx === 0 ? this.stage.title : this.waveIdx === this.stage.waves.length - 1 ? 'Última oleada' : `${this.stage.title} · ${this.waveIdx + 1}/${this.stage.waves.length}`;
     this.events$.emit('wave', { title, sub });
     if (def.grant === 'shotgun' && unlockGun(this.arsenal, 'shotgun', this.elapsed, false)) {
       this.sfx.weaponPickup();
@@ -548,7 +576,7 @@ export class PlayScene extends Phaser.Scene {
     const reward = def.balloon ?? pendingRetry(this.rewards);
     if (reward && !this.rewards.claimed.includes(reward)) this.time.delayedCall(1800, () => this.launchBalloon(reward));
     // El primer infectado ya está en la carretera desde el primer instante.
-    if (this.stage.id === 'road' && this.waveIdx === 0) this.spawnDue();
+    if (opening) this.spawnDue();
     if (def.boss) {
       this.sfx.bossRoar();
       this.cameras.main.shake(500, 0.006);
@@ -557,9 +585,11 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private spawnDue(): void {
-    while (this.queue.length && this.elapsed >= this.nextSpawnAt && this.aliveCount() < GAME_CONFIG.waves.maxAlive) {
+    const maxAlive = this.stage.maxAlive ?? GAME_CONFIG.waves.maxAlive;
+    while (this.queue.length && this.elapsed >= this.nextSpawnAt && this.aliveCount() < maxAlive) {
+      // Con dos lanzadores vivos, el siguiente espera su turno (no se cambia de tipo: la oleada es la diseñada).
+      if (this.queue[0].kind === 'thrower' && this.countKind('thrower') >= GAME_CONFIG.waves.maxThrowers) break;
       const order = this.queue.shift()!;
-      if (order.kind === 'thrower' && this.countKind('thrower') >= GAME_CONFIG.waves.maxThrowers) order.kind = 'walker';
       this.spawn(order);
       this.nextSpawnAt = this.elapsed + (this.queue[0]?.delayMs ?? 0);
     }
@@ -579,10 +609,6 @@ export class PlayScene extends Phaser.Scene {
     this.updateGestures(now);
     stepCover(this.cover, dt);
     this.layoutCover();
-    recoverAim(this.aim, dt, this.cover.t > 0.5);
-    const sway = swayOffset(this.aim, this.player.hp, now);
-    this.weapon.update(dt, this.cover.t, this.arsenal.reload ? 1 - (this.arsenal.reload.endsAt - now) / gunSpec(this.arsenal.reload.gun).reloadMs : null, sway, now);
-    this.drawCrosshair(sway, dt);
     if (this.phase === 'moving') return;
 
     // A cubierto con el cargador incompleto se recarga solo (respeta la reserva).
@@ -711,8 +737,99 @@ export class PlayScene extends Phaser.Scene {
       this.startWave();
       return;
     }
+    const seq = isRouteStage(this.stage.id) ? sequenceFrom(this.stage.id) : null;
+    if (seq) {
+      this.playSequence(seq);
+      return;
+    }
     const next = nextStage(this.stage.id);
     if (next) this.goToStage(next);
+  }
+
+  /**
+   * Carrera / secuencia entre puntos: sin apariciones, sin daño, sin disparos.
+   * Al terminar (o al saltarla) se entra en el punto siguiente con su punto de
+   * control, conservando vida, munición y mejoras; tras T04, fin de fase.
+   */
+  private playSequence(def: SequenceDef): void {
+    if (this.seq.active || this.phase === 'over') return;
+    this.phase = 'moving';
+    this.releaseCover();
+    this.gestures.clear();
+    this.clearField();
+    this.balloon?.destroy();
+    this.balloon = null;
+    this.rewards.balloon = null;
+    this.clearOverlays();
+    this.tweens.killTweensOf(this);
+    this.tweens.add({ targets: this, barrierShown: 0, duration: 320, ease: 'Quad.easeIn', onUpdate: () => this.layoutCover() });
+    this.seq.play(def, () => this.endSequence(def));
+    this.emitHud(true);
+  }
+
+  private endSequence(def: SequenceDef): void {
+    if (this.phase === 'over') return;
+    this.cover = { held: false, t: 0 };
+    if (!def.to) {
+      this.startFinale(false);
+      return;
+    }
+    const next = getStage(def.to);
+    this.applyStage(next);
+    // El plano de llegada termina con la cámara centrada: se parte de ahí y se desliza a la posición inicial.
+    const target = this.camX;
+    this.camX = 0;
+    this.applyCamera();
+    if (target !== 0) {
+      const prog = { k: 0 };
+      this.tweens.add({ targets: prog, k: 1, duration: 520, delay: 160, ease: 'Sine.InOut', onUpdate: () => { this.camX = target * prog.k; this.applyCamera(); } });
+    }
+    this.waveIdx = -1;
+    this.tweens.killTweensOf(this);
+    this.barrierShown = 1;
+    this.layoutCover();
+    this.saveCheckpointNow(0);
+    this.events$.emit('stage', { title: next.title, text: next.intro, index: stageIndex(next.id), total: STAGES.length });
+    this.inputArmedAt = this.elapsed + INPUT_ARM_MS;
+    this.phase = 'break';
+    this.breakUntil = this.elapsed + 1500;
+    this.emitHud(true);
+  }
+
+  /** Umbral del almacén: fin de la Fase 1, punto de control, fusil y salida. */
+  private startFinale(resumed: boolean): void {
+    this.finale = true;
+    this.phase = 'reward';
+    this.waveIdx = this.stage.waves.length - 1;
+    this.clearField();
+    this.occ.setVisible(false);
+    this.rain.setVisible(false);
+    this.lampGlow.setAlpha(0).setData('base', 0);
+    this.bg.setTexture('v08-warehouse').setOrigin(0.5, 0.5).setPosition(W / 2, H / 2).setDisplaySize(W, H).setTint(0xc8d4ff);
+    this.bg.setScale(this.bg.scaleX * 1.08, this.bg.scaleY * 1.08);
+    this.fogFar.setAlpha(0.18).setTint(0x40506a);
+    this.fogNear.setAlpha(0.08).setTint(0x40506a);
+    this.tweens.killTweensOf(this);
+    this.barrierShown = 0;
+    this.layoutCover();
+    // Fin de fase y punto de control: tras el último punto (oleada «siguiente» = fuera de rango).
+    if (!resumed) this.saveCheckpointNow(this.stage.waves.length, 'Umbral del almacén');
+    this.events$.emit('stage', { title: 'Umbral del almacén', text: `Fin de la Fase 1. Siguiente: ${MISSION.next}.`, index: STAGES.length - 1, total: STAGES.length });
+    const unlocked = loadSave().unlocks.rifle;
+    this.time.delayedCall(1200, () => {
+      if (this.phase === 'over' || !this.finale) return;
+      this.pickup = new Pickup(this, 'pickup-rifle', W / 2, 760, 300, unlocked ? 'MUNICIÓN DE FUSIL\nToca para recogerla' : 'FUSIL DE ASALTO\nToca para recogerlo');
+      this.sfx.balloonAppear();
+      this.events$.emit('subtitle', { text: unlocked ? 'Munición de fusil junto a la puerta. Tócala.' : 'Un fusil de asalto junto a la puerta del almacén. Tócalo para recogerlo.', ms: 4200 });
+      this.emitHud(true);
+    });
+    this.emitHud(true);
+  }
+
+  /** Salta la secuencia en curso (toque o botón). */
+  skipCinematic(): void {
+    if (!this.seq.active || this.seq.age < SKIP_ARM_MS) return;
+    this.seq.skip();
   }
 
   private waveCleared(): void {
@@ -732,7 +849,7 @@ export class PlayScene extends Phaser.Scene {
     const next = nextStage(this.stage.id);
     this.startBreak(last ? 2600 : 3000);
     this.events$.emit('subtitle', {
-      text: last && next ? `Despejado (${parts.join(', ')}). ${next.intro.split('.')[0]}…` : `Despejado: ${parts.join(', ')}. Recarga ahora.`,
+      text: last && (next || sequenceFrom(this.stage.id as never)) ? `Despejado (${parts.join(', ')}). Prepárate para correr…` : `Despejado: ${parts.join(', ')}. Recarga ahora.`,
       ms: 2800,
     });
     this.emitHud(true);
@@ -863,6 +980,11 @@ export class PlayScene extends Phaser.Scene {
   // ---------- Gestos ----------
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
+    // Durante una secuencia, tocar la salta (nunca dispara ni cambia de cobertura).
+    if (this.seq.active) {
+      this.skipCinematic();
+      return;
+    }
     if (!this.active || this.elapsed < this.inputArmedAt) return;
     // Botón derecho = cubrirse (escritorio).
     if (pointer.rightButtonDown()) {
@@ -875,8 +997,6 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private onPointerMove(pointer: Phaser.Input.Pointer): void {
-    // Ratón sin pulsar: la mirilla le sigue.
-    if (!pointer.isDown && !pointer.wasTouch) this.aimPoint = { x: pointer.x, y: pointer.y };
     const g = this.gestures.get(pointer.id);
     if (!g) return;
     this.handleGesture(pointer.id, moveGesture(g, pointer.x, pointer.y));
@@ -901,7 +1021,7 @@ export class PlayScene extends Phaser.Scene {
     else if (ev.type === 'tap') this.tap(ev.x, ev.y);
   }
 
-  /** Toque: recoger el fusil, reventar un globo o disparar al punto (con la oscilación de la mirilla). */
+  /** Toque: recoger el fusil, reventar un globo o disparar exactamente al punto tocado (sin mirilla ni desvío). */
   private tap(x: number, y: number): void {
     const wy = y + this.cameras.main.scrollY;
     if (this.pickup?.contains(x, wy)) {
@@ -909,35 +1029,7 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
     if (!canShootFromCover(this.cover) || this.elapsed < this.laneSwitchUntil) return;
-    this.aimPoint = { x, y };
-    const sway = swayOffset(this.aim, this.player.hp, this.elapsed);
-    this.fire(x + sway.x, wy + sway.y);
-  }
-
-  /** Mirilla: aparece rápido al asomarse; su tamaño refleja la inestabilidad. */
-  private drawCrosshair(sway: { x: number; y: number }, dt: number): void {
-    const g = this.crosshair;
-    g.clear();
-    const show = this.active && canShootFromCover(this.cover) && this.elapsed >= this.laneSwitchUntil && !this.pickup?.active;
-    this.crossAlpha = Phaser.Math.Clamp(this.crossAlpha + (show ? dt / AIM.showMs : -dt / 80), 0, 1);
-    if (this.crossAlpha <= 0) return;
-    const x = this.aimPoint.x + sway.x;
-    const y = this.aimPoint.y + sway.y + this.cameras.main.scrollY;
-    const amp = swayAmplitude(this.aim, this.player.hp);
-    const r = 16 + amp * 0.6;
-    const a = this.crossAlpha;
-    const color = this.arsenal.upgrades.explosive && this.arsenal.active === 'pistol' ? 0xffa24a : 0xf2efe6;
-    g.lineStyle(5, 0x000000, 0.45 * a).strokeCircle(x, y, r);
-    g.lineStyle(2.5, color, 0.9 * a).strokeCircle(x, y, r);
-    const gap = r * 0.45;
-    const len = r * 0.7 + 6;
-    g.lineStyle(3, color, 0.85 * a);
-    g.lineBetween(x - r - len, y, x - gap - r * 0.5, y);
-    g.lineBetween(x + gap + r * 0.5, y, x + r + len, y);
-    g.lineBetween(x, y - r - len, x, y - gap - r * 0.5);
-    g.lineBetween(x, y + gap + r * 0.5, x, y + r + len);
-    g.fillStyle(color, a).fillCircle(x, y, 2.5);
-    if (this.arsenal.active === 'shotgun') g.lineStyle(1.5, color, 0.35 * a).strokeEllipse(x, y, WC.shotgun.spreadPx * 2.1, WC.shotgun.spreadPx * 1.7);
+    this.fire(x, wy);
   }
 
   // ---------- Ataque físico en primera persona ----------
@@ -1138,7 +1230,6 @@ export class PlayScene extends Phaser.Scene {
     const result = tryFire(this.arsenal, now);
     if (result === 'empty') {
       this.sfx.dryFire();
-      this.reticle(x, y, 'empty');
       this.ammoHint();
       this.emitHud(true);
       return;
@@ -1147,10 +1238,8 @@ export class PlayScene extends Phaser.Scene {
     const gun = this.arsenal.active;
     const rounds = this.arsenal.lastRounds;
     this.shots += rounds;
-    addShotFatigue(this.aim, gun === 'shotgun' ? 2 : rounds === 3 ? 1.5 : 1);
     const pan = this.panFor(x);
-    this.weapon.fire(gun === 'shotgun' ? 1.3 : 0.8);
-    this.muzzle(gun === 'shotgun');
+    this.shotKick(gun === 'shotgun');
     const pellets = gun === 'shotgun' ? pelletPoints(x, y) : null;
     // El globo se acierta como un enemigo: con el disparo del arma activa (centro o perdigones).
     const balloonHit = !!this.balloon && (this.balloon.contains(x, y) || (pellets?.some((pt) => this.balloon!.contains(pt.x, pt.y)) ?? false));
@@ -1158,7 +1247,7 @@ export class PlayScene extends Phaser.Scene {
       if (gun === 'shotgun') this.sfx.shotgun(pan * 0.4);
       else this.sfx.shot(pan * 0.4);
       this.hits += 1;
-      this.reticle(x, y, 'hit');
+      this.impactFx(x, y, 'hit');
       this.claimReward();
     } else if (pellets) this.fireShotgun(x, y, pan, pellets);
     else if (gun === 'rifle') {
@@ -1167,10 +1256,7 @@ export class PlayScene extends Phaser.Scene {
         this.time.delayedCall(i * WC.rifle.burstGapMs, () => {
           if (this.phase === 'over') return;
           const sp = WC.rifle.spreadPx;
-          if (i > 0) {
-            this.weapon.fire(0.7);
-            this.muzzle(false);
-          }
+          if (i > 0) this.shotKick(false);
           this.fireBullet(x + (i ? (Math.random() - 0.5) * sp * 2 : 0), y + (i ? (Math.random() - 0.7) * sp * 2 : 0), pan, 'rifle');
         });
       }
@@ -1208,7 +1294,7 @@ export class PlayScene extends Phaser.Scene {
     if (proj) {
       this.hits += 1;
       this.shatter(proj, pan);
-      this.reticle(x, y, 'hit');
+      this.impactFx(x, y, 'hit');
       return;
     }
     const targets = this.enemies.filter((e) => e.alive).map((e) => e.target());
@@ -1216,7 +1302,7 @@ export class PlayScene extends Phaser.Scene {
     if (!result) {
       this.missFx(x, y);
       this.sfx.miss(pan);
-      this.reticle(x, y, 'miss');
+      this.impactFx(x, y, 'miss');
       if (explosive) {
         const d = groundDistanceAt(y);
         if (d !== null && d < 30) this.explode(x, y, d, null, pan);
@@ -1231,7 +1317,7 @@ export class PlayScene extends Phaser.Scene {
     const died = enemy.hit(dmg, this.elapsed);
     this.sfx.hit(result.headshot, pan);
     this.bloodFx(x, y, result.headshot, enemy.sprite.displayHeight);
-    this.reticle(x, y, result.headshot ? 'head' : 'hit');
+    this.impactFx(x, y, result.headshot ? 'head' : 'hit');
     if (enemy instanceof Boss) this.bossHitText(x, y, dmg, result.headshot);
     if (explosive) this.explode(x, y, enemy.distance, enemy, pan);
     if (died) this.onKill(enemy, result.headshot, pan);
@@ -1277,8 +1363,6 @@ export class PlayScene extends Phaser.Scene {
     this.sfx.shotgun(pan * 0.4);
     const targets = this.enemies.filter((e) => e.alive).map((e) => e.target());
     const damageBy = new Map<number, { dmg: number; head: boolean; pellets: number }>();
-    const g = this.add.graphics().setDepth(1800);
-    g.lineStyle(2, 0xf0d7a6, 0.5).strokeEllipse(x, y, spec.spreadPx * 2.1, spec.spreadPx * 1.7);
     let anyHit = false;
     for (const pt of pts) {
       const proj = this.projectileAt(pt.x, pt.y);
@@ -1289,7 +1373,8 @@ export class PlayScene extends Phaser.Scene {
       }
       const r = resolveShot(targets, pt.x, pt.y, { body: pelletDamage(false), head: pelletDamage(true), slop: 4 });
       if (!r) {
-        g.fillStyle(0xc9c4b8, 0.7).fillCircle(pt.x, pt.y, 3);
+        // Perdigón perdido: impacto en el escenario donde cae (sin marcas de apuntado).
+        this.impactFx(pt.x, pt.y, 'pellet');
         continue;
       }
       anyHit = true;
@@ -1300,11 +1385,10 @@ export class PlayScene extends Phaser.Scene {
       acc.head ||= r.headshot;
       acc.pellets += 1;
       damageBy.set(r.targetId, acc);
-      g.fillStyle(r.headshot ? 0xff4a3d : 0xffffff, 0.95).fillCircle(pt.x, pt.y, 4);
       this.blood.setParticleScale(0.35, 0.05);
       this.blood.explode(4, pt.x, pt.y);
     }
-    this.tweens.add({ targets: g, alpha: 0, duration: 380, delay: 90, onComplete: () => g.destroy() });
+    void spec;
     if (!anyHit) {
       this.missFx(x, y);
       this.sfx.miss(pan);
@@ -1349,7 +1433,8 @@ export class PlayScene extends Phaser.Scene {
     const first = targets[0]?.target().body;
     const sx = first ? first.x + first.w / 2 : W * 0.5;
     const sy = first ? first.y + first.h * 0.35 - this.cameras.main.scrollY : H * 0.6;
-    this.weapon.swing(kind, sx, sy);
+    void sx;
+    void sy;
     if (kind === 'axe') this.sfx.axe(targets.length > 0);
     else this.sfx.knife(targets.length > 0);
     if (!targets.length) {
@@ -1428,7 +1513,6 @@ export class PlayScene extends Phaser.Scene {
     const before = this.arsenal.active;
     const to = switchGun(this.arsenal, this.elapsed);
     if (to === before) return;
-    this.weapon.setGun(to);
     this.sfx.switchWeapon();
     if (wasReloading) this.events$.emit('subtitle', { text: 'Recarga cancelada al cambiar de arma: las balas siguen en la reserva.', ms: 2400 });
     this.emitHud(true);
@@ -1444,12 +1528,9 @@ export class PlayScene extends Phaser.Scene {
     this.events$.emit('subtitle', { text, ms: 2800 });
   }
 
-  private muzzle(big: boolean): void {
-    const m = this.weapon.muzzle();
-    this.flash.setPosition(m.x, m.y).setAlpha(big ? 0.9 : 0.65).setScale(big ? 1.5 : 1, big ? 1.2 : 0.8);
-    this.tweens.killTweensOf(this.flash);
-    this.tweens.add({ targets: this.flash, alpha: 0, duration: big ? 170 : 110 });
-    this.cameras.main.shake(big ? 130 : 70, big ? 0.006 : 0.0025);
+  /** Retroceso del disparo: solo una sacudida breve de cámara (no hay arma ni fogonazo en pantalla). */
+  private shotKick(big: boolean): void {
+    this.cameras.main.shake(big ? 120 : 60, big ? 0.005 : 0.002);
   }
 
   private bloodFx(x: number, y: number, head: boolean, targetH: number): void {
@@ -1465,25 +1546,28 @@ export class PlayScene extends Phaser.Scene {
     this.dust.explode(d ? 10 : 5, x, y);
   }
 
-  /** Marca del disparo: aspa blanca (acierto), roja (cabeza), círculo (fallo), «×» tenue (vacío). */
-  private reticle(x: number, y: number, kind: 'hit' | 'head' | 'miss' | 'empty'): void {
-    const g = this.add.graphics().setDepth(1800);
+  /**
+   * Impacto de bala justo en el punto alcanzado (dura menos de medio segundo: no es una marca de apuntado).
+   * En un infectado: destello breve y salpicadura (la sangre la pone bloodFx). En el escenario: chispa,
+   * agujero oscuro que se apaga y, en el suelo mojado, salpicadura de agua.
+   */
+  private impactFx(x: number, y: number, kind: 'hit' | 'head' | 'miss' | 'pellet'): void {
+    const d = groundDistanceAt(y - this.cameras.main.scrollY);
+    const size = d ? Phaser.Math.Clamp(project(d, 0).pxPerMeter / 190, 0.3, 2.2) : 0.6;
     if (kind === 'hit' || kind === 'head') {
-      g.lineStyle(3, kind === 'head' ? 0xff4a3d : 0xffffff, 1);
-      const a = 9;
-      const b = kind === 'head' ? 22 : 18;
-      g.lineBetween(x - b, y - b, x - a, y - a);
-      g.lineBetween(x + b, y - b, x + a, y - a);
-      g.lineBetween(x - b, y + b, x - a, y + a);
-      g.lineBetween(x + b, y + b, x + a, y + a);
-    } else if (kind === 'miss') {
-      g.lineStyle(3, 0xc9c4b8, 0.6).strokeCircle(x, y, 13);
-    } else {
-      g.lineStyle(2, 0xc8352b, 0.8).strokeCircle(x, y, 10);
-      g.lineBetween(x - 6, y - 6, x + 6, y + 6);
-      g.lineBetween(x + 6, y - 6, x - 6, y + 6);
+      const f = this.add.circle(x, y, kind === 'head' ? 14 : 10, kind === 'head' ? 0xffd2b0 : 0xfff2e0, 0.9).setDepth(1405).setBlendMode(Phaser.BlendModes.ADD);
+      this.tweens.add({ targets: f, scale: 0.2, alpha: 0, duration: 110, onComplete: () => f.destroy() });
+      return;
     }
-    this.tweens.add({ targets: g, alpha: 0, duration: kind === 'miss' || kind === 'empty' ? 220 : 260, delay: 60, onComplete: () => g.destroy() });
+    const big = kind === 'miss';
+    this.sparks.explode(big ? 5 : 2, x, y);
+    const hole = this.add.circle(x, y, (big ? 5 : 3) * size, 0x0b0a09, 0.75).setDepth(1395);
+    this.tweens.add({ targets: hole, alpha: 0, duration: 420, delay: 60, onComplete: () => hole.destroy() });
+    if (d !== null && d < 40) {
+      // Suelo mojado: salpicadura de agua y barro.
+      this.dust.setParticleScale(0.35 * size, 0.8 * size);
+      this.dust.explode(big ? 8 : 3, x, y);
+    }
   }
 
   // ---------- Jefe y recompensa ----------
@@ -1529,12 +1613,17 @@ export class PlayScene extends Phaser.Scene {
       this.arsenal.guns.rifle.mag = magazineOf(this.arsenal, 'rifle');
       switchGun(this.arsenal, this.elapsed, 'rifle');
     }
-    this.weapon.setGun('rifle');
     this.sfx.weaponPickup();
     this.events$.emit('unlock', { title: 'Fusil de asalto desbloqueado', text: first ? 'Guardado: queda en tu arsenal. Cada toque dispara una ráfaga de tres.' : 'Ya estaba en tu arsenal: munición recargada.' });
     this.pickup = null;
-    // Tramo breve de prueba: unos infectados lentos por el portón y la salida disponible.
     this.exitReady = true;
+    if (this.finale) {
+      // Fin de la Fase 1: el almacén queda para el siguiente bloque.
+      this.time.delayedCall(2200, () => this.events$.emit('subtitle', { text: 'Fin de la Fase 1. Pulsa «Terminar la fase» cuando quieras.', ms: 5200 }));
+      this.emitHud(true);
+      return;
+    }
+    // Tramo breve de prueba (0.7, tras el jefe): unos infectados lentos por el portón.
     this.queue = [
       { kind: 'walker', lane: -0.3, delayMs: 2600 },
       { kind: 'walker', lane: 0.35, delayMs: 1500 },
@@ -1650,6 +1739,9 @@ export class PlayScene extends Phaser.Scene {
 
   private spawn(order: MissionSpawn): void {
     const distance = order.distance ?? this.stage.spawnDistance;
+    // Puntos de la 0.8: los infectados llegan por el asfalto libre, no por detrás del objeto de cobertura.
+    const path = this.stage.path;
+    if (path) order = { ...order, lane: Phaser.Math.Clamp(order.lane * path.spread + path.shift, -1, 1) };
     const speed = 1;
     if (order.kind === 'crow') this.enemies.push(new Crow(this, order.lane < 0 ? -1 : 1, speed));
     else if (order.kind === 'leaper' || order.kind === 'sleeper') {
@@ -1701,10 +1793,7 @@ export class PlayScene extends Phaser.Scene {
       pop = `${WC.pistol.upgradedMagazine} BALAS`;
     } else if (reward === 'explosive') {
       upgradeExplosive(a);
-      if (a.active !== 'pistol') {
-        switchGun(a, this.elapsed, 'pistol');
-        this.weapon.setGun('pistol');
-      }
+      if (a.active !== 'pistol') switchGun(a, this.elapsed, 'pistol');
       a.guns.pistol.mag = magazineOf(a, 'pistol');
       title = 'Balas explosivas';
       text = 'Cada disparo de pistola estalla y alcanza a los infectados cercanos.';
@@ -1778,13 +1867,17 @@ export class PlayScene extends Phaser.Scene {
     const ammo = (id: 'pistol' | 'shotgun' | 'rifle') => ({ ...a.guns[id], magazine: magazineOf(a, id) });
     const hud: HudState = {
       stageId: this.stage.id,
-      stageTitle: this.stage.title,
+      stageTitle: this.finale ? 'Umbral del almacén' : this.stage.title,
       stageIndex: stageIndex(this.stage.id),
       stageCount: STAGES.length,
       hp: Math.ceil(this.player.hp),
       maxHp: GAME_CONFIG.player.maxHp,
       wave: Math.max(1, this.waveIdx + 1),
       totalWaves: this.stage.waves.length,
+      globalWave: isRouteStage(this.stage.id) ? globalWave(this.stage.id, Math.max(0, this.waveIdx)) : Math.max(1, this.waveIdx + 1),
+      globalWaves: isRouteStage(this.stage.id) ? TOTAL_WAVES : this.stage.waves.length,
+      cinematic: this.seq?.active ?? false,
+      finale: this.finale,
       score: this.score,
       kills: this.kills,
       alive: this.aliveCount(),
@@ -1855,6 +1948,16 @@ export class PlayScene extends Phaser.Scene {
     if (wave === 0) this.saveCheckpointNow(0);
     this.waveIdx = wave - 1;
     this.startWave();
+  }
+
+  /** Solo pruebas: reproduce una secuencia (T01–T04) como si se hubiera despejado su punto. */
+  debugSequence(id: SequenceId): void {
+    if (this.phase === 'idle' || this.phase === 'over' || this.seq.active) return;
+    const def = SEQUENCES[id];
+    if (this.stage.id !== def.from) this.applyStage(getStage(def.from));
+    this.debugClearWave();
+    this.waveIdx = this.stage.waves.length - 1;
+    this.playSequence(def);
   }
 
   /** Solo pruebas: vida del jugador. */
@@ -1938,8 +2041,16 @@ export class PlayScene extends Phaser.Scene {
       rifleCollected: this.rifleCollected,
       exitReady: this.exitReady,
       checkpoint: this.checkpoint ? { stage: this.checkpoint.stage, wave: this.checkpoint.wave, label: this.checkpoint.label } : null,
-      aim: { x: this.aimPoint.x, y: this.aimPoint.y, amp: swayAmplitude(this.aim, this.player.hp), fatigue: this.aim.fatigue, visible: this.crossAlpha },
-      weaponView: this.weapon.bounds,
+      /** 0.8: no hay arma en pantalla ni mirilla (las pruebas lo comprueban). */
+      weaponView: null,
+      crosshair: false,
+      globalWave: isRouteStage(this.stage.id) ? globalWave(this.stage.id, Math.max(0, this.waveIdx)) : this.waveIdx + 1,
+      totalGlobalWaves: TOTAL_WAVES,
+      cinematic: this.seq.active ? { id: this.seq.id, shot: this.seq.shot, age: this.seq.age } : null,
+      sequenceLog: [...this.seq.log],
+      finale: this.finale,
+      occluder: this.occ.visible ? { key: this.occ.texture.key, depth: this.occ.depth, x: this.occ.x, y: this.occ.y } : null,
+      bg: this.bg.texture.key,
       director: { holder: this.director.holder },
       bossWave: BOSS_WAVE,
     };

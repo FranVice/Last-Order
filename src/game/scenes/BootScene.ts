@@ -1,5 +1,8 @@
 import * as Phaser from 'phaser';
 import type { Emitter, GameEvents } from '../bridge';
+import { ENEMY_FRAMES } from '../data/enemyFrames';
+
+const V08_POSES = Object.fromEntries(Object.entries(ENEMY_FRAMES).map(([k, v]) => [k, Object.keys(v.poses)]));
 
 /** Carga los recursos y genera las texturas pequeñas por código. */
 export class BootScene extends Phaser.Scene {
@@ -11,27 +14,26 @@ export class BootScene extends Phaser.Scene {
     const events = this.registry.get('events') as Emitter<GameEvents>;
     this.load.on('progress', (v: number) => events.emit('loadProgress', v));
     this.load.setPath('/assets');
-    this.load.image('bg', 'bg-mission.jpg');
-    this.load.image('bg-patio', 'bg-patio.jpg');
-    // Casa rural: salón y dormitorio, coberturas de cada escena.
-    this.load.image('bg-salon', 'bg-salon.jpg');
-    this.load.image('bg-bedroom', 'bg-bedroom.jpg');
-    this.load.image('cover-sofa', 'cover-sofa.png');
-    this.load.image('cover-nightstand', 'cover-nightstand.png');
-    this.load.image('cover-wall', 'cover-wall.png');
-    // Escupidor, jefe y armas en primera persona.
-    this.load.image('infected-spitter', 'infected-spitter.png');
-    this.load.image('boss-linebacker', 'boss-linebacker.png');
-    for (const k of ['pistol', 'shotgun', 'rifle', 'knife', 'axe']) this.load.image(`fp-${k}`, `fp-${k}.png`);
-    this.load.image('pickup-rifle', 'pickup-rifle.png');
+    // 0.8 · Fase 1: cuatro puntos (fondo, capa de oclusión y cobertura), interiores y enemigos por poses.
+    for (const id of ['car', 'container', 'van', 'wall']) {
+      this.load.image(`v08-${id}-bg`, `v08/scenes/${id}-bg.jpg`);
+      this.load.image(`v08-${id}-occ`, `v08/scenes/${id}-occ.png`);
+      this.load.image(`v08-${id}-cover`, `v08/scenes/${id}-cover.png`);
+    }
+    this.load.image('v08-container-clean', 'v08/scenes/container-clean.jpg');
+    this.load.image('v08-shop', 'v08/scenes/shop.jpg');
+    this.load.image('v08-warehouse', 'v08/scenes/warehouse.jpg');
+    for (const [kind, poses] of Object.entries(V08_POSES)) {
+      for (const pose of poses) this.load.image(`v08-${kind}-${pose}`, `v08/enemies/${kind}-${pose}.png`);
+    }
+    // Ladrillo del lanzador (separado de su pose «lanzar»): es el objeto que vuela.
+    this.load.image('rock', 'v08/enemies/brick.png');
+    // Respaldo de la 0.7: figuras fijas (si faltara una pose) y el arma del fusil para recogerlo.
     this.load.image('fog', 'fog.png');
     this.load.image('infected-walker', 'infected-walker.png');
     this.load.image('infected-runner', 'infected-runner.png');
     this.load.image('infected-brute', 'infected-brute.png');
-    // Infectado mayor, saltador y cuervo (recortados de la lámina) y globos de suministro.
-    this.load.image('infected-elder', 'infected-elder.png');
-    this.load.image('infected-hopper', 'infected-hopper.png');
-    this.load.image('infected-crow', 'infected-crow.png');
+    this.load.image('pickup-rifle', 'pickup-rifle.png');
     for (const r of ['smg', 'damage', 'ammo']) this.load.image(`balloon-${r}`, `balloon-${r}.png`);
     this.load.image('cover', 'cover-barrier.png');
     // Ataque físico en primera persona: preparación, golpe y retirada.
@@ -40,6 +42,8 @@ export class BootScene extends Phaser.Scene {
     this.load.image('lunge-recover', 'lunge-recover.jpg');
     // Introducción: 4 fotogramas de la lámina del helicóptero.
     for (const k of ['approach', 'descent', 'radio', 'first']) this.load.image(`intro-${k}`, `intro/${k}.jpg`);
+    // Las escenas de la 0.7 (salón, dormitorio, patio, jefe, saltadores, escupidores, cuervos)
+    // y las armas en primera persona se conservan en /assets pero ya no se cargan.
   }
 
   create(): void {
@@ -65,7 +69,7 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0x6b655c, 1).fillPoints(pts.slice(1, 6).concat([new Phaser.Math.Vector2(30, 22), new Phaser.Math.Vector2(16, 24)]), true);
     g.fillStyle(0x8f887c, 1).fillCircle(20, 12, 4).fillCircle(30, 10, 3);
     g.lineStyle(2, 0x1c1a17, 1).strokePoints(pts, true);
-    g.generateTexture('rock', 48, 46);
+    if (!this.textures.exists('rock')) g.generateTexture('rock', 48, 46);
     g.clear();
     g.fillStyle(0x71a52f).fillEllipse(24, 24, 46, 34);
     g.fillStyle(0xb7f158, 0.85).fillEllipse(20, 18, 23, 15);
