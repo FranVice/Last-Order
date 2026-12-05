@@ -1,7 +1,7 @@
 /* Service worker de Last Order: juego disponible sin conexión tras la primera visita.
  * - Recursos estáticos con huella (/_next/static, /assets, /icons): primero caché.
  * - Navegación: primero red; si no hay conexión, la última página guardada. */
-const VERSION = 'lo-v0.8.2';
+const VERSION = 'lo-v0.8.3';
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 // Lo que carga el juego en la 0.8 (Fase 1). Al cambiar VERSION se borran las cachés anteriores.

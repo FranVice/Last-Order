@@ -52,6 +52,10 @@ ataque anunciado cada vez. Las cantidades por oleada son las de
 Un punto de control de la 0.7 (salón, patio…) se descarta al migrar; el fusil
 desbloqueado y las estadísticas se conservan.
 
+## Cambios de la 0.8.3
+
+- Lanzadores: la comprobación de visibilidad recorre toda la cabeza y la mitad alta del cuerpo con margen (antes, solo dos puntos): ya no se plantan asomando a medias por el borde del furgón. Si uno plantado queda tapado (por un empujón o al balancearse), vuelve a avanzar hasta quedar a la vista; nunca lanza tapado.
+
 ## Cambios de la 0.8.2
 
 - El Coloso jefe (×2,5 de vida, barra de jefe) también cierra la oleada 7; al caer, otro mueve el contenedor y empieza la huida.

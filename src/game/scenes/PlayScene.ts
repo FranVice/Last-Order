@@ -616,21 +616,30 @@ export class PlayScene extends Phaser.Scene {
 
   /**
    * Un enemigo queda tapado por el objeto de cobertura si está detrás de él (en
-   * profundidad) y su cabeza o su pecho caen sobre la parte opaca del recorte.
+   * profundidad) y alguna parte de su cabeza o de la mitad alta del cuerpo (con un
+   * margen alrededor) cae sobre la parte opaca del recorte: asomar a medias no basta.
    */
   private hiddenByCover(t: Target, distance: number): boolean {
     const o = this.occ;
     if (!o.visible) return false;
     const depth = (o.getData('depth') as number | undefined) ?? OCC_DEPTH;
     if (1000 - distance * 10 > depth) return false;
-    const opaque = (b: Box): boolean => {
-      const tx = (b.x + b.w / 2 - o.x) / o.scaleX;
-      const ty = (b.y + b.h / 2 - o.y) / o.scaleY;
+    const opaqueAt = (x: number, y: number): boolean => {
+      const tx = (x - o.x) / o.scaleX;
+      const ty = (y - o.y) / o.scaleY;
       if (tx < 0 || ty < 0 || tx >= o.width || ty >= o.height) return false;
-      return (this.textures.getPixelAlpha(Math.floor(tx), Math.floor(ty), o.texture.key) ?? 0) > 96;
+      return (this.textures.getPixelAlpha(Math.floor(tx), Math.floor(ty), o.texture.key) ?? 0) > 60;
     };
-    const chest: Box = { x: t.body.x, y: t.body.y, w: t.body.w, h: t.body.h * 0.5 };
-    return opaque(t.head) || opaque(chest);
+    const opaque = (b: Box, pad: number): boolean => {
+      for (let i = 0; i <= 4; i++) {
+        for (let j = 0; j <= 4; j++) {
+          if (opaqueAt(b.x - pad + ((b.w + pad * 2) * i) / 4, b.y - pad + ((b.h + pad * 2) * j) / 4)) return true;
+        }
+      }
+      return false;
+    };
+    const upper: Box = { x: t.body.x, y: t.body.y, w: t.body.w, h: t.body.h * 0.6 };
+    return opaque(t.head, t.head.w * 0.35) || opaque(upper, t.body.w * 0.2);
   }
 
   /** Reparte cada objeto entre la cámara del mundo y la fija (lo que no se desplaza con el scroll). */

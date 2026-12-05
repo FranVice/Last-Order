@@ -498,16 +498,27 @@ def sec_throwers(b):
         page.evaluate('window.__lastOrder.holdWaves(true)')
         page.evaluate('window.__lastOrder.clearWave()')
         bad, held = [], 0
-        for lane in [-0.65, -0.4, -0.15, 0.1, 0.35, 0.6]:
+        for lane in [-0.65, -0.55, -0.4, -0.15, 0.1, 0.35, 0.6]:
             page.evaluate('window.__lastOrder.hp(100)')
             page.evaluate(f'window.__lastOrder.spawn("thrower", 22, {lane})')
-            wait_for(page, 'window.__lastOrder.targets().some(t => t.kind === "thrower" && t.state === "holding")', 15)
-            ts = [t for t in tg(page) if t['kind'] == 'thrower']
-            for t in ts:
-                if t['state'] == 'holding':
-                    held += 1
-                    if t['hidden']:
-                        bad.append((lane, round(t['distance'], 1)))
+            if wait_for(page, 'window.__lastOrder.targets().some(t => t.kind === "thrower" && t.state === "holding")', 15):
+                held += 1
+            # Nunca lanza tapado, y si queda tapado plantado (borde, empujón) vuelve a avanzar enseguida.
+            prev = set()
+            for _ in range(12):
+                page.evaluate('window.__lastOrder.hp(100)')
+                now_hidden = set()
+                for t in tg(page):
+                    if t['kind'] != 'thrower' or not t['hidden']:
+                        continue
+                    if t['windingUp']:
+                        bad.append(('lanza tapado', lane, round(t['distance'], 1)))
+                    elif t['state'] == 'holding':
+                        now_hidden.add(t['id'])
+                        if t['id'] in prev:
+                            bad.append(('plantado tapado', lane, round(t['distance'], 1)))
+                prev = now_hidden
+                page.wait_for_timeout(200)
             page.evaluate('window.__lastOrder.clearWave()')
         check(f'lanzador ({stage}): se planta siempre a la vista', held >= 5 and not bad, (held, bad))
     check('lanzadores: sin errores', not page.errors, page.errors[:5])
@@ -525,7 +536,7 @@ def sec_pwa(b):
       let n = 0; for (const k of keys) n += (await (await caches.open(k)).keys()).length;
       return { reg: !!r, keys, n };
     }''')
-    check('PWA: service worker registrado con la caché lo-v0.8.2', info['reg'] and any(k.startswith('lo-v0.8.2') for k in info['keys']), info)
+    check('PWA: service worker registrado con la caché lo-v0.8.3', info['reg'] and any(k.startswith('lo-v0.8.3') for k in info['keys']), info)
     check('PWA: precarga los recursos de la 0.8', info['n'] >= 40, info['n'])
     man = page.evaluate('fetch("/manifest.webmanifest").then(r => r.ok)')
     check('PWA: manifiesto disponible', man)

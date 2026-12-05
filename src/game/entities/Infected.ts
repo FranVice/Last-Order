@@ -250,6 +250,9 @@ export class Infected {
         this.startPrep(now);
         step.prep = true;
       }
+    } else if (this.state === 'holding' && this.windupStart === null && ctx.hidden?.(this.target(), this.distance)) {
+      // Plantado pero tapado (le ha empujado un impacto o asoma a medias): avanza hasta quedar a la vista.
+      this.state = 'walking';
     } else if (this.state === 'holding') {
       if (this.windupStart === null && now >= this.nextThrowAt && now >= this.staggerUntil && ctx.turn(this.id)) {
         this.holdsTurn = true;
