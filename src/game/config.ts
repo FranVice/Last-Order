@@ -123,6 +123,46 @@ export const GAME_CONFIG = {
       headDamage: 3.4,
       /** Dispersión de cada bala de la ráfaga (px del lienzo). */
       spreadPx: 14,
+      /** Mejoras equipables (Armamento): dos huecos. */
+      extMagMagazine: 40,
+      extMagReloadMult: 1.25,
+      compensatorSpreadMult: 0.4,
+      reloadKitMult: 0.65,
+    },
+    /** Ametralladora (Armamento, tienda posterior): ráfagas largas, mucho consumo, recarga lenta. */
+    mg: {
+      label: 'Ametralladora',
+      magazine: 40,
+      upgradedMagazine: 55,
+      reserve: 80,
+      maxReserve: 220,
+      burst: 5,
+      burstGapMs: 70,
+      fireCooldownMs: 420,
+      reloadMs: 2700,
+      damage: 1.1,
+      headDamage: 2.8,
+      spreadPx: 24,
+    },
+    /** Munición especial del fusil (kits de Armamento). Cada bala aplica como máximo un efecto. */
+    special: {
+      /** Punta hueca: multiplica el daño al cuerpo de caminantes y corredores (no al Coloso). */
+      hollowBodyMult: 2,
+      /** Explosiva: daño de área pequeño alrededor del impacto (m y daño en el centro). */
+      explosiveRadiusM: 1.2,
+      explosiveSplash: 1.0,
+      /** Perforante: fracción del daño al segundo infectado alineado y tolerancia lateral (px). */
+      pierceFactor: 0.6,
+      pierceSlopPx: 26,
+    },
+    /** Granada: radio (m), daño en el centro y en el borde, tiempo de vuelo y fracción contra Colosos. */
+    grenade: {
+      radiusM: 2.8,
+      centerDamage: 7,
+      edgeDamage: 1.2,
+      flightMs: 650,
+      bruteFactor: 0.45,
+      max: 2,
     },
     shotgun: {
       label: 'Escopeta',

@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { GameController, HudState, IntroFrame, RunSummary } from '@/game/bridge';
+import type { Difficulty, GameController, HudState, IntroFrame, RunSummary, ShopResult, ShopState } from '@/game/bridge';
+import { ShopPanel } from './ShopPanel';
 import { Hud } from './Hud';
 import { IntroOverlay } from './IntroOverlay';
 import { TitleScreen, PauseScreen, GameOverScreen } from './Menus';
@@ -12,6 +13,7 @@ type Screen = 'loading' | 'title' | 'intro' | 'playing' | 'paused' | 'over';
 const MUTE_KEY = 'lastorder.muted';
 const BEST_KEY = 'lastorder.best';
 const INTRO_KEY = 'lastorder.introSeen';
+const DIFF_KEY = 'lastorder.difficulty';
 
 /** Instancia única: evita lienzos duplicados con StrictMode o recarga en caliente. */
 let active: GameController | null = null;
@@ -26,7 +28,13 @@ export function GameShell() {
   const [stageCard, setStageCard] = useState<{ title: string; text: string; index: number; total: number; key: number } | null>(null);
   const [unlock, setUnlock] = useState<{ title: string; text: string; key: number } | null>(null);
   const [hurtSource, setHurtSource] = useState<{ text: string; key: number } | null>(null);
-  const [saveInfo, setSaveInfo] = useState<{ checkpoint: string | null; rifle: boolean }>({ checkpoint: null, rifle: false });
+  const [saveInfo, setSaveInfo] = useState<{ checkpoint: string | null; rifle: boolean; difficulty: Difficulty | null }>({ checkpoint: null, rifle: false, difficulty: null });
+  const [difficulty, setDifficulty] = useState<Difficulty>('normal');
+  const [shopOpen, setShopOpen] = useState(false);
+  const [shopState, setShopState] = useState<ShopState | null>(null);
+  const [shopResult, setShopResult] = useState<(ShopResult & { key: number }) | null>(null);
+  const buyNonce = useRef(0);
+  const shopOpenRef = useRef(false);
   const [subtitle, setSubtitle] = useState<{ text: string; key: number } | null>(null);
   const [introFrame, setIntroFrame] = useState<IntroFrame | null>(null);
   const [hitKey, setHitKey] = useState(0);
@@ -56,9 +64,17 @@ export function GameShell() {
       setMuted(m);
       setBest(b);
       setIntroSeen(seen);
-      setSaveInfo({ checkpoint: sv.checkpoint?.label ?? null, rifle: sv.unlocks.rifle });
+      setSaveInfo({ checkpoint: sv.checkpoint?.label ?? null, rifle: sv.unlocks.rifle, difficulty: sv.checkpoint?.difficulty ?? null });
+      try {
+        if (localStorage.getItem(DIFF_KEY) === 'hard') setDifficulty('hard');
+      } catch {
+        /* sin almacenamiento */
+      }
     });
   }, []);
+  useEffect(() => {
+    shopOpenRef.current = shopOpen;
+  }, [shopOpen]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -104,6 +120,8 @@ export function GameShell() {
           hurtTimer = setTimeout(() => setHurtSource(null), 1200);
         }),
         ev.on('intro', setIntroFrame),
+        ev.on('shop', setShopState),
+        ev.on('shopResult', (r) => setShopResult({ ...r, key: Date.now() })),
         ev.on('introEnd', () => {
           // Completada o saltada: se entra en la misión (una sola vez, la carga Play).
           setIntroFrame(null);
@@ -125,7 +143,8 @@ export function GameShell() {
           setSummary(sum);
           setBest(sum.best);
           const sv = loadSave();
-          setSaveInfo({ checkpoint: sv.checkpoint?.label ?? null, rifle: sv.unlocks.rifle });
+          setSaveInfo({ checkpoint: sv.checkpoint?.label ?? null, rifle: sv.unlocks.rifle, difficulty: sv.checkpoint?.difficulty ?? null });
+          setShopOpen(false);
           setScreen('over');
         }),
       );
@@ -154,11 +173,13 @@ export function GameShell() {
     setUnlock(null);
     setHurtSource(null);
     setIntroFrame(null);
+    setShopOpen(false);
+    setShopResult(null);
   }, []);
 
   const refreshSave = useCallback(() => {
     const sv = loadSave();
-    setSaveInfo({ checkpoint: sv.checkpoint?.label ?? null, rifle: sv.unlocks.rifle });
+    setSaveInfo({ checkpoint: sv.checkpoint?.label ?? null, rifle: sv.unlocks.rifle, difficulty: sv.checkpoint?.difficulty ?? null });
   }, []);
 
   /** Empezar desde el menú: la primera vez con introducción (saltable). */
@@ -167,10 +188,35 @@ export function GameShell() {
       if (!ctrlRef.current) return;
       resetUi();
       setScreen(withIntro ? 'intro' : 'playing');
-      ctrlRef.current.startMission({ intro: withIntro });
+      ctrlRef.current.startMission({ intro: withIntro, difficulty });
     },
-    [resetUi],
+    [resetUi, difficulty],
   );
+
+  const chooseDifficulty = useCallback((d: Difficulty) => {
+    setDifficulty(d);
+    try {
+      localStorage.setItem(DIFF_KEY, d);
+    } catch {
+      /* sin almacenamiento */
+    }
+  }, []);
+
+  /** Armamento: desplegable que pausa el juego mientras está abierto. */
+  const toggleShop = useCallback((open?: boolean) => {
+    const ctrl = ctrlRef.current;
+    if (!ctrl) return;
+    const next = open ?? !shopOpenRef.current;
+    if (next === shopOpenRef.current) return;
+    ctrl.setShopOpen(next);
+    setShopResult(null);
+    setShopOpen(next);
+  }, []);
+
+  const buy = useCallback((id: Parameters<GameController['buy']>[0]) => {
+    buyNonce.current += 1;
+    ctrlRef.current?.buy(id, buyNonce.current);
+  }, []);
 
   /** Continuar desde el punto de control guardado. */
   const resume = useCallback(() => {
@@ -198,6 +244,10 @@ export function GameShell() {
 
   const pause = useCallback((paused: boolean) => {
     if (!ctrlRef.current) return;
+    if (paused && shopOpenRef.current) {
+      // La pausa del sistema (cambio de app) con Armamento abierto: el panel ya pausa.
+      return;
+    }
     ctrlRef.current.setPaused(paused);
     setScreen(paused ? 'paused' : 'playing');
   }, []);
@@ -226,6 +276,14 @@ export function GameShell() {
         if (e.key === 'Escape') ctrlRef.current?.skipIntro();
         return;
       }
+      if ((e.key === 'b' || e.key === 'B') && s === 'playing') {
+        toggleShop();
+        return;
+      }
+      if (shopOpenRef.current) {
+        if (e.key === 'Escape') toggleShop(false);
+        return;
+      }
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
         if (s === 'playing') pause(true);
         else if (s === 'paused') pause(false);
@@ -244,7 +302,7 @@ export function GameShell() {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('keydown', onKey);
     };
-  }, [pause, restart, start, toggleMute, introSeen]);
+  }, [pause, restart, start, toggleMute, introSeen, toggleShop]);
 
   return (
     <main className="screen" onContextMenu={(e) => e.preventDefault()}>
@@ -265,11 +323,25 @@ export function GameShell() {
               onSwitch={() => ctrlRef.current?.switchWeapon()}
               onExit={() => ctrlRef.current?.exitMission()}
               onSkip={() => ctrlRef.current?.skipCinematic()}
+              onShop={() => toggleShop()}
+              onGrenade={() => ctrlRef.current?.grenade()}
+              onAmmo={() => ctrlRef.current?.selectAmmo()}
+              shopOpen={shopOpen}
               waveBanner={waveBanner}
               stageCard={stageCard}
               unlock={unlock}
               subtitle={subtitle}
               hurtSource={hurtSource}
+            />
+          ) : null}
+          {shopOpen && screen === 'playing' ? (
+            <ShopPanel
+              state={shopState}
+              result={shopResult}
+              onClose={() => toggleShop(false)}
+              onBuy={buy}
+              onEquip={(mod, on) => ctrlRef.current?.equipMod(mod, on)}
+              onAmmo={(k) => ctrlRef.current?.selectAmmo(k)}
             />
           ) : null}
           {screen === 'intro' ? <IntroOverlay frame={introFrame} onSkip={() => ctrlRef.current?.skipIntro()} /> : null}
@@ -282,6 +354,9 @@ export function GameShell() {
               introSeen={introSeen}
               checkpoint={saveInfo.checkpoint}
               rifle={saveInfo.rifle}
+              difficulty={difficulty}
+              checkpointDifficulty={saveInfo.difficulty}
+              onDifficulty={chooseDifficulty}
               onContinue={resume}
               onStart={() => start(!introSeen)}
               onWatchIntro={() => start(true)}

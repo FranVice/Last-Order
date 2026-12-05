@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { GAME_CONFIG, type InfectedKind, type InfectedStats } from '../config';
-import { project } from '../systems/perspective';
+import { keepHeadInView, project } from '../systems/perspective';
 import type { Box, Target } from '../systems/combat';
 import type { EnemyCtx, EnemyStep } from './types';
 import { ANIMS, poseKey, walkPose, type AnimDef, type AnimKind } from '../data/animations';
@@ -43,6 +43,8 @@ export type InfectedState = 'walking' | 'attacking' | 'holding' | 'dying' | 'dea
 
 /** Punto de la mano con el objeto en la pose «preparar» del lanzador (normalizado sobre el lienzo). */
 const THROW_HAND = { x: 0.14, y: 0.06 };
+/** Aturdimiento del Coloso jefe cuando su golpe se estrella contra la cobertura (ms). */
+export const COLOSSUS_STUN_MS = 1500;
 /** Luz base de las figuras animadas (se funden con la niebla de cada punto). */
 const ANIM_TINT: [number, number, number] = [238, 234, 230];
 
@@ -100,6 +102,10 @@ export class Infected {
   /** Infectado mayor: retrocede tras un impacto (o tras golpear) hasta este instante. */
   private retreatUntil = 0;
   private attacks = 0;
+  /** Golpes del Coloso jefe detenidos con la cobertura. */
+  blocks = 0;
+  /** Aturdido tras estrellarse contra la cobertura hasta este instante. */
+  stunUntil = 0;
   /** Último golpe recibido (para el resaltado de quién golpea). */
   markUntil = 0;
 
@@ -227,7 +233,16 @@ export class Infected {
         // Tambaleándose: la preparación se reinicia al recuperarse.
         this.prepStart = Math.max(this.prepStart, now);
       } else if (this.meleePhase === 'prep' && prep >= 1) {
-        if (ctx.canStrike) {
+        if (this.elite && ctx.covered) {
+          // Golpe anunciado del Coloso contra la cobertura: se estrella y queda aturdido (momento de dispararle).
+          step.blocked = true;
+          this.blocks += 1;
+          this.meleePhase = 'recover';
+          this.staggerUntil = now + COLOSSUS_STUN_MS;
+          this.stunUntil = this.staggerUntil;
+          this.recoverUntil = now + COLOSSUS_STUN_MS + this.stats.attackEvery * 500;
+          this.lunge = 1;
+        } else if (ctx.canStrike) {
           // Embestida completada: un golpe y a recuperarse.
           step.damage = this.stats.damage;
           this.markUntil = now + 700;
@@ -323,7 +338,8 @@ export class Infected {
       // Lanzador sin pose de impacto: reacción procedural breve (retroceso).
       if (!this.anim.hit) this.recoil = 1;
     }
-    this.staggerUntil = now + (this.kind === 'brute' ? 120 : 260);
+    // Un impacto no acorta un aturdimiento más largo (el del Coloso tras estrellarse).
+    this.staggerUntil = Math.max(this.staggerUntil, now + (this.kind === 'brute' ? 120 : 260));
     if (this.state === 'attacking' && knockback > 0.05) {
       // Un impacto le hace retroceder: la embestida en curso se pierde.
       this.state = 'walking';
@@ -476,7 +492,11 @@ export class Infected {
     const prep = this.meleePrep(now);
     this.recoil = Math.max(0, this.recoil - 16 / 180);
     s.setScale(scale * (1 + this.lunge * 0.04));
-    s.setPosition(p.x + this.recoil * h * 0.04 * (this.lane >= 0 ? 1 : -1), p.y - bob);
+    // La cabeza siempre dentro del encuadre (al rodear el objeto, los grandes se salían por un lado).
+    const f = ENEMY_FRAMES[this.kind as AnimKind].poses[this.pose as 'idle'] ?? ENEMY_FRAMES[this.kind as AnimKind].poses.idle;
+    const headOffset = (f.head[0] + f.head[2] / 2 - f.foot) * s.displayWidth;
+    const px = keepHeadInView(p.x, headOffset);
+    s.setPosition(px + this.recoil * h * 0.04 * (this.lane >= 0 ? 1 : -1), p.y - bob);
     // Anticipación: se echa atrás; impacto procedural del lanzador: sacudida.
     s.setAngle((prep ?? 0) * -4 + this.recoil * 7 + (now < this.retreatUntil ? -6 : 0));
     s.setDepth(1000 - this.distance * 10);

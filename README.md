@@ -52,6 +52,34 @@ ataque anunciado cada vez. Las cantidades por oleada son las de
 Un punto de control de la 0.7 (salón, patio…) se descarta al migrar; el fusil
 desbloqueado y las estadísticas se conservan.
 
+## Cambios de la 0.9 · Armamento
+
+**Coloso (oleadas 7 y 13).** Había dos fallos:
+1. *Cabeza fuera de pantalla.* Al rodear el contenedor o el murete, el Coloso (figura ancha y cercana) se desplazaba al lado libre y su cabeza salía del encuadre: no se le podía apuntar justo cuando venía a golpear. Ahora la posición se corrige para que la cabeza quede siempre a 64 px o más del borde (`keepHeadInView`, en `perspective.ts`).
+2. *La cobertura no paraba su golpe anunciado* (aunque el consejo decía que sí). Ahora, si estás cubierto cuando termina la carga, el golpe se bloquea y el Coloso queda aturdido 1,5 s (la barra del jefe lo indica). Sin cubrirte, el golpe sigue haciendo daño.
+
+**Monedas y dificultad.** Cada baja da monedas una sola vez. Normal: caminante 1, corredor 1, lanzador 2, coloso 3, Coloso jefe 6. Difícil: lanzador 3, coloso 5, Coloso jefe 10. En Difícil los enemigos son más rápidos (×1,12), hacen más daño (×1,25) y puede haber uno más a la vez. La dificultad se elige en el menú y queda fija en el punto de control. Los guardados anteriores se cargan con saldo 0 y en Normal.
+
+**Armamento** (botón arriba a la derecha o tecla B). Es un desplegable que pausa el juego; se cierra con ✕, Esc o tocando fuera, y nada de lo que se toca llega al escenario. Comprar pide confirmación y el juego valida cada compra (un doble toque no compra dos veces).
+
+| Artículo | Precio | Cuándo |
+|---|---|---|
+| Kit de punta hueca (9 balas de fusil) | 75 | Fase 1 (necesita el fusil, 1 por partida) |
+| Granada (máx. 2) | 180 | Fase 2 · interior del almacén |
+| Kit explosivo (6) | 210 | Fase 2 |
+| Kit perforante (6) | 230 | Fase 2 |
+| Cargador ampliado (30→40) | 250 | Fase 2 |
+| Compensador | 280 | Fase 2 |
+| Kit de recarga | 320 | Fase 2 |
+| Ametralladora | 380 | Fase 2 |
+| Cargador de ametralladora (40→55) | 480 | Fase 2 |
+
+Lo máximo que da la Fase 1 es 127 monedas en Normal y 148 en Difícil. Los artículos de Fase 2 cuestan al menos 148 × 1,2 (la prueba `economy.test.ts` lo comprueba). En el fusil se pueden equipar dos mejoras a la vez. Teclas: G para la granada y C para cambiar de munición.
+
+**Modo de prueba local:** `?debug=1&tienda=prueba` abre todo el catálogo con 5000 monedas.
+
+**PC y tablet en horizontal.** El área de juego ocupa todo el alto de la pantalla y los controles pasan a los laterales, así no tapan el escenario. En móvil, la barra de salud tiene su propia línea bajo la barra superior.
+
 ## Cambios de la 0.8.3
 
 - Lanzadores: la comprobación de visibilidad recorre toda la cabeza y la mitad alta del cuerpo con margen (antes, solo dos puntos): ya no se plantan asomando a medias por el borde del furgón. Si uno plantado queda tapado (por un empujón o al balancearse), vuelve a avanzar hasta quedar a la vista; nunca lanza tapado.

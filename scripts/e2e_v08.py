@@ -8,6 +8,7 @@ pruebas largas y lanzar secuencias, pero disparar, cubrirse, deslizar, recargar,
 saltar y recoger son entrada real: ratón, teclado y toques de un móvil emulado.
 Las capturas se guardan en $SHOTS (por defecto shots/v08).
 """
+import re
 import sys, os, time, json
 from playwright.sync_api import sync_playwright
 
@@ -536,8 +537,9 @@ def sec_pwa(b):
       let n = 0; for (const k of keys) n += (await (await caches.open(k)).keys()).length;
       return { reg: !!r, keys, n };
     }''')
-    check('PWA: service worker registrado con la caché lo-v0.8.3', info['reg'] and any(k.startswith('lo-v0.8.3') for k in info['keys']), info)
-    check('PWA: precarga los recursos de la 0.8', info['n'] >= 40, info['n'])
+    sw_version = re.search(r"VERSION = '([^']+)'", open(os.path.join(os.path.dirname(__file__), '..', 'public', 'sw.js'), encoding='utf-8').read()).group(1)
+    check(f'PWA: service worker registrado con la caché {sw_version}', info['reg'] and any(k.startswith(sw_version) for k in info['keys']), info)
+    check('PWA: precarga los recursos del juego', info['n'] >= 40, info['n'])
     man = page.evaluate('fetch("/manifest.webmanifest").then(r => r.ok)')
     check('PWA: manifiesto disponible', man)
     ctx.close()

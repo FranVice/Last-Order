@@ -66,10 +66,12 @@ export function createGame(parent: HTMLElement): GameController {
 
   const controller: GameController = {
     events,
-    startMission({ intro: withIntro, continue: resume }) {
+    startMission({ intro: withIntro, continue: resume, difficulty }) {
       sfx.unlock();
       sfx.resume();
       if (introRunning()) return;
+      // La dificultad elegida vale para la partida nueva (la del punto de control manda al continuar).
+      if (difficulty) game.registry.set('difficulty', difficulty);
       const cp = resume ? loadSave().checkpoint : null;
       if (cp) {
         play()?.scene.restart({ autostart: true, checkpoint: cp });
@@ -129,6 +131,26 @@ export function createGame(parent: HTMLElement): GameController {
     setMuted(muted) {
       sfx.setMuted(muted);
     },
+    setShopOpen(open) {
+      const scene = play();
+      if (!scene) return;
+      if (!scene.setShopOpen(open) && open) return;
+      scene.setPaused(open);
+      if (open) sfx.suspend();
+      else sfx.resume();
+    },
+    buy(id, nonce) {
+      play()?.buy(id, nonce);
+    },
+    equipMod(mod, on) {
+      play()?.equipMod(mod, on);
+    },
+    selectAmmo(kind) {
+      play()?.selectAmmo(kind);
+    },
+    grenade() {
+      play()?.grenade();
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
@@ -146,7 +168,7 @@ export function createGame(parent: HTMLElement): GameController {
       targets: () => play()?.targets() ?? [],
       listeners: () => events.listenerCount(),
       damage: (n: number) => play()?.debugDamage(n),
-      spawn: (kind: InfectedKind, distance: number, lane = 0) => play()?.debugSpawn(kind, distance, lane),
+      spawn: (kind: InfectedKind, distance: number, lane = 0, elite = false) => play()?.debugSpawn(kind, distance, lane, elite),
       projectiles: () => play()?.projectilesInfo() ?? [],
       clearWave: () => play()?.debugClearWave(),
       holdWaves: (hold = true) => play()?.debugHoldWaves(hold),
@@ -156,6 +178,7 @@ export function createGame(parent: HTMLElement): GameController {
       skip: () => play()?.skipCinematic(),
       hp: (n: number) => play()?.debugHp(n),
       bossHp: (n: number) => play()?.debugBossHp(n),
+      coins: (n: number) => play()?.debugCoins(n),
       save: () => loadSave(),
       intro: () => ({ running: introRunning(), frame: intro()?.frameIndex ?? -1, audio: sfx.introActive }),
       gameEventListeners: () => game.events.listenerCount('lo:begin'),

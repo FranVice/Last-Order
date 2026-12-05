@@ -18,9 +18,18 @@ import { GAME_CONFIG } from '../config.ts';
 
 const WC = GAME_CONFIG.weapons;
 
-export type GunId = 'pistol' | 'shotgun' | 'rifle';
+export type GunId = 'pistol' | 'shotgun' | 'rifle' | 'mg';
 export type MeleeId = 'knife' | 'axe';
-export const GUNS: readonly GunId[] = ['pistol', 'shotgun', 'rifle'];
+export const GUNS: readonly GunId[] = ['pistol', 'shotgun', 'rifle', 'mg'];
+/** Munición del fusil: normal o de un kit de Armamento. */
+export type AmmoType = 'normal' | 'hollow' | 'explosive' | 'piercing';
+export type SpecialAmmo = Exclude<AmmoType, 'normal'>;
+export const SPECIAL_AMMO: readonly SpecialAmmo[] = ['hollow', 'explosive', 'piercing'];
+/** Mejoras equipables del fusil (dos huecos). */
+export type RifleMod = 'extMag' | 'compensator' | 'reloadKit';
+export const RIFLE_MODS: readonly RifleMod[] = ['extMag', 'compensator', 'reloadKit'];
+export const MOD_SLOTS = 2;
+export const GRENADE_MAX = WC.grenade.max;
 
 export interface GunState {
   mag: number;
@@ -32,6 +41,8 @@ export interface Upgrades {
   capacity: boolean;
   /** Pistola: disparos explosivos. */
   explosive: boolean;
+  /** Ametralladora: cargador de 55. */
+  mgMag: boolean;
 }
 
 export interface Arsenal {
@@ -47,6 +58,14 @@ export interface Arsenal {
   meleeReadyAt: number;
   /** Balas que salieron en el último disparo (ráfaga del fusil). */
   lastRounds: number;
+  /** Balas especiales del fusil y la que está seleccionada. */
+  special: Record<SpecialAmmo, number>;
+  ammoType: AmmoType;
+  /** Granadas que se llevan (máximo GRENADE_MAX). */
+  grenades: number;
+  /** Mejoras del fusil compradas y equipadas (como mucho MOD_SLOTS). */
+  mods: Record<RifleMod, boolean>;
+  equipped: RifleMod[];
 }
 
 /** Lo que se guarda en un punto de control. */
@@ -57,6 +76,11 @@ export interface ArsenalSnapshot {
   guns: Record<GunId, GunState>;
   melee: MeleeId;
   hasAxe: boolean;
+  special?: Record<SpecialAmmo, number>;
+  ammoType?: AmmoType;
+  grenades?: number;
+  mods?: Record<RifleMod, boolean>;
+  equipped?: RifleMod[];
 }
 
 export type FireResult = 'fired' | 'empty' | 'cooldown' | 'reloading' | 'switching';
@@ -64,12 +88,13 @@ export type FireResult = 'fired' | 'empty' | 'cooldown' | 'reloading' | 'switchi
 export function createArsenal(): Arsenal {
   return {
     active: 'pistol',
-    unlocked: { pistol: true, shotgun: false, rifle: false },
-    upgrades: { capacity: false, explosive: false },
+    unlocked: { pistol: true, shotgun: false, rifle: false, mg: false },
+    upgrades: { capacity: false, explosive: false, mgMag: false },
     guns: {
       pistol: { mag: WC.pistol.magazine, reserve: WC.pistol.reserve },
       shotgun: { mag: 0, reserve: 0 },
       rifle: { mag: 0, reserve: 0 },
+      mg: { mag: 0, reserve: 0 },
     },
     melee: 'knife',
     hasAxe: false,
@@ -78,15 +103,45 @@ export function createArsenal(): Arsenal {
     readyAt: 0,
     meleeReadyAt: 0,
     lastRounds: 0,
+    special: { hollow: 0, explosive: 0, piercing: 0 },
+    ammoType: 'normal',
+    grenades: 0,
+    mods: { extMag: false, compensator: false, reloadKit: false },
+    equipped: [],
   };
 }
 
 export const gunSpec = (id: GunId) => WC[id];
 
 /** Capacidad del cargador del arma (con la mejora de capacidad si la tiene). */
-export function magazineOf(a: Pick<Arsenal, 'upgrades'>, id: GunId): number {
+export function magazineOf(a: Pick<Arsenal, 'upgrades'> & Partial<Pick<Arsenal, 'equipped'>>, id: GunId): number {
   if (id === 'pistol') return a.upgrades.capacity ? WC.pistol.upgradedMagazine : WC.pistol.magazine;
+  if (id === 'rifle') return a.equipped?.includes('extMag') ? WC.rifle.extMagMagazine : WC.rifle.magazine;
+  if (id === 'mg') return a.upgrades.mgMag ? WC.mg.upgradedMagazine : WC.mg.magazine;
   return WC[id].magazine;
+}
+
+/** Duración de la recarga del arma (con las mejoras equipadas del fusil). */
+export function reloadMsOf(a: Pick<Arsenal, 'equipped'>, id: GunId): number {
+  let ms: number = WC[id].reloadMs;
+  if (id === 'rifle') {
+    if (a.equipped.includes('extMag')) ms *= WC.rifle.extMagReloadMult;
+    if (a.equipped.includes('reloadKit')) ms *= WC.rifle.reloadKitMult;
+  }
+  return Math.round(ms);
+}
+
+/** Dispersión de la ráfaga (px del lienzo) del fusil o la ametralladora. */
+export function burstSpreadOf(a: Pick<Arsenal, 'equipped'>, id: 'rifle' | 'mg'): number {
+  if (id === 'mg') return WC.mg.spreadPx;
+  return WC.rifle.spreadPx * (a.equipped.includes('compensator') ? WC.rifle.compensatorSpreadMult : 1);
+}
+
+/** Balas por toque y separación entre ellas. */
+export function burstOf(id: GunId): { rounds: number; gapMs: number } {
+  if (id === 'rifle') return { rounds: WC.rifle.burst, gapMs: WC.rifle.burstGapMs };
+  if (id === 'mg') return { rounds: WC.mg.burst, gapMs: WC.mg.burstGapMs };
+  return { rounds: 1, gapMs: 0 };
 }
 
 /** Intenta disparar el arma activa en `now` (ms). Gasta balas si dispara. */
@@ -101,10 +156,11 @@ export function tryFire(a: Arsenal, now: number): FireResult {
     a.lastRounds = 0;
     return 'empty';
   }
-  const rounds = a.active === 'rifle' ? Math.min(WC.rifle.burst, g.mag) : 1;
+  const b = burstOf(a.active);
+  const rounds = Math.min(b.rounds, g.mag);
   g.mag -= rounds;
   a.lastRounds = rounds;
-  const burstTime = a.active === 'rifle' ? (rounds - 1) * WC.rifle.burstGapMs : 0;
+  const burstTime = (rounds - 1) * b.gapMs;
   a.nextFireAt = now + burstTime + gunSpec(a.active).fireCooldownMs;
   return 'fired';
 }
@@ -124,14 +180,14 @@ export function lowAmmo(a: Arsenal): boolean {
 /** Empieza a recargar el arma activa. Devuelve false si no procede. */
 export function startReload(a: Arsenal, now: number): boolean {
   if (!canReload(a)) return false;
-  a.reload = { gun: a.active, endsAt: Math.max(now, a.readyAt) + gunSpec(a.active).reloadMs };
+  a.reload = { gun: a.active, endsAt: Math.max(now, a.readyAt) + reloadMsOf(a, a.active) };
   return true;
 }
 
 /** Progreso de la recarga en curso, 0..1 (o null si no hay). */
 export function reloadProgress(a: Arsenal, now: number): number | null {
   if (!a.reload) return null;
-  const total = gunSpec(a.reload.gun).reloadMs;
+  const total = reloadMsOf(a, a.reload.gun);
   return Math.min(1, Math.max(0, 1 - (a.reload.endsAt - now) / total));
 }
 
@@ -197,7 +253,7 @@ export function upgradeExplosive(a: Arsenal): boolean {
 }
 
 /** Daño real de una bala de pistola o de fusil. */
-export function bulletDamage(gun: 'pistol' | 'rifle', head: boolean): number {
+export function bulletDamage(gun: 'pistol' | 'rifle' | 'mg', head: boolean): number {
   const spec = WC[gun];
   return head ? spec.headDamage : spec.damage;
 }
@@ -266,9 +322,14 @@ export function snapshotArsenal(a: Arsenal): ArsenalSnapshot {
     active: a.active,
     unlocked: { ...a.unlocked },
     upgrades: { ...a.upgrades },
-    guns: { pistol: { ...a.guns.pistol }, shotgun: { ...a.guns.shotgun }, rifle: { ...a.guns.rifle } },
+    guns: { pistol: { ...a.guns.pistol }, shotgun: { ...a.guns.shotgun }, rifle: { ...a.guns.rifle }, mg: { ...a.guns.mg } },
     melee: a.melee,
     hasAxe: a.hasAxe,
+    special: { ...a.special },
+    ammoType: a.ammoType,
+    grenades: a.grenades,
+    mods: { ...a.mods },
+    equipped: [...a.equipped],
   };
 }
 
@@ -281,7 +342,12 @@ export function restoreArsenal(s: Partial<ArsenalSnapshot> | null | undefined): 
     const g = s.guns?.[id];
     if (g && a.unlocked[id]) a.guns[id] = { mag: Math.max(0, g.mag | 0), reserve: Math.max(0, g.reserve | 0) };
   }
-  a.upgrades = { capacity: !!s.upgrades?.capacity, explosive: !!s.upgrades?.explosive };
+  a.upgrades = { capacity: !!s.upgrades?.capacity, explosive: !!s.upgrades?.explosive, mgMag: !!s.upgrades?.mgMag && a.unlocked.mg };
+  for (const k of SPECIAL_AMMO) a.special[k] = Math.max(0, Math.floor(Number(s.special?.[k]) || 0));
+  a.grenades = Math.min(GRENADE_MAX, Math.max(0, Math.floor(Number(s.grenades) || 0)));
+  for (const m of RIFLE_MODS) a.mods[m] = !!s.mods?.[m];
+  a.equipped = (s.equipped ?? []).filter((m, i, all) => RIFLE_MODS.includes(m) && a.mods[m] && all.indexOf(m) === i).slice(0, MOD_SLOTS);
+  a.ammoType = s.ammoType && s.ammoType !== 'normal' && a.special[s.ammoType] > 0 ? s.ammoType : 'normal';
   for (const id of GUNS) a.guns[id].mag = Math.min(a.guns[id].mag, magazineOf(a, id));
   a.hasAxe = !!s.hasAxe;
   a.melee = a.hasAxe && s.melee === 'axe' ? 'axe' : 'knife';
@@ -338,4 +404,83 @@ export function knifeTarget<T extends { distance: number; alive: boolean }>(
   urgency: (target: T) => number = () => 0,
 ): T | null {
   return meleeTargets(targets, WC.knife.range, 1, urgency)[0] ?? null;
+}
+
+// ---------- Armamento (0.9): munición especial, granadas y mejoras del fusil ----------
+
+/** Añade balas especiales (y, si se pide, las selecciona). */
+export function addSpecial(a: Arsenal, kind: SpecialAmmo, rounds: number, select = false): void {
+  a.special[kind] += rounds;
+  if (select) a.ammoType = kind;
+}
+
+/** Selecciona la munición del fusil (normal o un kit con balas). Devuelve la seleccionada. */
+export function selectAmmo(a: Arsenal, kind: AmmoType): AmmoType {
+  a.ammoType = kind === 'normal' || a.special[kind] > 0 ? kind : 'normal';
+  return a.ammoType;
+}
+
+/** Siguiente munición disponible (normal → kits con balas → normal). */
+export function nextAmmo(a: Arsenal): AmmoType {
+  const list: AmmoType[] = ['normal', ...SPECIAL_AMMO.filter((k) => a.special[k] > 0)];
+  return list[(list.indexOf(a.ammoType) + 1) % list.length] ?? 'normal';
+}
+
+/**
+ * Munición de UNA bala del fusil que sale ahora: gasta una especial si está seleccionada
+ * y queda; si se agota, pasa a normal. `switched` = acaba de agotarse (avisar).
+ */
+export function takeRound(a: Arsenal, gun: GunId): { type: AmmoType; switched: boolean } {
+  if (gun !== 'rifle' || a.ammoType === 'normal') return { type: 'normal', switched: false };
+  const kind = a.ammoType;
+  if (a.special[kind] <= 0) {
+    a.ammoType = 'normal';
+    return { type: 'normal', switched: true };
+  }
+  a.special[kind] -= 1;
+  const switched = a.special[kind] === 0;
+  if (switched) a.ammoType = 'normal';
+  return { type: kind, switched };
+}
+
+export function addGrenade(a: Arsenal, n: number): number {
+  const before = a.grenades;
+  a.grenades = Math.min(GRENADE_MAX, a.grenades + n);
+  return a.grenades - before;
+}
+
+export function spendGrenade(a: Arsenal): boolean {
+  if (a.grenades <= 0) return false;
+  a.grenades -= 1;
+  return true;
+}
+
+/** Equipa o quita una mejora del fusil (dos huecos). Ajusta el cargador si cambia la capacidad. */
+export function equipMod(a: Arsenal, mod: RifleMod, on: boolean): boolean {
+  if (on && (!a.mods[mod] || a.equipped.includes(mod) || a.equipped.length >= MOD_SLOTS)) return false;
+  if (!on && !a.equipped.includes(mod)) return false;
+  a.equipped = on ? [...a.equipped, mod] : a.equipped.filter((m) => m !== mod);
+  const g = a.guns.rifle;
+  g.mag = Math.min(g.mag, magazineOf(a, 'rifle'));
+  return true;
+}
+
+/** Daño al cuerpo de una bala de punta hueca según el tipo de infectado (sin extra contra Colosos). */
+export function hollowBodyDamage(base: number, kind: string, elite: boolean): number {
+  return !elite && (kind === 'walker' || kind === 'runner') ? base * WC.special.hollowBodyMult : base;
+}
+
+/** Daño de la onda de la bala explosiva del fusil a `meters` del impacto. */
+export function rifleSplashDamage(meters: number): number {
+  const s = WC.special;
+  if (meters > s.explosiveRadiusM) return 0;
+  return s.explosiveSplash * (1 - 0.5 * (meters / s.explosiveRadiusM));
+}
+
+/** Daño de la granada a `meters` del centro: máximo en el centro, cae hasta el borde; 0 fuera. */
+export function grenadeDamage(meters: number, brute = false): number {
+  const g = WC.grenade;
+  if (meters > g.radiusM) return 0;
+  const d = g.centerDamage + (g.edgeDamage - g.centerDamage) * (meters / g.radiusM);
+  return brute ? d * g.bruteFactor : d;
 }

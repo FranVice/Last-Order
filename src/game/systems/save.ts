@@ -12,8 +12,14 @@
  * punto de control de la 0.7 (salón, dormitorio, patio…) no corresponde a ningún
  * punto activo: se descarta de forma segura y se conservan los desbloqueos y las
  * estadísticas. El guardado v1 no se borra (se puede volver a una versión anterior).
+ *
+ * 0.9: el punto de control guarda también el monedero (saldo y compras) y la dificultad
+ * de la partida. Un guardado anterior se migra con saldo 0 y dificultad Normal; el fusil
+ * desbloqueado se conserva. Al terminar la fase, saldo y equipo quedan en `carry` (para
+ * la Fase 2).
  */
 import type { ArsenalSnapshot } from './weapons.ts';
+import { DIFFICULTIES, restoreWallet, type Difficulty, type Wallet } from './economy.ts';
 import { isRouteStage, type RewardId, type StageId } from '../mission.ts';
 
 export const SAVE_KEY = 'lastorder.save.v2';
@@ -32,6 +38,16 @@ export interface Checkpoint {
   rewards: RewardId[];
   /** Nombre visible del punto («Patio · antes del jefe»). */
   label: string;
+  /** 0.9: monedas y compras de la partida, y su dificultad (fija durante la partida). */
+  wallet: Wallet;
+  difficulty: Difficulty;
+}
+
+/** Lo que queda al terminar la Fase 1 para la siguiente (saldo y equipo). */
+export interface Carry {
+  wallet: Wallet;
+  arsenal: ArsenalSnapshot;
+  difficulty: Difficulty;
 }
 
 export interface SaveData {
@@ -41,6 +57,7 @@ export interface SaveData {
   /** Victorias sobre el jefe y misiones completadas (estadística). */
   bossDefeats: number;
   completions: number;
+  carry: Carry | null;
 }
 
 export interface StorageLike {
@@ -49,7 +66,7 @@ export interface StorageLike {
 }
 
 export function emptySave(): SaveData {
-  return { version: 2, checkpoint: null, unlocks: { rifle: false }, bossDefeats: 0, completions: 0 };
+  return { version: 2, checkpoint: null, unlocks: { rifle: false }, bossDefeats: 0, completions: 0, carry: null };
 }
 
 function storage(): StorageLike | null {
@@ -72,7 +89,8 @@ export function loadSave(store: StorageLike | null = storage()): SaveData {
     const valid = !!cp && isRouteStage(cp.stage) && Number.isInteger(cp.wave) && cp.wave >= 0 && !!cp.arsenal && typeof cp.hp === 'number';
     return {
       version: 2,
-      checkpoint: valid ? cp! : null,
+      checkpoint: valid ? migrateCheckpoint(cp!) : null,
+      carry: d.carry && d.carry.arsenal ? { ...d.carry, wallet: restoreWallet(d.carry.wallet), difficulty: difficultyOf(d.carry.difficulty) } : null,
       unlocks: { rifle: !!d.unlocks?.rifle },
       bossDefeats: Number(d.bossDefeats) || base.bossDefeats,
       completions: Number(d.completions) || base.completions,
@@ -80,6 +98,15 @@ export function loadSave(store: StorageLike | null = storage()): SaveData {
   } catch {
     return emptySave();
   }
+}
+
+export function difficultyOf(v: unknown): Difficulty {
+  return DIFFICULTIES.includes(v as Difficulty) ? (v as Difficulty) : 'normal';
+}
+
+/** Punto de control anterior a la 0.9: saldo 0 y Normal. */
+function migrateCheckpoint(cp: Partial<Checkpoint> & Omit<Checkpoint, 'wallet' | 'difficulty'>): Checkpoint {
+  return { ...cp, wallet: restoreWallet(cp.wallet), difficulty: difficultyOf(cp.difficulty) };
 }
 
 export function writeSave(data: SaveData, store: StorageLike | null = storage()): void {
@@ -120,9 +147,10 @@ export function recordBossDefeat(store: StorageLike | null = storage()): void {
   writeSave(d, store);
 }
 
-export function recordCompletion(store: StorageLike | null = storage()): void {
+export function recordCompletion(store: StorageLike | null = storage(), carry: Carry | null = null): void {
   const d = loadSave(store);
   d.completions += 1;
+  if (carry) d.carry = carry;
   d.checkpoint = null;
   writeSave(d, store);
 }

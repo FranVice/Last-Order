@@ -131,6 +131,22 @@ export function project(distance: number, lane: number, half = 0): Projection {
   };
 }
 
+/** Margen (px del lienzo) que se deja entre la cabeza de una figura y el borde del encuadre. */
+export const HEAD_MARGIN_PX = 64;
+
+/**
+ * Posición horizontal de los pies corregida para que la cabeza quede dentro del encuadre.
+ * Al rodear el objeto de cobertura, una figura ancha y cercana (el Coloso junto al murete o
+ * al coche) se salía por un lado y su cabeza quedaba fuera de la pantalla: no se le podía
+ * apuntar justo cuando se acercaba a golpear. `headOffsetPx` = centro de la cabeza − pies.
+ */
+export function keepHeadInView(feetX: number, headOffsetPx: number, width: number = GAME_CONFIG.width, margin: number = HEAD_MARGIN_PX): number {
+  const head = feetX + headOffsetPx;
+  if (head < margin) return feetX + (margin - head);
+  if (head > width - margin) return feetX - (head - (width - margin));
+  return feetX;
+}
+
 /**
  * Distancia del suelo bajo un punto del lienzo (para colocar el impacto de un
  * disparo fallido). Devuelve `null` por encima del horizonte.

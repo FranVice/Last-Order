@@ -1,4 +1,5 @@
-import type { GunId, HudState } from '@/game/bridge';
+import type { AmmoType, GunId, HudState } from '@/game/bridge';
+import { CoinGlyph, ItemGlyph } from './ShopIcons';
 
 interface Props {
   hud: HudState | null;
@@ -13,6 +14,10 @@ interface Props {
   onSwitch: () => void;
   onExit: () => void;
   onSkip: () => void;
+  onShop: () => void;
+  onGrenade: () => void;
+  onAmmo: () => void;
+  shopOpen: boolean;
   waveBanner: { title: string; sub: string; key: number } | null;
   stageCard: { title: string; text: string; index: number; total: number; key: number } | null;
   unlock: { title: string; text: string; key: number } | null;
@@ -20,9 +25,15 @@ interface Props {
   hurtSource: { text: string; key: number } | null;
 }
 
-const LABEL: Record<GunId, string> = { pistol: 'Pistola', shotgun: 'Escopeta', rifle: 'Fusil' };
+const LABEL: Record<GunId, string> = { pistol: 'Pistola', shotgun: 'Escopeta', rifle: 'Fusil', mg: 'Ametralladora' };
+const AMMO_SHORT: Record<AmmoType, string> = { normal: 'Normal', hollow: 'P. hueca', explosive: 'Explosiva', piercing: 'Perforante' };
 
 function GunIcon({ gun }: { gun: GunId }) {
+  if (gun === 'mg') return (
+    <svg viewBox="0 0 72 24" aria-hidden>
+      <path d="M2 8h12l2-3h34l2 3h18v4H52l-3 2h-4l-2 4h5v3H36l3-7H26l-6 7h-7l4-7H2z" fill="currentColor" />
+    </svg>
+  );
   if (gun === 'rifle') return (
     <svg viewBox="0 0 64 24" aria-hidden>
       <path d="M2 8h10l2-3h30l2 3h16v4H46l-3 2h-5l-3 9h-7l2-9H24l-6 6h-6l3-6H2z" fill="currentColor" />
@@ -120,6 +131,25 @@ export function Hud(p: Props) {
           <div className="hud-label">Puntos{muted ? ' · sin sonido' : ''}</div>
           <div className="hud-value">{(hud?.score ?? 0).toLocaleString('es-ES')}</div>
         </div>
+        <button
+          type="button"
+          className={`shop-toggle interactive${p.shopOpen ? ' open' : ''}`}
+          onClick={p.onShop}
+          disabled={!hud?.shopReady && !p.shopOpen}
+          aria-expanded={p.shopOpen}
+          aria-label={`Armamento: ${hud?.coins ?? 0} monedas. Abre el menú y pausa el juego.`}
+        >
+          <span className="shop-coins">
+            <CoinGlyph />
+            <b>{hud?.coins ?? 0}</b>
+            {hud?.coinGain ? (
+              <em key={`cg-${hud.coinGain.id}`} className="coin-gain" aria-hidden>
+                +{hud.coinGain.amount}
+              </em>
+            ) : null}
+          </span>
+          <span className="shop-word">Armamento ▾</span>
+        </button>
         <button type="button" className="icon-btn small interactive" onClick={p.onPause} aria-label="Pausa">
           <svg viewBox="0 0 24 24" aria-hidden>
             <rect x="5" y="4" width="5" height="16" rx="1" fill="currentColor" />
@@ -207,7 +237,11 @@ export function Hud(p: Props) {
       ) : null}
 
       <div className="prompt-slot" hidden={!!hud?.cinematic}>
-        {prompt === 'cover' ? (
+        {hud?.grenadeArmed ? (
+          <div className="prompt grenade" role="status">
+            Toca el suelo donde quieras lanzar la granada
+          </div>
+        ) : prompt === 'cover' ? (
           <div className="prompt cover" role="alert">
             <svg viewBox="0 0 24 24" aria-hidden>
               <path d="M9 11V5a2 2 0 1 1 4 0v5h1V7a2 2 0 1 1 4 0v8c0 4-3 7-7 7s-6-2-7-5l-2-5c-.4-1 .9-2 1.8-1.2L9 13z" fill="currentColor" />
@@ -261,6 +295,13 @@ export function Hud(p: Props) {
             ) : null}
             {reloading ? <span key={`r-${reloading.id}`} className="reload-bar" style={{ animationDuration: `${reloading.ms}ms` }} /> : null}
           </button>
+          {gun === 'rifle' && hud && Object.values(hud.special).some((n) => n > 0) ? (
+            <button type="button" className={`ammo-chip interactive${hud.ammoType !== 'normal' ? ' on' : ''}`} onClick={p.onAmmo} aria-label={`Munición del fusil: ${AMMO_SHORT[hud.ammoType]}. Cambiar.`}>
+              {AMMO_SHORT[hud.ammoType]}
+              {hud.ammoType !== 'normal' ? <b>{hud.special[hud.ammoType as Exclude<AmmoType, 'normal'>]}</b> : null}
+              <span aria-hidden>⇄</span>
+            </button>
+          ) : null}
           <div className="cover-actions">
             <button
               type="button"
@@ -304,6 +345,18 @@ export function Hud(p: Props) {
           </div>
         </div>
         <div className="controls-right">
+          {hud && (hud.grenades > 0 || hud.grenadeArmed) ? (
+            <button
+              type="button"
+              className={`grenade-btn interactive${hud.grenadeArmed ? ' armed' : ''}`}
+              onClick={p.onGrenade}
+              aria-pressed={hud.grenadeArmed}
+              aria-label={hud.grenadeArmed ? 'Cancelar la granada' : `Granada (${hud.grenades}): toca después el suelo donde lanzarla`}
+            >
+              <ItemGlyph icon="grenade" />
+              <span>{hud.grenadeArmed ? 'Cancelar' : `Granada ×${hud.grenades}`}</span>
+            </button>
+          ) : null}
           {hud?.hasAxe ? (
             <button type="button" className="swap-btn interactive" onClick={p.onSwapMelee} aria-label={`Cambiar a ${hud.melee === 'axe' ? 'cuchillo' : 'hacha'}`}>
               ⇄ {hud.melee === 'axe' ? 'Cuchillo' : 'Hacha'}

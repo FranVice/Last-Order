@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { GAME_CONFIG, type InfectedKind } from '../config';
-import type { Emitter, GameEvents, HudState, Prompt } from '../bridge';
+import type { Emitter, GameEvents, HudState, Prompt, ShopState } from '../bridge';
 import type { Sfx } from '../audio/Sfx';
 import { Infected } from '../entities/Infected';
 import { Crow } from '../entities/Crow';
@@ -17,11 +17,24 @@ import { canShootFromCover, isProtected, projectileDamage, stepCover, type Cover
 import {
   addReserve,
   bulletDamage,
+  burstOf,
+  burstSpreadOf,
+  equipMod as equipRifleMod,
+  grenadeDamage,
+  hollowBodyDamage,
+  nextAmmo,
+  reloadMsOf,
+  rifleSplashDamage,
+  selectAmmo as selectRifleAmmo,
+  takeRound,
+  spendGrenade,
+  type AmmoType,
+  type GunId,
+  type RifleMod,
   canMelee,
   canReload,
   createArsenal,
   giveAxe,
-  gunSpec,
   lowAmmo,
   magazineOf,
   meleeSpec,
@@ -49,6 +62,21 @@ import {
 import { beginGesture, endGesture, moveGesture, tickGesture, type Gesture, type GestureEvent } from '../systems/gesture';
 import { createDirector, meleeAllowed, noteMelee, releaseTurn, requestTurn, type Director } from '../systems/director';
 import { clearCheckpoint, loadSave, recordBossDefeat, recordCompletion, saveCheckpoint, unlockRifle, type Checkpoint } from '../systems/save';
+import {
+  coinsFor,
+  copyWallet,
+  DIFFICULTY_TUNING,
+  emptyWallet,
+  itemById,
+  PHASE_ONE_TIER,
+  purchase,
+  restoreWallet,
+  TEST_COINS,
+  TEST_TIER,
+  type Difficulty,
+  type ItemId,
+  type Wallet,
+} from '../systems/economy';
 import { BOSS_WAVE, MISSION, STAGES, TOTAL_WAVES, getStage, globalWave, isRouteStage, nextStage, stageIndex, type MissionSpawn, type StageDef, type StageId } from '../mission';
 import { SEQUENCES, sequenceFrom, type SequenceDef, type SequenceId } from '../data/sequences';
 import { SequencePlayer } from './SequencePlayer';
@@ -153,6 +181,19 @@ export class PlayScene extends Phaser.Scene {
   private exitReady = false;
   private completed = false;
   private killsByKind: Record<string, number> = {};
+  /** 0.9 · monedas, dificultad y Armamento. */
+  private wallet: Wallet = emptyWallet();
+  private difficulty: Difficulty = 'normal';
+  private coinGain: { amount: number; id: number } | null = null;
+  private coinHinted = false;
+  private shopOpen = false;
+  private lastBuyNonce = -1;
+  private testShop = false;
+  private grenadeArmed = false;
+  private grenadeThrows = 0;
+  private grenadeKills = 0;
+  private specialShots: Record<string, number> = {};
+  private pierces = 0;
 
   private bg!: Phaser.GameObjects.Image;
   private fogFar!: Phaser.GameObjects.TileSprite;
@@ -184,8 +225,24 @@ export class PlayScene extends Phaser.Scene {
     super('Play');
   }
 
-  init(data: { autostart?: boolean; checkpoint?: Checkpoint | null }): void {
+  init(data: { autostart?: boolean; checkpoint?: Checkpoint | null; difficulty?: Difficulty }): void {
     this.resumeFrom = data?.checkpoint ?? null;
+    // La dificultad la fija la partida: la del punto de control, o la elegida al empezar.
+    this.difficulty = this.resumeFrom?.difficulty ?? data?.difficulty ?? (this.registry.get('difficulty') as Difficulty | undefined) ?? 'normal';
+    this.registry.set('difficulty', this.difficulty);
+    this.testShop = typeof window !== 'undefined' && (() => {
+      const q = new URLSearchParams(window.location.search);
+      return q.has('debug') && q.get('tienda') === 'prueba';
+    })();
+    this.wallet = this.resumeFrom ? restoreWallet(this.resumeFrom.wallet) : emptyWallet();
+    if (this.testShop && !this.resumeFrom) this.wallet.coins = TEST_COINS;
+    this.coinGain = null;
+    this.coinHinted = this.wallet.coins > 0;
+    this.shopOpen = false;
+    this.lastBuyNonce = -1;
+    this.grenadeArmed = false;
+    this.grenadeThrows = this.grenadeKills = this.pierces = 0;
+    this.specialShots = {};
     this.stage = this.resumeFrom ? getStage(this.resumeFrom.stage) : STAGES[0];
     this.holdWaves = false;
     this.rewards = createRewardTrack(this.resumeFrom?.rewards ?? []);
@@ -398,6 +455,8 @@ export class PlayScene extends Phaser.Scene {
     bind(['R'], () => this.reload());
     bind(['F', 'E'], () => this.melee());
     bind(['X'], () => this.swapMelee());
+    bind(['G'], () => this.grenade());
+    bind(['C'], () => this.selectAmmo());
 
     const onBegin = () => this.begin();
     const onBlur = () => {
@@ -453,6 +512,8 @@ export class PlayScene extends Phaser.Scene {
    */
   begin(): void {
     if (this.phase !== 'idle') return;
+    // Partida nueva: vale la dificultad elegida en el menú (la del punto de control manda al continuar).
+    if (!this.resumeFrom) this.difficulty = (this.registry.get('difficulty') as Difficulty | undefined) ?? this.difficulty;
     this.sfx.startAmbient();
     this.inputArmedAt = this.elapsed + INPUT_ARM_MS;
     // La cobertura sube a su sitio: el jugador toma posición.
@@ -552,6 +613,8 @@ export class PlayScene extends Phaser.Scene {
       arsenal: snapshotArsenal(this.arsenal),
       rewards: [...this.rewards.claimed],
       label: label ?? this.stage.title,
+      wallet: copyWallet(this.wallet),
+      difficulty: this.difficulty,
     };
     // Munición mínima razonable para el reintento (nunca se queda sin balas).
     cp.arsenal.guns.pistol.reserve = Math.max(cp.arsenal.guns.pistol.reserve, 20);
@@ -604,7 +667,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private spawnDue(): void {
-    const maxAlive = this.stage.maxAlive ?? GAME_CONFIG.waves.maxAlive;
+    const maxAlive = (this.stage.maxAlive ?? GAME_CONFIG.waves.maxAlive) + DIFFICULTY_TUNING[this.difficulty].extraAlive;
     while (this.queue.length && this.elapsed >= this.nextSpawnAt && this.aliveCount() < maxAlive) {
       // Con dos lanzadores vivos, el siguiente espera su turno (no se cambia de tipo: la oleada es la diseñada).
       if (this.queue[0].kind === 'thrower' && this.countKind('thrower') >= GAME_CONFIG.waves.maxThrowers) break;
@@ -748,6 +811,13 @@ export class PlayScene extends Phaser.Scene {
         continue;
       }
       const step = e.update(dt, ctx);
+      if (step.blocked) this.onBlocked(e.sprite.x, true, '¡BLOQUEADO! Está aturdido');
+      if (step.prep && e.elite) {
+        // Golpe anunciado del Coloso: se enseña a cubrirse (la cobertura lo detiene y lo aturde).
+        this.windups += 1;
+        this.teachingCover = true;
+        this.sfx.bossStomp();
+      }
       if (step.damage > 0) {
         this.meleeStrike(step.damage, e);
         if (this.player.hp <= 0) return;
@@ -1109,7 +1179,220 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
     if (!canShootFromCover(this.cover) || this.elapsed < this.laneSwitchUntil) return;
+    // Granada preparada: este toque elige la zona y confirma el lanzamiento (no dispara).
+    if (this.grenadeArmed) {
+      this.throwGrenade(x, y);
+      return;
+    }
     this.fire(x, wy);
+  }
+
+  // ---------- Granada ----------
+
+  /** Botón de granada: la prepara (el siguiente toque elige dónde cae) o la cancela sin gastarla. */
+  grenade(): void {
+    if (!this.active || this.shopOpen) return;
+    if (this.grenadeArmed) {
+      this.grenadeArmed = false;
+      this.events$.emit('subtitle', { text: 'Granada guardada.', ms: 1200 });
+    } else if (this.arsenal.grenades > 0) {
+      this.grenadeArmed = true;
+      this.sfx.switchWeapon();
+      this.events$.emit('subtitle', { text: 'Granada lista: toca el suelo donde quieras lanzarla. Pulsa el botón otra vez para cancelar.', ms: 3200 });
+    }
+    this.emitHud(true);
+  }
+
+  /** Zona válida: suelo visible a una distancia razonable (m), o null. */
+  private grenadeSpot(y: number): number | null {
+    const d = groundDistanceAt(y);
+    return d !== null && d >= 1.6 && d <= 26 ? d : null;
+  }
+
+  private throwGrenade(x: number, y: number): void {
+    const d = this.grenadeSpot(y);
+    if (d === null) {
+      this.floatText(x, Math.max(200, y - 60), 'Ahí no: toca el suelo', '#ffd27a', 30);
+      return;
+    }
+    if (!spendGrenade(this.arsenal)) {
+      this.grenadeArmed = false;
+      this.emitHud(true);
+      return;
+    }
+    this.grenadeArmed = false;
+    this.grenadeThrows += 1;
+    const g = WC.grenade;
+    const wy = y + this.cameras.main.scrollY;
+    // Aviso en el punto elegido: un anillo ámbar que se cierra hasta la explosión.
+    const ppm = project(d, 0).pxPerMeter;
+    const r = g.radiusM * ppm;
+    const mark = this.add.ellipse(x, wy, r * 2, r * 0.5, 0xffa040, 0.12).setStrokeStyle(4, 0xffc070, 0.9).setDepth(1404);
+    this.tweens.add({ targets: mark, scaleX: 0.25, scaleY: 0.25, alpha: 0.9, duration: g.flightMs, ease: 'Quad.easeIn', onComplete: () => mark.destroy() });
+    // La granada vuela desde abajo en arco hasta el punto.
+    const shell = this.add.circle(W / 2 + 80, H + 20, 14, 0x3a3f2c).setStrokeStyle(3, 0xc9a24a).setDepth(1408).setScrollFactor(0);
+    const sy = y;
+    const arc = { k: 0 };
+    this.tweens.add({
+      targets: arc,
+      k: 1,
+      duration: g.flightMs,
+      onUpdate: () => {
+        const k = arc.k;
+        shell.setPosition(Phaser.Math.Linear(W / 2 + 80, x, k), Phaser.Math.Linear(H + 20, sy, k) - Math.sin(Math.PI * k) * 260).setScale(1 - 0.6 * k);
+      },
+      onComplete: () => {
+        shell.destroy();
+        if (this.phase === 'over') return;
+        this.grenadeBlast(x, wy, d);
+      },
+    });
+    this.sfx.whoosh(this.panFor(x));
+    this.emitHud(true);
+  }
+
+  /** Explosión de la granada: cada infectado del radio recibe daño una sola vez según su distancia al centro. */
+  private grenadeBlast(x: number, y: number, d: number): void {
+    const g = WC.grenade;
+    const pan = this.panFor(x);
+    const ppm = project(d, 0).pxPerMeter;
+    const r = g.radiusM * ppm;
+    this.explosions += 1;
+    this.sfx.explosion(pan * 0.5);
+    this.time.delayedCall(90, () => this.sfx.explosion(pan * 0.3));
+    this.cameras.main.shake(320, 0.014);
+    const flash = this.add.image(x, y - r * 0.2, 'flash').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb050).setScale(r / 50).setDepth(1432);
+    this.tweens.add({ targets: flash, alpha: 0, scale: r / 30, duration: 380, onComplete: () => flash.destroy() });
+    const ring = this.add.ellipse(x, y, 20, 6, 0xffa040, 0.4).setStrokeStyle(8, 0xffe0a0, 0.95).setDepth(1431).setBlendMode(Phaser.BlendModes.ADD);
+    this.tweens.add({ targets: ring, width: r * 2.2, height: r * 0.6, alpha: 0, duration: 420, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
+    for (let i = 0; i < 6; i++) {
+      const puff = this.add.circle(x + (Math.random() - 0.5) * r, y - Math.random() * r * 0.4, r * (0.18 + Math.random() * 0.12), 0x55524c, 0.55).setDepth(1433);
+      this.tweens.add({ targets: puff, y: puff.y - r * 0.6, scale: 2.2, alpha: 0, duration: 1400 + i * 120, ease: 'Sine.easeOut', onComplete: () => puff.destroy() });
+    }
+    this.sparks.explode(40, x, y - 10);
+    this.debris.explode(24, x, y - this.cameras.main.scrollY);
+    // Lo que vuela por el aire cerca de la explosión también cae.
+    for (const p of this.projectiles) if (Phaser.Math.Distance.Between(p.x, p.y, x, y) <= r) this.shatter(p, pan);
+    for (const e of [...this.enemies]) {
+      if (!e.alive) continue;
+      const b = e.target().body;
+      const meters = Math.hypot((b.x + b.w / 2 - x) / ppm, e.distance - d);
+      const big = e.kind === 'brute' || e.kind === 'boss';
+      const dmg = grenadeDamage(meters, big);
+      if (dmg <= 0) continue;
+      const real = this.damageFor(e, dmg, false);
+      const died = e.hit(real, this.elapsed, big ? 0.3 : 1.2);
+      this.blood.setParticleScale(0.6, 0.08);
+      this.blood.explode(10, b.x + b.w / 2, b.y + b.h * 0.4);
+      if (e instanceof Boss || (e instanceof Infected && e.elite)) this.bossHitText(b.x + b.w / 2, b.y + b.h * 0.3, real, false);
+      if (died) {
+        this.grenadeKills += 1;
+        this.onKill(e, false, pan, 1.2);
+      }
+    }
+    this.emitHud(true);
+  }
+
+  // ---------- Armamento ----------
+
+  /** Se puede abrir Armamento: partida en curso, sin secuencia ni final. */
+  get shopReady(): boolean {
+    return (this.phase === 'spawning' || this.phase === 'break' || this.phase === 'reward') && !this.seq?.active;
+  }
+
+  private get shopTier(): number {
+    return this.testShop ? TEST_TIER : PHASE_ONE_TIER;
+  }
+
+  /** Abre o cierra el panel. La pausa la aplica el controlador; al cerrar, el toque no dispara. */
+  setShopOpen(open: boolean): boolean {
+    if (open && !this.shopReady) return false;
+    this.shopOpen = open;
+    this.grenadeArmed = open ? false : this.grenadeArmed;
+    this.gestures.clear();
+    this.releaseCover();
+    if (!open) this.inputArmedAt = this.elapsed + 250;
+    else this.emitShop();
+    this.emitHud(true);
+    return true;
+  }
+
+  private emitShop(): void {
+    const a = this.arsenal;
+    const state: ShopState = {
+      wallet: copyWallet(this.wallet),
+      tier: this.shopTier,
+      testMode: this.testShop,
+      owned: {
+        rifle: a.unlocked.rifle,
+        mg: a.unlocked.mg,
+        mods: { ...a.mods },
+        equipped: [...a.equipped],
+        special: { ...a.special },
+        ammoType: a.ammoType,
+        grenades: a.grenades,
+      },
+    };
+    this.events$.emit('shop', state);
+  }
+
+  /** Compra atómica; el `nonce` repetido (doble toque) se ignora. */
+  buy(id: ItemId, nonce: number): void {
+    if (nonce === this.lastBuyNonce) return;
+    this.lastBuyNonce = nonce;
+    const r = purchase(this.wallet, this.arsenal, id, this.shopTier, this.elapsed);
+    if (!r.ok) {
+      const st = r.status;
+      const text = st.kind === 'short' ? `Faltan ${st.missing} monedas.` : st.kind === 'locked' ? `Disponible en ${st.where}.` : st.kind === 'needs' ? (st.what === 'rifle' ? 'Necesitas el fusil.' : 'Necesitas la ametralladora.') : st.kind === 'full' ? st.reason + '.' : 'Ya lo tienes.';
+      this.events$.emit('shopResult', { ok: false, id, text });
+      this.emitShop();
+      return;
+    }
+    this.sfx.weaponPickup();
+    this.keepPurchaseInCheckpoint(id);
+    this.events$.emit('shopResult', { ok: true, id, text: `${r.item.name}: comprado.` });
+    this.emitShop();
+    this.emitHud(true);
+  }
+
+  /**
+   * La compra confirmada se conserva al reanudar o reintentar: el punto de control guarda
+   * el artículo y descuenta su precio de su saldo (sin bajar de 0).
+   */
+  private keepPurchaseInCheckpoint(id: ItemId): void {
+    const cp = this.checkpoint;
+    if (!cp) return;
+    const item = itemById(id);
+    cp.wallet = restoreWallet(cp.wallet);
+    cp.wallet.coins = Math.max(0, cp.wallet.coins - item.price);
+    cp.wallet.bought[id] = this.wallet.bought[id];
+    const snap = snapshotArsenal(this.arsenal);
+    cp.arsenal = { ...cp.arsenal, special: snap.special, ammoType: snap.ammoType, grenades: snap.grenades, mods: snap.mods, equipped: snap.equipped, upgrades: { ...cp.arsenal.upgrades, mgMag: snap.upgrades.mgMag } };
+    if (id === 'mg') {
+      cp.arsenal.unlocked = { ...cp.arsenal.unlocked, mg: true };
+      cp.arsenal.guns = { ...cp.arsenal.guns, mg: { ...snap.guns.mg } };
+    }
+    saveCheckpoint(cp);
+  }
+
+  equipMod(mod: RifleMod, on: boolean): void {
+    if (!equipRifleMod(this.arsenal, mod, on)) return;
+    if (this.checkpoint) {
+      this.checkpoint.arsenal = { ...this.checkpoint.arsenal, equipped: [...this.arsenal.equipped] };
+      saveCheckpoint(this.checkpoint);
+    }
+    this.sfx.switchWeapon();
+    this.emitShop();
+    this.emitHud(true);
+  }
+
+  /** Munición del fusil: la indicada o la siguiente disponible. */
+  selectAmmo(kind?: AmmoType): void {
+    const before = this.arsenal.ammoType;
+    const now = selectRifleAmmo(this.arsenal, kind ?? nextAmmo(this.arsenal));
+    if (now !== before) this.sfx.switchWeapon();
+    if (this.shopOpen) this.emitShop();
+    this.emitHud(true);
   }
 
   // ---------- Ataque físico en primera persona ----------
@@ -1332,14 +1615,19 @@ export class PlayScene extends Phaser.Scene {
       this.impactFx(x, y, 'hit');
       this.claimReward();
     } else if (pellets) this.fireShotgun(x, y, pan, pellets);
-    else if (gun === 'rifle') {
-      // Ráfaga de 3: cada bala con algo de dispersión.
+    else if (gun === 'rifle' || gun === 'mg') {
+      // Ráfaga (fusil 3, ametralladora 5): cada bala con algo de dispersión. La munición
+      // especial se cuenta por bala realmente disparada (también en ráfagas incompletas).
+      const gap = burstOf(gun).gapMs;
+      const sp = burstSpreadOf(this.arsenal, gun);
       for (let i = 0; i < rounds; i++) {
-        this.time.delayedCall(i * WC.rifle.burstGapMs, () => {
+        const round = takeRound(this.arsenal, gun);
+        if (round.type !== 'normal') this.specialShots[round.type] = (this.specialShots[round.type] ?? 0) + 1;
+        if (round.switched) this.events$.emit('subtitle', { text: 'Munición especial agotada: sigues con munición normal.', ms: 2200 });
+        this.time.delayedCall(i * gap, () => {
           if (this.phase === 'over') return;
-          const sp = WC.rifle.spreadPx;
           if (i > 0) this.shotKick(false);
-          this.fireBullet(x + (i ? (Math.random() - 0.5) * sp * 2 : 0), y + (i ? (Math.random() - 0.7) * sp * 2 : 0), pan, 'rifle');
+          this.fireBullet(x + (i ? (Math.random() - 0.5) * sp * 2 : 0), y + (i ? (Math.random() - 0.7) * sp * 2 : 0), pan, gun, round.type);
         });
       }
     } else this.fireBullet(x, y, pan, 'pistol');
@@ -1368,10 +1656,11 @@ export class PlayScene extends Phaser.Scene {
     return enemy instanceof Boss ? enemy.adjustDamage(damage, head) : damage;
   }
 
-  private fireBullet(x: number, y: number, pan: number, gun: 'pistol' | 'rifle'): void {
-    if (gun === 'rifle') this.sfx.rifle(pan * 0.4);
+  private fireBullet(x: number, y: number, pan: number, gun: 'pistol' | 'rifle' | 'mg', ammo: AmmoType = 'normal'): void {
+    if (gun !== 'pistol') this.sfx.rifle(pan * 0.4);
     else this.sfx.shot(pan * 0.4);
     const explosive = gun === 'pistol' && this.arsenal.upgrades.explosive;
+    const rifleBlast = ammo === 'explosive';
     const proj = this.projectileAt(x, y);
     if (proj) {
       this.hits += 1;
@@ -1385,32 +1674,69 @@ export class PlayScene extends Phaser.Scene {
       this.missFx(x, y);
       this.sfx.miss(pan);
       this.impactFx(x, y, 'miss');
-      if (explosive) {
+      if (explosive || rifleBlast) {
         const d = groundDistanceAt(y);
-        if (d !== null && d < 30) this.explode(x, y, d, null, pan);
+        if (d !== null && d < 30) this.explode(x, y, d, null, pan, rifleBlast ? 'rifle' : 'pistol');
       }
       return;
     }
     const enemy = this.enemies.find((e) => e.id === result.targetId)!;
     this.hits += 1;
     if (result.headshot) this.headshots += 1;
-    let dmg = this.damageFor(enemy, result.damage, result.headshot);
+    let base = result.damage;
+    // Punta hueca: más daño al cuerpo de caminantes y corredores (nada extra contra el Coloso).
+    if (ammo === 'hollow' && !result.headshot) base = hollowBodyDamage(base, enemy.kind, enemy instanceof Infected && enemy.elite);
+    let dmg = this.damageFor(enemy, base, result.headshot);
     if (explosive) dmg += this.damageFor(enemy, WC.pistol.explosiveDirect, false);
     const died = enemy.hit(dmg, this.elapsed);
     this.sfx.hit(result.headshot, pan);
-    this.bloodFx(x, y, result.headshot, enemy.sprite.displayHeight);
+    this.bloodFx(x, y, result.headshot || ammo === 'hollow', enemy.sprite.displayHeight * (ammo === 'hollow' ? 1.5 : 1));
     this.impactFx(x, y, result.headshot ? 'head' : 'hit');
+    if (ammo !== 'normal') this.specialImpactFx(x, y, ammo);
     if (enemy instanceof Boss) this.bossHitText(x, y, dmg, result.headshot);
-    if (explosive) this.explode(x, y, enemy.distance, enemy, pan);
+    if (explosive || rifleBlast) this.explode(x, y, enemy.distance, enemy, pan, rifleBlast ? 'rifle' : 'pistol');
+    if (ammo === 'piercing') this.pierce(x, y, enemy, base, pan);
     if (died) this.onKill(enemy, result.headshot, pan);
   }
 
+  /** Perforante: el impacto sigue y alcanza a otro infectado alineado detrás (daño reducido). */
+  private pierce(x: number, y: number, first: Enemy, damage: number, pan: number): void {
+    const slop = WC.special.pierceSlopPx;
+    const next = this.enemies
+      .filter((e) => e.alive && e !== first && e.distance > first.distance)
+      .map((e) => ({ e, b: e.target().body }))
+      .filter(({ b }) => x >= b.x - slop && x <= b.x + b.w + slop)
+      .sort((a, b) => a.e.distance - b.e.distance)[0];
+    if (!next) return;
+    const b = next.b;
+    const tx = Phaser.Math.Clamp(x, b.x, b.x + b.w);
+    const ty = Phaser.Math.Clamp(y, b.y + b.h * 0.15, b.y + b.h * 0.6);
+    const line = this.add.line(0, 0, x, y, tx, ty, 0x9cc8ff, 0.85).setOrigin(0, 0).setLineWidth(3).setDepth(1406).setBlendMode(Phaser.BlendModes.ADD);
+    this.tweens.add({ targets: line, alpha: 0, duration: 220, onComplete: () => line.destroy() });
+    this.specialImpactFx(tx, ty, 'piercing');
+    this.pierces += 1;
+    const dmg = this.damageFor(next.e, damage * WC.special.pierceFactor, false);
+    const died = next.e.hit(dmg, this.elapsed);
+    this.blood.setParticleScale(0.45, 0.06);
+    this.blood.explode(8, tx, ty);
+    if (next.e instanceof Boss) this.bossHitText(tx, ty, dmg, false);
+    if (died) this.onKill(next.e, false, pan);
+  }
+
+  /** Destello propio de cada munición especial en el punto alcanzado (breve). */
+  private specialImpactFx(x: number, y: number, ammo: AmmoType): void {
+    const color = ammo === 'hollow' ? 0xc0182a : ammo === 'explosive' ? 0xffa040 : 0x8fc2ff;
+    const ring = this.add.circle(x, y, 6, color, 0.5).setStrokeStyle(3, color, 0.95).setDepth(1407).setBlendMode(Phaser.BlendModes.ADD);
+    this.tweens.add({ targets: ring, radius: ammo === 'hollow' ? 26 : 34, alpha: 0, duration: 200, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
+  }
+
   /** Disparo explosivo: destello naranja, onda visible y daño a los cercanos. */
-  private explode(x: number, y: number, distance: number, direct: Enemy | null, pan: number): void {
+  private explode(x: number, y: number, distance: number, direct: Enemy | null, pan: number, source: 'pistol' | 'rifle' = 'pistol'): void {
     this.explosions += 1;
     this.sfx.explosion(pan * 0.5);
     const ppm = project(distance, 0).pxPerMeter;
-    const r = WC.pistol.explosiveRadiusM * ppm;
+    const radiusM = source === 'rifle' ? WC.special.explosiveRadiusM : WC.pistol.explosiveRadiusM;
+    const r = radiusM * ppm;
     const ring = this.add.circle(x, y, 10, 0xffa040, 0.55).setStrokeStyle(6, 0xffd27a, 0.95).setDepth(1430).setBlendMode(Phaser.BlendModes.ADD);
     this.tweens.add({ targets: ring, radius: r, alpha: 0, duration: 380, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
     const glow = this.add.image(x, y, 'flash').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff9030).setScale(r / 90).setDepth(1431);
@@ -1422,7 +1748,7 @@ export class PlayScene extends Phaser.Scene {
       const t = e.target().body;
       const ex = t.x + t.w / 2;
       const meters = Math.hypot((ex - x) / ppm, e.distance - distance);
-      const dmg = splashDamage(meters);
+      const dmg = source === 'rifle' ? rifleSplashDamage(meters) : splashDamage(meters);
       if (dmg <= 0) continue;
       const real = this.damageFor(e, dmg, false);
       const died = e.hit(real, this.elapsed, 0.6);
@@ -1491,6 +1817,7 @@ export class PlayScene extends Phaser.Scene {
 
   private onKill(enemy: Enemy, headshot: boolean, pan: number, bonus = 1): void {
     this.kills += 1;
+    this.earnCoins(enemy);
     this.killsByKind[enemy.kind] = (this.killsByKind[enemy.kind] ?? 0) + 1;
     this.score += Math.round(enemy.stats.score * (headshot ? 2 : 1) * bonus);
     releaseTurn(this.director, enemy.id, this.elapsed, 300);
@@ -1723,14 +2050,15 @@ export class PlayScene extends Phaser.Scene {
   exitMission(): void {
     if (!this.exitReady || this.completed || this.phase === 'over') return;
     this.completed = true;
-    recordCompletion();
+    recordCompletion(undefined, { wallet: copyWallet(this.wallet), arsenal: snapshotArsenal(this.arsenal), difficulty: this.difficulty });
     this.finish('complete');
   }
 
   // ---------- Daño y fin ----------
 
   private takeDamage(damage: number, source: string, melee = false): number {
-    const applied = hurtPlayer(this.player, damage, this.elapsed);
+    const scaled = source === 'debug' ? damage : damage * DIFFICULTY_TUNING[this.difficulty].damage;
+    const applied = hurtPlayer(this.player, scaled, this.elapsed);
     if (!applied) return 0;
     if (!melee) this.sfx.hurt();
     else this.sfx.heartbeat(0.3);
@@ -1826,7 +2154,7 @@ export class PlayScene extends Phaser.Scene {
     // Puntos de la 0.8: los infectados llegan por el asfalto libre, no por detrás del objeto de cobertura.
     const path = this.stage.path;
     if (path) order = { ...order, lane: Phaser.Math.Clamp(order.lane * path.spread + path.shift, -1, 1) };
-    const speed = 1;
+    const speed = DIFFICULTY_TUNING[this.difficulty].speed;
     if (order.kind === 'crow') this.enemies.push(new Crow(this, order.lane < 0 ? -1 : 1, speed));
     else if (order.kind === 'leaper' || order.kind === 'sleeper') {
       const l = new Leaper(this, order.kind, order.lane, speed, distance);
@@ -1850,6 +2178,24 @@ export class PlayScene extends Phaser.Scene {
     this.cameras.main.shake(700, 0.012);
     this.floatText(W / 2, H * 0.3, GAME_CONFIG.colossus.name.toUpperCase(), '#ffd27a', 52);
     this.events$.emit('subtitle', { text: 'El Coloso vuelve a por ti. Aguanta mucho más que los otros: a la cabeza, y el hacha cuando prepare el golpe.', ms: 4200 });
+  }
+
+  /**
+   * Monedas por una baja real (una sola vez por enemigo: onKill solo llega cuando muere
+   * por un ataque del jugador). Las secuencias y la limpieza de escena no pasan por aquí.
+   */
+  private earnCoins(enemy: Enemy): void {
+    if (this.phase === 'over' || this.phase === 'moving') return;
+    const elite = enemy instanceof Infected && enemy.elite;
+    const n = coinsFor(enemy.kind, elite, this.difficulty);
+    if (n <= 0) return;
+    this.wallet.coins += n;
+    this.coinGain = { amount: n, id: (this.coinGain?.id ?? 0) + 1 };
+    if (!this.coinHinted) {
+      this.coinHinted = true;
+      this.time.delayedCall(900, () => this.events$.emit('subtitle', { text: 'Cada baja da monedas. Gástalas en «Armamento», arriba a la derecha (el juego se pausa).', ms: 4200 }));
+    }
+    this.emitHud(true);
   }
 
   /** Coloso final vivo (si lo hay). */
@@ -1940,6 +2286,7 @@ export class PlayScene extends Phaser.Scene {
     if (isProtected(this.cover)) return null;
     const cover = this.projectiles.length > 0 || this.enemies.some((e) => e.alive && (
       (e instanceof Infected && e.windingUp && e.windup !== 'lob') ||
+      (e instanceof Infected && e.elite && (e.meleePrep(this.elapsed) ?? 0) > 0.2) ||
       (e instanceof Crow && e.attacking) ||
       ((e instanceof Leaper || e instanceof Boss) && e.threatening)
     ));
@@ -1967,7 +2314,7 @@ export class PlayScene extends Phaser.Scene {
     const rb = this.rewards.balloon;
     const boss = this.boss;
     const elite = boss ? null : this.eliteAlive();
-    const ammo = (id: 'pistol' | 'shotgun' | 'rifle') => ({ ...a.guns[id], magazine: magazineOf(a, id) });
+    const ammo = (id: GunId) => ({ ...a.guns[id], magazine: magazineOf(a, id) });
     const hud: HudState = {
       stageId: this.stage.id,
       stageTitle: this.finale ? 'Umbral del almacén' : this.stage.title,
@@ -1987,10 +2334,10 @@ export class PlayScene extends Phaser.Scene {
       weapon: a.active,
       weapons: unlockedGuns(a),
       nextWeapon: nextGun(a),
-      ammo: { pistol: ammo('pistol'), shotgun: ammo('shotgun'), rifle: ammo('rifle') },
+      ammo: { pistol: ammo('pistol'), shotgun: ammo('shotgun'), rifle: ammo('rifle'), mg: ammo('mg') },
       capacity: a.upgrades.capacity,
       explosive: a.upgrades.explosive,
-      reloading: a.reload ? { gun: a.reload.gun, ms: gunSpec(a.reload.gun).reloadMs, id: this.reloadId } : null,
+      reloading: a.reload ? { gun: a.reload.gun, ms: reloadMsOf(a, a.reload.gun), id: this.reloadId } : null,
       canReload: canReload(a),
       lowAmmo: lowAmmo(a),
       melee: a.melee,
@@ -2007,10 +2354,18 @@ export class PlayScene extends Phaser.Scene {
       boss: boss
         ? { name: GAME_CONFIG.boss.name, hp: Math.ceil(boss.hp), max: boss.maxHp, state: boss.state, enraged: boss.enraged }
         : elite
-          ? { name: GAME_CONFIG.colossus.name, hp: Math.ceil(elite.hp), max: elite.maxHp, state: elite.state, enraged: elite.hp < elite.maxHp / 3 }
+          ? { name: GAME_CONFIG.colossus.name, hp: Math.ceil(elite.hp), max: elite.maxHp, state: now < elite.stunUntil ? 'stunned' : elite.state, enraged: elite.hp < elite.maxHp / 3 }
           : null,
       exitReady: this.exitReady && this.phase !== 'over',
       balloon: rb ? { reward: rb.reward, secondsLeft: Math.ceil((GAME_CONFIG.balloon.fallMs - rb.age) / 1000) } : null,
+      coins: this.wallet.coins,
+      coinGain: this.coinGain,
+      difficulty: this.difficulty,
+      ammoType: a.ammoType,
+      special: { ...a.special },
+      grenades: a.grenades,
+      grenadeArmed: this.grenadeArmed,
+      shopReady: this.shopReady && this.phase !== 'over',
     };
     const key = JSON.stringify(hud);
     if (!force && key === this.lastHudKey) return;
@@ -2042,8 +2397,8 @@ export class PlayScene extends Phaser.Scene {
     this.director = createDirector();
   }
 
-  debugSpawn(kind: InfectedKind, distance: number, lane = 0): void {
-    this.spawn({ kind, lane, delayMs: 0, distance });
+  debugSpawn(kind: InfectedKind, distance: number, lane = 0, elite = false): void {
+    this.spawn({ kind, lane, delayMs: 0, distance, ...(elite ? { elite: true } : {}) });
   }
 
   /** Solo pruebas: salta a una escena (y oleada) concretas. */
@@ -2081,6 +2436,12 @@ export class PlayScene extends Phaser.Scene {
     this.emitHud(true);
   }
 
+  /** Solo pruebas: fija el saldo. */
+  debugCoins(n: number): void {
+    this.wallet.coins = n;
+    this.emitHud(true);
+  }
+
   /** Solo pruebas: vida del jefe. */
   debugBossHp(hp: number): void {
     if (this.boss) this.boss.hp = hp;
@@ -2111,7 +2472,7 @@ export class PlayScene extends Phaser.Scene {
       mag: a.guns[a.active].mag,
       reserve: a.guns[a.active].reserve,
       magazine: magazineOf(a, a.active),
-      guns: { pistol: { ...a.guns.pistol }, shotgun: { ...a.guns.shotgun }, rifle: { ...a.guns.rifle } },
+      guns: { pistol: { ...a.guns.pistol }, shotgun: { ...a.guns.shotgun }, rifle: { ...a.guns.rifle }, mg: { ...a.guns.mg } },
       upgrades: { ...a.upgrades },
       melee: a.melee,
       hasAxe: a.hasAxe,
@@ -2144,6 +2505,10 @@ export class PlayScene extends Phaser.Scene {
       rewardsClaimed: [...this.rewards.claimed],
       boss: this.boss ? { hp: this.boss.hp, state: this.boss.state, charges: this.boss.charges, blocks: this.boss.blocks, learning: this.boss.learning, distance: this.boss.distance } : null,
       bossDefeated: this.bossDefeated,
+      elite: (() => {
+        const el = this.eliteAlive();
+        return el ? { hp: el.hp, max: el.maxHp, state: el.state, distance: el.distance, stunned: this.elapsed < el.stunUntil, blocks: el.blocks, prep: el.meleePrep(this.elapsed), headX: el.target().head.x + el.target().head.w / 2 } : null;
+      })(),
       pickup: this.pickup?.active ? this.pickup.position : null,
       rifleCollected: this.rifleCollected,
       exitReady: this.exitReady,
@@ -2160,6 +2525,23 @@ export class PlayScene extends Phaser.Scene {
       bg: this.bg.texture.key,
       director: { holder: this.director.holder },
       bossWave: BOSS_WAVE,
+      coins: this.wallet.coins,
+      wallet: copyWallet(this.wallet),
+      difficulty: this.difficulty,
+      ammoType: a.ammoType,
+      special: { ...a.special },
+      grenades: a.grenades,
+      grenadeArmed: this.grenadeArmed,
+      grenadeThrows: this.grenadeThrows,
+      grenadeKills: this.grenadeKills,
+      specialShots: { ...this.specialShots },
+      pierces: this.pierces,
+      mods: { ...a.mods },
+      equipped: [...a.equipped],
+      shopOpen: this.shopOpen,
+      shopReady: this.shopReady,
+      testShop: this.testShop,
+      reloadMs: reloadMsOf(a, a.active),
     };
   }
 

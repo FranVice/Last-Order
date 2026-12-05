@@ -1424,3 +1424,624 @@ button {
   transform: translateX(-50%);
   white-space: nowrap;
 }
+
+/* =====================================================================
+   0.9 · Monedas y Armamento (desplegable arriba a la derecha)
+   ===================================================================== */
+.coin-glyph {
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+}
+
+.item-glyph {
+  width: 100%;
+  height: 100%;
+}
+
+.shop-toggle {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.15em;
+  min-height: 44px;
+  padding: 0.35em 0.6em 0.3em;
+  border: 1px solid rgba(232, 163, 61, 0.45);
+  border-radius: 8px;
+  background: rgba(14, 12, 9, 0.72);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+  transition: border-color 150ms, background 150ms;
+}
+
+.shop-toggle:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.shop-toggle.open,
+.shop-toggle:not(:disabled):hover {
+  border-color: var(--amber);
+  background: rgba(40, 28, 12, 0.85);
+}
+
+.shop-coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  font-size: 1.15em;
+  line-height: 1;
+  color: #ffd892;
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-word {
+  font-size: 0.56em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--amber);
+  white-space: nowrap;
+}
+
+.coin-gain {
+  position: absolute;
+  right: 0.4em;
+  top: 100%;
+  font-style: normal;
+  font-family: var(--font-display), sans-serif;
+  font-size: 0.95em;
+  color: #ffd892;
+  text-shadow: 0 1px 6px #000;
+  pointer-events: none;
+  animation: coin-pop 900ms ease-out forwards;
+}
+
+@keyframes coin-pop {
+  0% { opacity: 0; transform: translateY(-0.2em) scale(0.8); }
+  20% { opacity: 1; transform: translateY(0.2em) scale(1.1); }
+  100% { opacity: 0; transform: translateY(0.9em) scale(1); }
+}
+
+/* Capa que captura los toques mientras Armamento está abierto (nada llega al escenario). */
+.shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: rgba(3, 5, 8, 0.42);
+  animation: fadein 160ms ease-out;
+}
+
+.shop-panel {
+  position: absolute;
+  top: calc(var(--safe-top) + 3.6em);
+  right: var(--safe-right);
+  width: min(calc(100% - var(--safe-left) - var(--safe-right)), 30em);
+  max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 4.5em);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(140, 170, 200, 0.28);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(16, 22, 30, 0.97), rgba(8, 11, 15, 0.97));
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transform-origin: top right;
+  animation: shop-drop 180ms ease-out;
+  overflow: hidden;
+}
+
+@keyframes shop-drop {
+  from { opacity: 0; transform: translateY(-0.6em) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+.shop-head {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.8em 0.9em 0.7em;
+  border-bottom: 1px solid rgba(140, 170, 200, 0.16);
+}
+
+.shop-head > div:first-child {
+  flex: 1;
+}
+
+.shop-head h2 {
+  margin: 0;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  font-size: 1.35em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #dfe8f2;
+}
+
+.shop-head p {
+  margin: 0.1em 0 0;
+  font-size: 0.62em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8fa3b8;
+}
+
+.shop-balance {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.3em 0.6em;
+  border-radius: 999px;
+  background: rgba(232, 163, 61, 0.12);
+  border: 1px solid rgba(232, 163, 61, 0.45);
+  font-family: var(--font-display), sans-serif;
+  font-size: 1.15em;
+  color: #ffd892;
+}
+
+.shop-close {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(140, 170, 200, 0.3);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+}
+
+.shop-close svg {
+  width: 20px;
+  height: 20px;
+}
+
+.shop-result {
+  margin: 0.6em 0.9em 0;
+  padding: 0.45em 0.7em;
+  border-radius: 6px;
+  font-size: 0.8em;
+  background: rgba(200, 53, 43, 0.16);
+  border: 1px solid rgba(200, 53, 43, 0.4);
+  color: #ffd2cc;
+  animation: fadein 160ms ease-out;
+}
+
+.shop-result.ok {
+  background: rgba(232, 163, 61, 0.14);
+  border-color: rgba(232, 163, 61, 0.5);
+  color: #ffe2a8;
+}
+
+.shop-gear {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4em 0.8em;
+  padding: 0.6em 0.9em 0;
+}
+
+.shop-gear-label {
+  font-size: 0.66em;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #9fb2c6;
+}
+
+.shop-ammo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35em;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  min-height: 36px;
+  padding: 0.2em 0.7em;
+  border: 1px solid rgba(140, 170, 200, 0.3);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.72em;
+  cursor: pointer;
+}
+
+.chip.on {
+  border-color: var(--amber);
+  background: rgba(232, 163, 61, 0.18);
+  color: #ffe2a8;
+}
+
+.chip em {
+  font-style: normal;
+  font-weight: 700;
+}
+
+.shop-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.3em 0.9em 0.9em;
+  touch-action: pan-y;
+}
+
+.shop-scroll h3 {
+  margin: 0.9em 0 0.4em;
+  font-size: 0.66em;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+.shop-note {
+  margin: -0.2em 0 0.5em;
+  font-size: 0.66em;
+  line-height: 1.45;
+  color: #8fa3b8;
+}
+
+.shop-scroll ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45em;
+}
+
+.shop-item {
+  display: grid;
+  grid-template-columns: 2.6em 1fr auto;
+  align-items: center;
+  gap: 0.7em;
+  padding: 0.55em 0.6em;
+  border: 1px solid rgba(140, 170, 200, 0.16);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.shop-item.buy {
+  border-color: rgba(232, 163, 61, 0.55);
+  background: rgba(232, 163, 61, 0.07);
+}
+
+.shop-item.locked .shop-icon {
+  opacity: 0.55;
+  filter: grayscale(0.4);
+}
+
+.shop-icon {
+  width: 2.6em;
+  height: 2.6em;
+  padding: 0.25em;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(140, 170, 200, 0.14);
+}
+
+.shop-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  min-width: 0;
+}
+
+.shop-info strong {
+  font-size: 0.86em;
+  color: #e6edf4;
+}
+
+.shop-text {
+  font-size: 0.66em;
+  line-height: 1.4;
+  color: #9fb2c6;
+}
+
+.shop-state {
+  font-size: 0.62em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c7a76a;
+}
+
+.shop-progress {
+  position: relative;
+  display: block;
+  height: 1.1em;
+  margin-top: 0.15em;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.shop-progress i {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  background: linear-gradient(90deg, rgba(184, 116, 31, 0.75), rgba(232, 163, 61, 0.75));
+}
+
+.shop-progress em {
+  position: relative;
+  display: block;
+  font-style: normal;
+  font-size: 0.6em;
+  line-height: 1.85;
+  text-align: center;
+  color: #fff3dc;
+}
+
+.shop-act {
+  display: flex;
+  align-items: center;
+}
+
+.shop-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+}
+
+.shop-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  min-width: 5.2em;
+  min-height: 40px;
+  padding: 0.3em 0.7em;
+  border: 1px solid rgba(140, 170, 200, 0.32);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  font-size: 0.82em;
+  cursor: pointer;
+}
+
+.shop-btn.buy,
+.shop-btn.confirm {
+  border-color: var(--amber);
+  background: linear-gradient(180deg, #e8a33d, #b8741f);
+  color: #1a1004;
+}
+
+.shop-btn.ghost {
+  min-height: 34px;
+  font-size: 0.7em;
+}
+
+.shop-btn.on {
+  border-color: #6eb4ff;
+  background: rgba(61, 127, 208, 0.3);
+}
+
+.shop-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.shop-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  font-size: 0.86em;
+  color: #c9b48d;
+  white-space: nowrap;
+}
+
+.shop-price.done {
+  font-family: var(--font-mono), monospace;
+  font-weight: 400;
+  font-size: 0.66em;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #9fd08a;
+}
+
+/* Munición del fusil y granada en los controles */
+.ammo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  min-height: 36px;
+  padding: 0.2em 0.7em;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 0.66em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.ammo-chip.on {
+  border-color: #c0182a;
+  color: #ffd2d6;
+}
+
+.ammo-chip b {
+  font-family: var(--font-display), sans-serif;
+}
+
+.grenade-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  min-height: 44px;
+  padding: 0.25em 0.7em 0.25em 0.4em;
+  border: 1px solid rgba(232, 163, 61, 0.45);
+  border-radius: 999px;
+  background: var(--panel);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+}
+
+.grenade-btn .item-glyph {
+  width: 1.7em;
+  height: 1.7em;
+}
+
+.grenade-btn span {
+  font-size: 0.62em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.grenade-btn.armed {
+  border-color: #ffd27a;
+  background: rgba(232, 163, 61, 0.3);
+  box-shadow: 0 0 0 3px rgba(232, 163, 61, 0.25);
+  animation: pulse-soft 900ms ease-in-out infinite;
+}
+
+@keyframes pulse-soft {
+  50% { box-shadow: 0 0 0 7px rgba(232, 163, 61, 0.08); }
+}
+
+.prompt.grenade {
+  border-color: var(--amber);
+  color: #ffe2a8;
+}
+
+/* Dificultad en el menú */
+.difficulty {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5em;
+}
+
+.diff-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  min-height: 48px;
+  padding: 0.5em 0.7em;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(9, 11, 13, 0.6);
+  cursor: pointer;
+}
+
+.diff-opt strong {
+  font-family: var(--font-display), sans-serif;
+  font-size: 0.95em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.diff-opt small {
+  font-size: 0.62em;
+  line-height: 1.35;
+  color: var(--bone-dim);
+}
+
+.diff-opt.on {
+  border-color: var(--amber);
+  background: rgba(232, 163, 61, 0.14);
+}
+
+.diff-opt.on strong {
+  color: #ffd892;
+}
+
+/* =====================================================================
+   0.9 · PC y tablet en horizontal: el área de juego ocupa todo el alto y
+   los controles salen a los laterales (no tapan el escenario).
+   ===================================================================== */
+@media (min-aspect-ratio: 5/4) {
+  .stage {
+    overflow: visible;
+  }
+
+  .canvas-host {
+    overflow: hidden;
+  }
+
+  .overlay {
+    /* Ancho de cada franja lateral libre (relativo a la ventana y al área de juego). */
+    --side: calc((100vw - 100cqw) / 2);
+    --reach: min(calc(var(--side) - 2.5vmin), 24em);
+    font-size: clamp(12px, 2.1cqh, 24px);
+  }
+
+  .controls {
+    left: calc(-1 * var(--reach));
+    right: calc(-1 * var(--reach));
+    bottom: max(4vmin, var(--safe-bottom));
+  }
+
+  .controls-left,
+  .controls-right {
+    font-size: 1.12em;
+  }
+
+  .controls-left {
+    max-width: calc(var(--reach) - 1em);
+  }
+
+  .weapon-btn {
+    min-width: 11em;
+  }
+
+  .controls-right {
+    min-width: calc(var(--reach) - 1em);
+    align-items: flex-end;
+  }
+
+  /* El aviso de recarga, la etiqueta de posición y los subtítulos siguen dentro del área de juego. */
+  .shop-panel {
+    width: min(30em, calc(100cqw + var(--reach) - 1em));
+  }
+
+  .menu .hint {
+    font-size: 0.9em;
+  }
+}
+
+/* Escritorio con ratón: los botones muestran que se pueden pulsar. */
+@media (hover: hover) and (pointer: fine) {
+  .weapon-btn:hover,
+  .knife-btn:hover,
+  .grenade-btn:hover,
+  .ammo-chip:hover,
+  .chip:hover,
+  .diff-opt:hover {
+    border-color: rgba(232, 163, 61, 0.7);
+  }
+}
+
+/* 0.9: con «Armamento» en la barra superior, la salud pasa a su propia línea, a todo el ancho. */
+.hud-top {
+  flex-wrap: wrap;
+  row-gap: 0.35em;
+}
+
+.hud-top .health {
+  order: 10;
+  flex: 1 0 100%;
+  margin-top: 0;
+}
+
+.hud-top .hud-stage {
+  flex: 1;
+  min-width: 0;
+}
+
+.boss-bar {
+  top: calc(var(--safe-top) + 5.4em);
+}
+
+.shop-panel {
+  top: calc(var(--safe-top) + 5em);
+}
+
+.coin-gain {
+  top: 0.25em;
+  right: calc(100% + 0.35em);
+}

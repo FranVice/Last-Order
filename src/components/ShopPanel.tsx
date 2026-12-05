@@ -1,0 +1,207 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import type { AmmoType, ItemId, RifleMod, ShopResult, ShopState } from '@/game/bridge';
+import { CATALOG, itemStatus, type ItemStatus, type ShopItem } from '@/game/systems/economy';
+import { MOD_SLOTS } from '@/game/systems/weapons';
+import { CoinGlyph, ItemGlyph } from './ShopIcons';
+
+const AMMO_LABEL: Record<AmmoType, string> = { normal: 'Normal', hollow: 'Punta hueca', explosive: 'Explosiva', piercing: 'Perforante' };
+const MOD_OF_ITEM: Partial<Record<ItemId, RifleMod>> = { extMag: 'extMag', compensator: 'compensator', reloadKit: 'reloadKit' };
+
+interface Props {
+  state: ShopState | null;
+  result: (ShopResult & { key: number }) | null;
+  onClose: () => void;
+  onBuy: (id: ItemId) => void;
+  onEquip: (mod: RifleMod, on: boolean) => void;
+  onAmmo: (kind: AmmoType) => void;
+}
+
+function statusText(st: ItemStatus): string {
+  switch (st.kind) {
+    case 'locked':
+      return st.where;
+    case 'needs':
+      return st.what === 'rifle' ? 'Necesitas el fusil (está en el almacén)' : 'Necesitas la ametralladora';
+    case 'full':
+      return st.reason;
+    case 'owned':
+      return 'Comprado';
+    case 'short':
+      return `Faltan ${st.missing}`;
+    default:
+      return '';
+  }
+}
+
+/**
+ * Armamento: desplegable arriba a la derecha. Mientras está abierto el juego está en
+ * pausa y el panel captura sus propios toques (nada pasa al escenario). Comprar pide
+ * confirmación; la compra la valida el juego (saldo, límites, doble toque).
+ */
+export function ShopPanel({ state, result, onClose, onBuy, onEquip, onAmmo }: Props) {
+  const [confirm, setConfirm] = useState<ItemId | null>(null);
+  const [busy, setBusy] = useState<ItemId | null>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    closeRef.current?.focus({ preventScroll: true });
+  }, []);
+  // La respuesta del juego libera el botón (también si la compra se rechaza).
+  useEffect(() => {
+    if (!result) return;
+    queueMicrotask(() => {
+      setBusy(null);
+      setConfirm(null);
+    });
+  }, [result]);
+
+  const coins = state?.wallet.coins ?? 0;
+  const owned = state?.owned;
+  const ownedLike = { unlocked: { rifle: !!owned?.rifle, mg: !!owned?.mg }, grenades: owned?.grenades ?? 0 };
+  const specials = owned ? (Object.entries(owned.special) as [Exclude<AmmoType, 'normal'>, number][]).filter(([, n]) => n > 0) : [];
+  const ownedMods = owned ? (Object.entries(owned.mods) as [RifleMod, boolean][]).filter(([, on]) => on).map(([m]) => m) : [];
+
+  const row = (item: ShopItem) => {
+    const st = state ? itemStatus(item, state.wallet, ownedLike, state.tier) : ({ kind: 'locked', where: '' } as ItemStatus);
+    const progress = Math.min(1, coins / item.price);
+    const mod = MOD_OF_ITEM[item.id];
+    const equipped = !!mod && !!owned?.equipped.includes(mod);
+    const asking = confirm === item.id;
+    return (
+      <li key={item.id} className={`shop-item ${st.kind}`}>
+        <span className="shop-icon">
+          <ItemGlyph icon={item.icon} />
+        </span>
+        <span className="shop-info">
+          <strong>{item.name}</strong>
+          <span className="shop-text">{item.text}</span>
+          {st.kind === 'locked' || st.kind === 'short' ? (
+            <span className="shop-progress" aria-label={`Saldo ${coins} de ${item.price}`}>
+              <i style={{ transform: `scaleX(${progress})` }} />
+              <em>
+                {Math.min(coins, item.price)} / {item.price}
+              </em>
+            </span>
+          ) : null}
+          {st.kind !== 'buy' && st.kind !== 'owned' ? <span className="shop-state">{statusText(st)}</span> : null}
+        </span>
+        <span className="shop-act">
+          {st.kind === 'buy' && !asking ? (
+            <button type="button" className="shop-btn buy" onClick={() => setConfirm(item.id)} aria-label={`Comprar ${item.name} por ${item.price} monedas`}>
+              <CoinGlyph />
+              {item.price}
+            </button>
+          ) : null}
+          {asking ? (
+            <span className="shop-confirm">
+              <button
+                type="button"
+                className="shop-btn confirm"
+                disabled={busy === item.id}
+                onClick={() => {
+                  if (busy) return;
+                  setBusy(item.id);
+                  onBuy(item.id);
+                }}
+              >
+                Confirmar
+              </button>
+              <button type="button" className="shop-btn ghost" onClick={() => setConfirm(null)} disabled={busy === item.id}>
+                No
+              </button>
+            </span>
+          ) : null}
+          {st.kind !== 'buy' && !asking ? (
+            mod && owned?.mods[mod] ? (
+              <button
+                type="button"
+                className={`shop-btn ${equipped ? 'on' : ''}`}
+                onClick={() => onEquip(mod, !equipped)}
+                disabled={!equipped && (owned?.equipped.length ?? 0) >= MOD_SLOTS}
+                aria-pressed={equipped}
+              >
+                {equipped ? 'Equipado' : 'Equipar'}
+              </button>
+            ) : (
+              <span className={`shop-price${st.kind === 'owned' ? ' done' : ''}`}>
+                {st.kind === 'owned' ? 'Comprado' : (
+                  <>
+                    <CoinGlyph />
+                    {item.price}
+                  </>
+                )}
+              </span>
+            )
+          ) : null}
+        </span>
+      </li>
+    );
+  };
+
+  const now = CATALOG.filter((i) => state && i.tier <= state.tier);
+  const later = CATALOG.filter((i) => !state || i.tier > state.tier);
+
+  return (
+    <div className="shop-layer interactive" role="presentation" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="shop-panel" role="dialog" aria-modal="true" aria-label="Armamento" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+        <header className="shop-head">
+          <div>
+            <h2>Armamento</h2>
+            <p>Juego en pausa{state?.testMode ? ' · modo de prueba' : ''}</p>
+          </div>
+          <div className="shop-balance" aria-label={`Saldo: ${coins} monedas`}>
+            <CoinGlyph />
+            <b>{coins}</b>
+          </div>
+          <button ref={closeRef} type="button" className="shop-close" onClick={onClose} aria-label="Cerrar Armamento y volver al juego">
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
+            </svg>
+          </button>
+        </header>
+
+        {result ? (
+          <p key={result.key} className={`shop-result${result.ok ? ' ok' : ''}`} role="status">
+            {result.text}
+          </p>
+        ) : null}
+
+        {specials.length || (owned?.grenades ?? 0) > 0 ? (
+          <div className="shop-gear">
+            {specials.length ? (
+              <div className="shop-ammo" role="radiogroup" aria-label="Munición del fusil">
+                <span className="shop-gear-label">Munición del fusil</span>
+                {(['normal', ...specials.map(([k]) => k)] as AmmoType[]).map((k) => (
+                  <button key={k} type="button" role="radio" aria-checked={owned?.ammoType === k} className={`chip${owned?.ammoType === k ? ' on' : ''}`} onClick={() => onAmmo(k)}>
+                    {AMMO_LABEL[k]}
+                    {k !== 'normal' ? <em>{owned?.special[k as Exclude<AmmoType, 'normal'>]}</em> : null}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {(owned?.grenades ?? 0) > 0 ? <span className="shop-gear-label">Granadas: {owned?.grenades}</span> : null}
+            {ownedMods.length ? <span className="shop-gear-label">Mejoras del fusil: {owned?.equipped.length}/{MOD_SLOTS} equipadas</span> : null}
+          </div>
+        ) : null}
+
+        <div className="shop-scroll">
+          {now.length ? (
+            <>
+              <h3>Disponible ahora</h3>
+              <ul>{now.map(row)}</ul>
+            </>
+          ) : null}
+          {later.length ? (
+            <>
+              <h3>Más adelante</h3>
+              <p className="shop-note">Se compran en puntos seguros posteriores. Con lo que se gana en la Fase 1 no se llega a ninguna: guárdalas como objetivo.</p>
+              <ul>{later.map(row)}</ul>
+            </>
+          ) : null}
+        </div>
+      </section>
+    </div>
+  );
+}

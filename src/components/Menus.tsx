@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import type { RunSummary } from '@/game/bridge';
+import type { Difficulty, RunSummary } from '@/game/bridge';
+import { DIFFICULTIES, DIFFICULTY_INFO } from '@/game/systems/economy';
 
 function SoundIcon({ muted }: { muted: boolean }) {
   return (
@@ -27,6 +28,10 @@ export function TitleScreen(props: {
   introSeen: boolean;
   checkpoint: string | null;
   rifle: boolean;
+  difficulty: Difficulty;
+  /** Dificultad de la partida guardada (al continuar manda la suya). */
+  checkpointDifficulty: Difficulty | null;
+  onDifficulty: (d: Difficulty) => void;
   onContinue: () => void;
   onStart: () => void;
   onWatchIntro: () => void;
@@ -41,13 +46,13 @@ export function TitleScreen(props: {
         <h1 className="logo">
           Last <span>Order</span>
         </h1>
-        <p className="version-tag">v0.8 · Fase 1 · De la carretera al almacén</p>
+        <p className="version-tag">v0.9 · Fase 1 · Armamento</p>
       </div>
       <div className="menu-actions">
         <p className="hint">
           Toca para disparar · mantén pulsado para cubrirte · desliza a un lado para cambiar de cobertura.
           <br />
-          Arma y recarga abajo a la izquierda; cuchillo abajo a la derecha.
+          Arma y recarga abajo a la izquierda; cuchillo y granada a la derecha. Monedas y Armamento arriba a la derecha.
         </p>
         {props.rifle ? <p className="unlock-tag">Arsenal: fusil de asalto desbloqueado</p> : null}
         {props.loading ? (
@@ -58,9 +63,28 @@ export function TitleScreen(props: {
         {canContinue ? (
           <button ref={startRef} type="button" className="btn primary" onClick={props.onContinue}>
             Continuar
-            <small className="btn-sub">{props.checkpoint}</small>
+            <small className="btn-sub">
+              {props.checkpoint}
+              {props.checkpointDifficulty === 'hard' ? ' · Difícil' : ''}
+            </small>
           </button>
         ) : null}
+        <div className="difficulty" role="radiogroup" aria-label="Dificultad de la partida nueva">
+          {DIFFICULTIES.map((d) => (
+            <button
+              key={d}
+              type="button"
+              role="radio"
+              aria-checked={props.difficulty === d}
+              className={`diff-opt${props.difficulty === d ? ' on' : ''}`}
+              onClick={() => props.onDifficulty(d)}
+              disabled={props.loading}
+            >
+              <strong>{DIFFICULTY_INFO[d].label}</strong>
+              <small>{DIFFICULTY_INFO[d].text}</small>
+            </button>
+          ))}
+        </div>
         <button ref={canContinue ? undefined : startRef} type="button" className={canContinue ? 'btn' : 'btn primary'} onClick={props.onStart} disabled={props.loading}>
           {props.loading ? 'Cargando…' : canContinue ? 'Nueva partida' : props.introSeen ? 'Empezar misión' : 'Empezar'}
         </button>
@@ -90,7 +114,7 @@ export function PauseScreen(props: { muted: boolean; checkpoint: string | null; 
         <p className="hint" style={{ textAlign: 'left', marginTop: '1.4em' }}>
           Móvil: toque = disparar · mantener = cubrirse · deslizar ← → = cambiar de cobertura.
           <br />
-          Escritorio: clic = disparar · botón derecho / Espacio = cubrirse · A / D = cobertura · Q = arma · R = recargar · F = cuerpo a cuerpo · X = cuchillo/hacha
+          Escritorio: clic = disparar · botón derecho / Espacio = cubrirse · A / D = cobertura · Q = arma · R = recargar · F = cuerpo a cuerpo · X = cuchillo/hacha · G = granada · C = munición del fusil · B = Armamento
         </p>
       </div>
       <div className="menu-actions">

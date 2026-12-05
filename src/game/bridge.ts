@@ -3,9 +3,11 @@
  * El juego emite estado; la interfaz envía órdenes a través del controlador.
  */
 
-import type { GunId, MeleeId } from './systems/weapons';
+import type { AmmoType, GunId, MeleeId, RifleMod, SpecialAmmo } from './systems/weapons';
+import type { Difficulty, ItemId, Wallet } from './systems/economy';
 import type { RewardId, StageId } from './mission';
-export type { GunId, MeleeId } from './systems/weapons';
+export type { AmmoType, GunId, MeleeId, RifleMod, SpecialAmmo } from './systems/weapons';
+export type { Difficulty, ItemId } from './systems/economy';
 
 export type Prompt = 'cover' | 'reload' | 'move' | 'pickup' | null;
 
@@ -68,7 +70,38 @@ export interface HudState {
   exitReady: boolean;
   /** Globo en pantalla y segundos antes de que toque el suelo. */
   balloon: { reward: RewardId; secondsLeft: number } | null;
+  /** 0.9 · monedas, dificultad y Armamento. */
+  coins: number;
+  /** Última ganancia de monedas (para el aviso corto junto al saldo). */
+  coinGain: { amount: number; id: number } | null;
+  difficulty: Difficulty;
+  /** Munición del fusil seleccionada y balas especiales que quedan. */
+  ammoType: AmmoType;
+  special: Record<SpecialAmmo, number>;
+  grenades: number;
+  /** Granada preparada: el siguiente toque en el escenario elige dónde cae. */
+  grenadeArmed: boolean;
+  /** Se puede abrir Armamento ahora (no en secuencias ni al terminar). */
+  shopReady: boolean;
 }
+
+/** Estado de Armamento que necesita el panel (solo mientras está abierto). */
+export interface ShopState {
+  wallet: Wallet;
+  tier: number;
+  testMode: boolean;
+  owned: {
+    rifle: boolean;
+    mg: boolean;
+    mods: Record<RifleMod, boolean>;
+    equipped: RifleMod[];
+    special: Record<SpecialAmmo, number>;
+    ammoType: AmmoType;
+    grenades: number;
+  };
+}
+
+export type ShopResult = { ok: true; id: ItemId; text: string } | { ok: false; id: ItemId; text: string };
 
 export interface RunSummary {
   missionTitle: string;
@@ -120,6 +153,9 @@ export interface GameEvents {
   /** Introducción: fotograma actual y final. */
   intro: IntroFrame;
   introEnd: void;
+  /** Armamento: estado del panel y resultado de una compra. */
+  shop: ShopState;
+  shopResult: ShopResult;
 }
 
 type Handler<T> = (payload: T) => void;
@@ -158,7 +194,7 @@ export interface GameController {
    * Con `intro`, primero se reproduce la introducción; al terminarla o saltarla
    * se carga la misión una sola vez. Con `continue`, se reanuda desde el punto de control.
    */
-  startMission(opts: { intro: boolean; continue?: boolean }): void;
+  startMission(opts: { intro: boolean; continue?: boolean; difficulty?: Difficulty }): void;
   /** Salta la introducción en curso. */
   skipIntro(): void;
   /** Reinicia: desde el punto de control si existe (`fromCheckpoint`), o desde el principio. */
@@ -179,5 +215,15 @@ export interface GameController {
   /** Salta la secuencia cinematográfica en curso (sin perder sus efectos). */
   skipCinematic(): void;
   setMuted(muted: boolean): void;
+  /** Armamento: abre (pausa el juego) o cierra (lo reanuda sin disparar). */
+  setShopOpen(open: boolean): void;
+  /** Compra (el `nonce` evita la doble compra por doble toque). */
+  buy(id: ItemId, nonce: number): void;
+  /** Equipa o quita una mejora del fusil. */
+  equipMod(mod: RifleMod, on: boolean): void;
+  /** Selecciona la munición del fusil (o la siguiente si no se indica). */
+  selectAmmo(kind?: AmmoType): void;
+  /** Botón de granada: prepara (el siguiente toque elige la zona) o cancela sin gastar. */
+  grenade(): void;
   destroy(): void;
 }

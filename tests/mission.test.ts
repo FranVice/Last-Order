@@ -230,7 +230,7 @@ function memStore(): StorageLike & { data: Map<string, string> } {
 test('guardado: punto de control y desbloqueo del fusil (una sola vez)', () => {
   const st = memStore();
   assert.deepEqual(loadSave(st), emptySave());
-  const cp: Checkpoint = { stage: 'van', wave: 0, hp: 80, score: 1000, kills: 20, arsenal: snapshotArsenal(createArsenal()), rewards: ['capacity'], label: 'Furgón volcado' };
+  const cp: Checkpoint = { stage: 'van', wave: 0, hp: 80, score: 1000, kills: 20, arsenal: snapshotArsenal(createArsenal()), rewards: ['capacity'], label: 'Furgón volcado', wallet: { coins: 12, bought: {} }, difficulty: 'normal' };
   saveCheckpoint(cp, st);
   assert.equal(loadSave(st).checkpoint?.label, 'Furgón volcado');
   assert.ok(st.data.has(SAVE_KEY) && !st.data.has(LEGACY_SAVE_KEY), 'escribe solo el guardado v2');

@@ -220,7 +220,7 @@ test('punto de control: el arsenal se guarda y se restablece con sus mejoras', (
   a.guns.pistol.mag = 7;
   const snap = JSON.parse(JSON.stringify(snapshotArsenal(a)));
   const b = restoreArsenal(snap);
-  assert.deepEqual(b.upgrades, { capacity: true, explosive: true });
+  assert.deepEqual(b.upgrades, { capacity: true, explosive: true, mgMag: false });
   assert.equal(b.unlocked.shotgun, true);
   assert.equal(b.unlocked.rifle, false);
   assert.equal(b.guns.pistol.mag, 7);
