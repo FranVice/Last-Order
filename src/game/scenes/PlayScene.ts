@@ -101,6 +101,8 @@ const COVERED_OCC_DEPTH = 1510;
 const SKIP_ARM_MS = 500;
 /** Escala de la cobertura a cubierto (está mucho más cerca de los ojos). */
 const COVER_SCALE = 1.9;
+/** Escala a cubierto de las coberturas en primer plano (0.9.1): casi fija, sin saltos de perspectiva. */
+const FRAME_COVER_SCALE = 1.04;
 /** Tras empezar la partida, se ignora la entrada un instante (el toque que cerró la intro no dispara). */
 const INPUT_ARM_MS = 450;
 /** Desplazamiento del fondo por metro de cámara (parallax lejano). */
@@ -268,6 +270,10 @@ export class PlayScene extends Phaser.Scene {
     this.arsenal = this.resumeFrom ? restoreArsenal(this.resumeFrom.arsenal) : createArsenal();
     // El fusil desbloqueado queda en el arsenal para siempre (con algo de munición).
     if (loadSave().unlocks.rifle && !this.arsenal.unlocked.rifle) unlockGun(this.arsenal, 'rifle', 0, false);
+    // Partida nueva tras terminar la fase: vuelven el saldo y lo comprado en Armamento
+    // (munición especial, granadas, mejoras del fusil, ametralladora). Las armas que se
+    // consiguen por el camino y la munición normal empiezan como siempre.
+    if (!this.resumeFrom) this.applyCarry();
     this.director = createDirector();
     this.coverOwner = null;
     this.lane = Math.floor((this.stage.lanes - 1) / 2);
@@ -424,6 +430,7 @@ export class PlayScene extends Phaser.Scene {
         this.tweens.killTweensOf(this);
         this.tweens.add({ targets: this, barrierShown: v, duration: 380, ease: 'Quad.easeOut', onUpdate: () => this.layoutCover() });
       },
+      smashCover: () => this.smashCover(),
     });
     this.applyStage(this.stage);
     this.layoutCover();
@@ -519,8 +526,8 @@ export class PlayScene extends Phaser.Scene {
     // La cobertura sube a su sitio: el jugador toma posición.
     this.tweens.add({ targets: this, barrierShown: 1, duration: 520, ease: 'Quad.easeOut', onUpdate: () => this.layoutCover() });
     const from = this.resumeFrom;
-    if (from && from.wave >= this.stage.waves.length && !nextStage(this.stage.id)) {
-      // Punto de control del fin de fase: directamente al umbral del almacén.
+    if (from && from.stage === 'wall' && from.wave >= this.stage.waves.length) {
+      // Punto de control del umbral: directamente a la puerta del almacén (fusil y entrada).
       this.startFinale(true);
     } else if (from) {
       this.waveIdx = from.wave - 1;
@@ -558,7 +565,7 @@ export class PlayScene extends Phaser.Scene {
     this.fogFar.setDepth(1000 - Math.min(24, stage.spawnDistance - 1) * 10);
     this.rain.setVisible(stage.rain > 0);
     this.rain.setQuantity(Math.max(1, stage.rain));
-    this.barrier.setTexture(stage.cover).setFlipX(false).setTint(0xffffff);
+    this.barrier.setTexture(stage.cover).setFlipX(false).setTint(0xffffff).setAngle(0);
     this.barrier.setDisplaySize(W, (W / this.barrier.width) * this.barrier.height);
     const amber = stage.id === 'salon' || stage.id === 'bedroom';
     // Luz ámbar de la farola / del escaparate / de la lámpara.
@@ -899,6 +906,12 @@ export class PlayScene extends Phaser.Scene {
   private endSequence(def: SequenceDef): void {
     if (this.phase === 'over') return;
     this.cover = { held: false, t: 0 };
+    if (def.end) {
+      // T06: almacén despejado, fin de la Fase 1.
+      this.exitReady = true;
+      this.exitMission();
+      return;
+    }
     if (!def.to) {
       this.startFinale(false);
       return;
@@ -943,7 +956,7 @@ export class PlayScene extends Phaser.Scene {
     this.layoutCover();
     // Fin de fase y punto de control: tras el último punto (oleada «siguiente» = fuera de rango).
     if (!resumed) this.saveCheckpointNow(this.stage.waves.length, 'Umbral del almacén');
-    this.events$.emit('stage', { title: 'Umbral del almacén', text: `Fin de la Fase 1. Siguiente: ${MISSION.next}.`, index: STAGES.length - 1, total: STAGES.length });
+    this.events$.emit('stage', { title: 'Umbral del almacén', text: 'Junto a la puerta hay algo. Dentro espera el almacén.', index: stageIndex('wall'), total: STAGES.length });
     const unlocked = loadSave().unlocks.rifle;
     this.time.delayedCall(1200, () => {
       if (this.phase === 'over' || !this.finale) return;
@@ -1096,10 +1109,13 @@ export class PlayScene extends Phaser.Scene {
   /** Cobertura, oscurecimiento y leve descenso de la cámara según el progreso de la cobertura. */
   private layoutCover(): void {
     const e = Phaser.Math.Easing.Sine.InOut(this.cover.t);
-    const top = Phaser.Math.Linear(CV.peekTop, CV.coverTop, e);
+    // Cobertura en primer plano (capó, barrera): ocupa una fracción fija de la pantalla
+    // (asomado ~12 %, a cubierto ≤ 25 %) y apenas cambia de escala: sube y baja suave.
+    const cf = this.stage.coverFrame;
+    const top = cf ? Phaser.Math.Linear(H * (1 - cf.peek), H * (1 - cf.covered), e) : Phaser.Math.Linear(CV.peekTop, CV.coverTop, e);
     const hidden = H + 30;
     const baseScale = W / this.barrier.width;
-    const scale = baseScale * Phaser.Math.Linear(1, COVER_SCALE, e);
+    const scale = baseScale * Phaser.Math.Linear(1, cf ? FRAME_COVER_SCALE : COVER_SCALE, e);
     this.barrier.setScale(scale).setPosition(W / 2 + this.barrierShift, Phaser.Math.Linear(hidden, top, this.barrierShown));
     const bottom = this.barrier.y + this.barrier.displayHeight - 4;
     this.barrierBase.setPosition(W / 2, bottom).setSize(W * 2, Math.max(0, H - bottom + 60));
@@ -1107,7 +1123,8 @@ export class PlayScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const cv = this.stage.coverView;
     if (!cv || !this.occ.visible) {
-      cam.setZoom(1).setScroll(0, 34 * e);
+      // Agacharse: la vista baja un poco (menos con cobertura en primer plano: no se pierde el escenario).
+      cam.setZoom(1).setScroll(0, (cf ? 14 : 34) * e);
       return;
     }
     // A cubierto: la cámara se agacha tras el objeto real del escenario (el mismo que se ve de lejos).
@@ -1350,7 +1367,12 @@ export class PlayScene extends Phaser.Scene {
     }
     this.sfx.weaponPickup();
     this.keepPurchaseInCheckpoint(id);
-    this.events$.emit('shopResult', { ok: true, id, text: `${r.item.name}: comprado.` });
+    const kit = id === 'hollow' || id === 'explosiveKit' || id === 'piercingKit';
+    const onRifle = this.arsenal.active === 'rifle';
+    const text = kit
+      ? `${r.item.name}: comprado y cargado en el fusil.${onRifle ? ' Sale con el próximo disparo.' : ' Cambia al fusil para usarlo.'}`
+      : `${r.item.name}: comprado.`;
+    this.events$.emit('shopResult', { ok: true, id, text });
     this.emitShop();
     this.emitHud(true);
   }
@@ -1475,6 +1497,35 @@ export class PlayScene extends Phaser.Scene {
     this.lungeRecover.setAlpha(0);
     this.lungePrep.setAlpha(0);
     this.overlayUntil = 0;
+  }
+
+  /** Saldo y compras de la última fase terminada (guardado `carry`). */
+  private applyCarry(): void {
+    const carry = loadSave().carry;
+    if (!carry) return;
+    this.wallet = { coins: carry.wallet.coins, bought: {} };
+    const prev = restoreArsenal(carry.arsenal);
+    const a = this.arsenal;
+    a.special = { ...prev.special };
+    a.ammoType = prev.ammoType;
+    a.grenades = prev.grenades;
+    a.mods = { ...prev.mods };
+    a.equipped = [...prev.equipped];
+    a.upgrades.mgMag = prev.upgrades.mgMag;
+    if (prev.unlocked.mg && !a.unlocked.mg) unlockGun(a, 'mg', 0, false);
+    switchGun(a, 0, 'pistol');
+  }
+
+  /** T02: el Coloso parte la cobertura en primer plano; cae y se aparta del encuadre. */
+  private smashCover(): void {
+    this.sfx.bossStomp();
+    this.sfx.metalScrape();
+    this.cameras.main.shake(900, 0.014);
+    const top = this.barrier.y;
+    for (const x of [140, 360, 580]) this.debris.explode(26, x, top + 20);
+    this.tweens.killTweensOf(this);
+    this.tweens.add({ targets: this.barrier, angle: -7, duration: 420, ease: 'Cubic.Out' });
+    this.tweens.add({ targets: this, barrierShown: 0, duration: 900, delay: 250, ease: 'Quad.easeIn', onUpdate: () => this.layoutCover() });
   }
 
   /** Un ataque se estrella contra la cobertura: golpe, chispas, cascotes y rótulo. */
@@ -1623,7 +1674,10 @@ export class PlayScene extends Phaser.Scene {
       for (let i = 0; i < rounds; i++) {
         const round = takeRound(this.arsenal, gun);
         if (round.type !== 'normal') this.specialShots[round.type] = (this.specialShots[round.type] ?? 0) + 1;
-        if (round.switched) this.events$.emit('subtitle', { text: 'Munición especial agotada: sigues con munición normal.', ms: 2200 });
+        if (round.switched) {
+          this.events$.emit('subtitle', { text: 'Munición especial agotada: sigues con munición normal.', ms: 2600 });
+          this.floatText(W / 2, H * 0.36, 'Munición especial agotada', '#ffb8a8', 30);
+        }
         this.time.delayedCall(i * gap, () => {
           if (this.phase === 'over') return;
           if (i > 0) this.shotKick(false);
@@ -2029,8 +2083,8 @@ export class PlayScene extends Phaser.Scene {
     this.pickup = null;
     this.exitReady = true;
     if (this.finale) {
-      // Fin de la Fase 1: el almacén queda para el siguiente bloque.
-      this.time.delayedCall(2200, () => this.events$.emit('subtitle', { text: 'Fin de la Fase 1. Pulsa «Terminar la fase» cuando quieras.', ms: 5200 }));
+      // Umbral: con el fusil, el jugador decide cuándo entrar en el almacén (T05).
+      this.time.delayedCall(2200, () => this.events$.emit('subtitle', { text: 'Cuando estés listo, pulsa «Entrar en el almacén».', ms: 5200 }));
       this.emitHud(true);
       return;
     }
@@ -2049,6 +2103,15 @@ export class PlayScene extends Phaser.Scene {
   /** Salida de la misión tras el jefe: resumen final (se registra una sola vez). */
   exitMission(): void {
     if (!this.exitReady || this.completed || this.phase === 'over') return;
+    if (this.finale) {
+      // 0.9.1: «Entrar en el almacén» — animación de entrada y última parte de la fase.
+      this.finale = false;
+      this.exitReady = false;
+      this.pickup?.destroy();
+      this.pickup = null;
+      this.playSequence(SEQUENCES.T05);
+      return;
+    }
     this.completed = true;
     recordCompletion(undefined, { wallet: copyWallet(this.wallet), arsenal: snapshotArsenal(this.arsenal), difficulty: this.difficulty });
     this.finish('complete');
@@ -2554,6 +2617,7 @@ export class PlayScene extends Phaser.Scene {
         kind: e.kind,
         hp: e.hp,
         state: e.state,
+        alpha: e.sprite.alpha,
         windingUp: e.windingUp,
         windup: e instanceof Infected ? e.windup : null,
         prep: e.meleePrep(now),

@@ -1,7 +1,7 @@
 /* Service worker de Last Order: juego disponible sin conexión tras la primera visita.
  * - Recursos estáticos con huella (/_next/static, /assets, /icons): primero caché.
  * - Navegación: primero red; si no hay conexión, la última página guardada. */
-const VERSION = 'lo-v0.9.0';
+const VERSION = 'lo-v0.9.1';
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 // Lo que carga el juego en la 0.8 (Fase 1). Al cambiar VERSION se borran las cachés anteriores.
@@ -19,6 +19,13 @@ const PRECACHE = [
   '/assets/v08/scenes/container-clean.jpg',
   '/assets/v08/scenes/shop.jpg',
   '/assets/v08/scenes/warehouse.jpg',
+  // 0.9.1: coberturas en primer plano, fondos despejados y cuervo del almacén.
+  '/assets/v09/car-bg.jpg',
+  '/assets/v09/barrier-bg.jpg',
+  '/assets/v09/hood-cover.png',
+  '/assets/v09/barrier-cover.png',
+  '/assets/v09/barrier-indoor-cover.png',
+  '/assets/infected-crow.png',
   ...Object.entries(POSES).flatMap(([k, ps]) => ps.map((p) => `/assets/v08/enemies/${k}-${p}.png`)),
   '/assets/v08/enemies/brick.png',
   '/assets/lunge-prep.jpg',

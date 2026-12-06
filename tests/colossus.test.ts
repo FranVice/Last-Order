@@ -33,8 +33,8 @@ function headX(distance: number, lane: number, pose: string, clamp: boolean): nu
 const eliteStages = STAGES.filter((s) => s.waves.some((w) => w.spawns.some((sp) => sp.elite)));
 const poses = Object.keys(fr.poses);
 
-test('Coloso: hay jefe en el contenedor (oleada 7) y en el murete (oleada 13)', () => {
-  assert.deepEqual(eliteStages.map((s) => s.id), ['container', 'wall']);
+test('Coloso: hay jefe en la barrera (oleada 7), en el murete (13) y en el almacén (16)', () => {
+  assert.deepEqual(eliteStages.map((s) => s.id), ['container', 'wall', 'warehouse']);
 });
 
 test('Coloso: sin la corrección su cabeza se salía del encuadre en el murete (la causa real)', () => {

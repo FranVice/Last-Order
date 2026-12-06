@@ -50,11 +50,21 @@ export function coinsFor(kind: InfectedKind, elite: boolean, difficulty: Difficu
   return (elite ? table.elite : table[kind]) ?? 1;
 }
 
-/** Máximo de monedas de la Fase 1 (13 oleadas, todas las bajas) en una dificultad. */
-export function phaseOneMaxCoins(difficulty: Difficulty): number {
+/** Máximo de monedas de unos puntos de la ruta (todas las bajas) en una dificultad. */
+function maxCoins(stages: typeof ROUTE, difficulty: Difficulty): number {
   let total = 0;
-  for (const stage of ROUTE) for (const wave of stage.waves) for (const s of wave.spawns) total += coinsFor(s.kind, !!s.elite, difficulty);
+  for (const stage of stages) for (const wave of stage.waves) for (const s of wave.spawns) total += coinsFor(s.kind, !!s.elite, difficulty);
   return total;
+}
+
+/** Máximo de la carretera (las 13 oleadas de la propuesta 0.8, sin el almacén). */
+export function phaseOneMaxCoins(difficulty: Difficulty): number {
+  return maxCoins(ROUTE.filter((s) => s.id !== 'warehouse'), difficulty);
+}
+
+/** Máximo de toda la Fase 1 con el almacén (0.9.1). Lo de nivel 2 sigue bloqueado hasta la Fase 2. */
+export function phaseOneFullMaxCoins(difficulty: Difficulty): number {
+  return maxCoins(ROUTE, difficulty);
 }
 
 /** Máximo en la dificultad más rentable: lo que nunca debe alcanzar una compra de nivel 2. */
@@ -83,7 +93,7 @@ export interface ShopItem {
 }
 
 /** Dónde se desbloquean las compras de nivel 2 (texto visible). */
-export const TIER2_WHERE = 'Fase 2 · interior del almacén';
+export const TIER2_WHERE = 'Fase 2';
 
 /** Catálogo. Precios finales: ver README (tabla de Armamento) y la prueba del invariante. */
 export const CATALOG: readonly ShopItem[] = [

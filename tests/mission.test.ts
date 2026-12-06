@@ -15,23 +15,50 @@ import { createArsenal, snapshotArsenal } from '../src/game/systems/weapons.ts';
 
 const G = GAME_CONFIG.gesture;
 
-test('fase 1: cuatro puntos en orden coche → contenedor → furgón → murete, sin jefe', () => {
-  assert.deepEqual(STAGES.map((s) => s.id), ['car', 'container', 'van', 'wall']);
+test('fase 1: cinco puntos en orden coche → barrera → furgón → murete → almacén, sin jefe', () => {
+  assert.deepEqual(STAGES.map((s) => s.id), ['car', 'container', 'van', 'wall', 'warehouse']);
   assert.equal(nextStage('car')?.id, 'container');
-  assert.equal(nextStage('wall'), null);
+  assert.equal(nextStage('wall')?.id, 'warehouse');
+  assert.equal(nextStage('warehouse'), null);
   assert.equal(BOSS_WAVE, -1);
-  assert.equal(TOTAL_WAVES, 13);
-  assert.deepEqual(STAGES.map((s) => s.waves.length), [4, 3, 3, 3]);
+  assert.equal(TOTAL_WAVES, 16);
+  assert.deepEqual(STAGES.map((s) => s.waves.length), [4, 3, 3, 3, 3]);
+});
+
+test('0.9.1: capó y barrera en primer plano (≤ 25 % a cubierto), sin capa de oclusión; furgón y murete con su encuadre', () => {
+  for (const id of ['car', 'container', 'warehouse'] as const) {
+    const st = getStage(id);
+    assert.ok(st.coverFrame, id);
+    assert.ok(st.coverFrame!.peek >= 0.1 && st.coverFrame!.peek <= 0.15, `${id}: asomado 10–15 %`);
+    assert.ok(st.coverFrame!.covered <= 0.25, `${id}: a cubierto ≤ 25 %`);
+    assert.equal(st.occluder, undefined);
+    assert.equal(st.coverView, undefined);
+    assert.equal(st.view?.blocker, undefined, `${id}: ya no hay objeto que rodear`);
+  }
+  assert.ok(getStage('van').coverView!.zoom < 1.6, 'el furgón ocupa menos al cubrirse');
+  assert.equal(getStage('wall').coverView!.zoom, 1.55, 'el murete se mantiene');
+});
+
+test('0.9.1: «Entrar en el almacén» (T05) lleva del umbral al almacén y T06 cierra la fase', () => {
+  assert.equal(sequenceFrom('wall')?.id, 'T04', 'al despejar el murete sigue saliendo T04 (umbral y fusil)');
+  assert.equal(SEQUENCES.T05.manual, true);
+  assert.equal(SEQUENCES.T05.to, 'warehouse');
+  assert.equal(sequenceFrom('warehouse')?.id, 'T06');
+  assert.equal(SEQUENCES.T06.end, true);
+  const last = SEQUENCES.T05.shots[SEQUENCES.T05.shots.length - 1];
+  const wh = getStage('warehouse');
+  assert.equal(last.zoom[1], wh.bgScale, 'el plano de llegada termina en el encuadre de juego (sin salto)');
+  assert.deepEqual(last.toward, { x: wh.view!.vanishX, y: wh.view!.horizonY });
 });
 
 test('fase 1: el Coloso jefe cierra las oleadas 7 y 13 con mucha más vida', () => {
-  for (const last of [STAGES[1].waves[2].spawns, STAGES[3].waves[2].spawns]) {
+  for (const last of [STAGES[1].waves[2].spawns, STAGES[3].waves[2].spawns, STAGES[4].waves[2].spawns]) {
     const elite = last.filter((s) => s.elite);
     assert.equal(elite.length, 1);
     assert.equal(elite[0].kind, 'brute');
     assert.equal(last[last.length - 1], elite[0], 'aparece el último');
   }
-  assert.equal(STAGES.flatMap((s) => s.waves).flatMap((w) => w.spawns).filter((s) => s.elite).length, 2);
+  assert.equal(STAGES.flatMap((s) => s.waves).flatMap((w) => w.spawns).filter((s) => s.elite).length, 3, 'oleadas 7, 13 y 16');
   const C = GAME_CONFIG.colossus;
   assert.ok(GAME_CONFIG.infected.brute.hp * C.hpMult >= GAME_CONFIG.infected.brute.hp * 2, 'al menos el doble que un coloso normal');
 });
@@ -66,7 +93,8 @@ test('perspectiva: los infectados rodean el objeto de cobertura en vez de atrave
 test('fase 1: cantidades por oleada y tipo idénticas a OLEADAS_PROPUESTA.json', () => {
   const proposal = JSON.parse(readFileSync(new URL('../design/v0.8/OLEADAS_PROPUESTA.json', import.meta.url), 'utf8')) as { waves: { wave: number; cover: number; enemies: Record<'A' | 'B' | 'C' | 'D', number> }[] };
   const KIND = { A: 'walker', B: 'runner', C: 'brute', D: 'thrower' } as const;
-  const flat = STAGES.flatMap((s, si) => s.waves.map((w) => ({ cover: si + 1, w })));
+  // La propuesta cubre la carretera (13 oleadas); el almacén es un añadido de la 0.9.1.
+  const flat = STAGES.filter((s) => s.id !== 'warehouse').flatMap((s, si) => s.waves.map((w) => ({ cover: si + 1, w })));
   assert.equal(flat.length, proposal.waves.length);
   for (const p of proposal.waves) {
     const { cover, w } = flat[p.wave - 1];
@@ -80,9 +108,12 @@ test('fase 1: cantidades por oleada y tipo idénticas a OLEADAS_PROPUESTA.json',
   assert.equal(flat[6].w.event, 'colossus', 'el Coloso guionizado llega al despejar la 7');
 });
 
-test('fase 1: sin saltadores, escupidores, cuervos ni jefe en el flujo activo; las escenas antiguas se conservan', () => {
-  const kinds = new Set(STAGES.flatMap((s) => s.waves.flatMap((w) => w.spawns.map((sp) => sp.kind))));
-  assert.deepEqual([...kinds].sort(), ['brute', 'runner', 'thrower', 'walker']);
+test('fase 1: sin saltadores, escupidores ni jefe; los cuervos solo en el almacén; las escenas antiguas se conservan', () => {
+  const kindsOf = (ss: typeof STAGES) => new Set(ss.flatMap((s) => s.waves.flatMap((w) => w.spawns.map((sp) => sp.kind))));
+  assert.deepEqual([...kindsOf(STAGES.filter((s) => s.id !== 'warehouse'))].sort(), ['brute', 'runner', 'thrower', 'walker']);
+  assert.deepEqual([...kindsOf(STAGES.filter((s) => s.id === 'warehouse'))].sort(), ['brute', 'crow', 'runner', 'thrower', 'walker']);
+  const crows = getStage('warehouse').waves.map((w) => w.spawns.filter((sp) => sp.kind === 'crow').length);
+  assert.ok(crows[0] < crows[2], 'cada vez más cuervos');
   assert.deepEqual(LEGACY_STAGES.map((s) => s.id), ['road', 'salon', 'bedroom', 'patio']);
   assert.ok(STAGES.every((s) => !['road', 'salon', 'bedroom', 'patio'].includes(s.id)));
 });

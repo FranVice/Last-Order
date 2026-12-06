@@ -7,6 +7,7 @@ import {
   emptyWallet,
   itemStatus,
   phaseOneCeiling,
+  phaseOneFullMaxCoins,
   phaseOneMaxCoins,
   PHASE_ONE_TIER,
   PRICE_MARGIN,
@@ -48,7 +49,7 @@ test('monedas por baja: Normal 1/1/2/3/6 y Difícil paga más por lanzadores y C
   assert.equal(coinsFor('walker', false, 'hard'), coinsFor('walker', false, 'normal'));
 });
 
-test('invariante de precios: ninguna compra cara se alcanza con todo lo que da la Fase 1 (con margen)', () => {
+test('invariante de precios: ninguna compra cara se alcanza con lo que da la carretera (con margen)', () => {
   const normal = phaseOneMaxCoins('normal');
   const hard = phaseOneMaxCoins('hard');
   assert.equal(normal, 127, 'máximo Normal (54 caminantes, 36 corredores, 11 lanzadores, 1 coloso, 2 Colosos jefe)');
@@ -58,6 +59,8 @@ test('invariante de precios: ninguna compra cara se alcanza con todo lo que da l
   for (const item of CATALOG.filter((i) => i.tier > PHASE_ONE_TIER)) {
     assert.ok(item.price >= Math.ceil(ceiling * PRICE_MARGIN), `${item.name} (${item.price}) debe superar ${ceiling} × ${PRICE_MARGIN}`);
   }
+  // Con el almacén (0.9.1) se gana más, pero lo de nivel 2 sigue bloqueado por nivel hasta la Fase 2.
+  assert.ok(phaseOneFullMaxCoins('normal') > normal);
   // El kit inicial sí se puede comprar en una partida normal si se ahorra.
   const kit = CATALOG.find((i) => i.id === 'hollow')!;
   assert.equal(kit.tier, PHASE_ONE_TIER);
@@ -218,4 +221,15 @@ test('guardado 0.9: saldo, compras, munición especial y mejoras en el punto de 
   recordCompletion(st, { wallet: w, arsenal: snapshotArsenal(a), difficulty: 'hard' });
   assert.equal(loadSave(st).carry?.wallet.coins, 15);
   assert.equal(loadSave(st).checkpoint, null);
+});
+
+test('0.9.1 aparición: salen al 80 % (no fantasmas), llegan al 100 % en menos de medio segundo y lejos apenas se funden', async () => {
+  const { appearAlpha, APPEAR_FROM, APPEAR_MS } = await import('../src/game/systems/appear.ts');
+  assert.ok(APPEAR_FROM >= 0.75 && APPEAR_FROM <= 0.85);
+  assert.equal(appearAlpha(0, 0), APPEAR_FROM);
+  assert.ok(APPEAR_MS <= 500);
+  assert.equal(appearAlpha(APPEAR_MS, 0), 1);
+  for (let t = 0; t < APPEAR_MS; t += 50) assert.ok(appearAlpha(t + 50, 0) >= appearAlpha(t, 0), 'sube sin saltos');
+  assert.ok(appearAlpha(0, 1) >= 0.73, 'al fondo nunca baja de ~75 %');
+  assert.ok(appearAlpha(APPEAR_MS, 1) >= 0.9);
 });

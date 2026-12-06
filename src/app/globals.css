@@ -2045,3 +2045,17 @@ button {
   top: 0.25em;
   right: calc(100% + 0.35em);
 }
+
+/* 0.9.1 · Munición especial visible en el contador del fusil. */
+.pips-bar span.hot {
+  background: #d6302a;
+  box-shadow: 0 0 6px rgba(214, 48, 42, 0.7);
+}
+
+.ammo-chip.stowed {
+  cursor: default;
+  opacity: 0.85;
+  border-style: dashed;
+  text-transform: none;
+  letter-spacing: 0.04em;
+}

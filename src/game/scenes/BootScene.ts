@@ -21,6 +21,13 @@ export class BootScene extends Phaser.Scene {
       this.load.image(`v08-${id}-cover`, `v08/scenes/${id}-cover.png`);
     }
     this.load.image('v08-container-clean', 'v08/scenes/container-clean.jpg');
+    // 0.9.1 · Coberturas en primer plano: capó y barrera, con sus fondos despejados.
+    this.load.image('v09-car-bg', 'v09/car-bg.jpg');
+    this.load.image('v09-barrier-bg', 'v09/barrier-bg.jpg');
+    this.load.image('v09-hood-cover', 'v09/hood-cover.png');
+    this.load.image('v09-barrier-cover', 'v09/barrier-cover.png');
+    this.load.image('v09-barrier-indoor-cover', 'v09/barrier-indoor-cover.png');
+    this.load.image('infected-crow', 'infected-crow.png');
     this.load.image('v08-shop', 'v08/scenes/shop.jpg');
     this.load.image('v08-warehouse', 'v08/scenes/warehouse.jpg');
     for (const [kind, poses] of Object.entries(V08_POSES)) {

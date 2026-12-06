@@ -64,11 +64,14 @@ function MeleeIcon({ axe }: { axe: boolean }) {
 }
 
 /** Balas del cargador como casquillos: la capacidad (5 → 9) se ve de un vistazo. */
-function Pips({ mag, magazine }: { mag: number; magazine: number }) {
+function Pips({ mag, magazine, special = 0 }: { mag: number; magazine: number; special?: number }) {
   if (magazine > 12) {
+    // Munición especial: las próximas balas del cargador, en rojo al principio de la barra.
+    const hot = Math.min(special, mag);
     return (
       <span className="pips-bar" aria-hidden>
         <span style={{ transform: `scaleX(${Math.max(0, mag / magazine)})` }} />
+        {hot > 0 ? <span className="hot" style={{ transform: `scaleX(${hot / magazine})` }} /> : null}
       </span>
     );
   }
@@ -100,6 +103,10 @@ export function Hud(p: Props) {
   const other: GunId = hud?.nextWeapon ?? gun;
   const otherAmmo = other !== gun ? hud?.ammo[other] : null;
   const reloading = hud?.reloading;
+  // Munición especial del fusil (kits de Armamento): cuántas balas especiales quedan.
+  const specialOwned = hud ? Object.values(hud.special).reduce((n, v) => n + v, 0) : 0;
+  const specialNow = hud && hud.ammoType !== 'normal' ? hud.special[hud.ammoType as Exclude<AmmoType, 'normal'>] : 0;
+  const firstSpecial: AmmoType = hud ? ((Object.entries(hud.special).find(([, n]) => n > 0)?.[0] as AmmoType | undefined) ?? 'normal') : 'normal';
   const meleeState = hud?.meleeThreat ? ' danger' : hud?.meleeInRange ? ' in-range' : '';
   const prompt = hud?.prompt ?? null;
   const showThreat = !!hud?.threat && prompt !== 'cover' && prompt !== 'move';
@@ -202,7 +209,7 @@ export function Hud(p: Props) {
 
       {hud?.exitReady ? (
         <button type="button" className="exit-btn interactive" onClick={p.onExit}>
-          {hud.finale ? 'Terminar la fase' : 'Salir de la misión'}
+          {hud.finale ? 'Entrar en el almacén' : 'Salir de la misión'}
           <svg viewBox="0 0 24 24" aria-hidden>
             <path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
@@ -280,6 +287,7 @@ export function Hud(p: Props) {
                 {LABEL[gun]}
                 {gun === 'pistol' && hud?.explosive ? <b className="mod hot">Explosiva</b> : null}
                 {gun === 'pistol' && hud?.capacity ? <b className="mod">+Cargador</b> : null}
+                {gun === 'rifle' && specialNow > 0 ? <b className="mod hot">{AMMO_SHORT[hud!.ammoType]}</b> : null}
               </span>
             </span>
             <span className={`weapon-ammo${ammo.mag === 0 ? ' empty' : ''}`}>
@@ -287,7 +295,7 @@ export function Hud(p: Props) {
               <i>/{ammo.magazine}</i>
               <em>{ammo.reserve} reserva</em>
             </span>
-            <Pips mag={ammo.mag} magazine={ammo.magazine} />
+            <Pips mag={ammo.mag} magazine={ammo.magazine} special={gun === 'rifle' ? specialNow : 0} />
             {otherAmmo ? (
               <span className="weapon-other" aria-hidden>
                 ⇄ {LABEL[other]} {otherAmmo.mag}/{otherAmmo.reserve}
@@ -295,7 +303,12 @@ export function Hud(p: Props) {
             ) : null}
             {reloading ? <span key={`r-${reloading.id}`} className="reload-bar" style={{ animationDuration: `${reloading.ms}ms` }} /> : null}
           </button>
-          {gun === 'rifle' && hud && Object.values(hud.special).some((n) => n > 0) ? (
+          {gun !== 'rifle' && hud && specialOwned > 0 ? (
+            <span className="ammo-chip stowed" role="status">
+              {AMMO_SHORT[hud.ammoType !== 'normal' ? hud.ammoType : firstSpecial]} <b>{hud.ammoType !== 'normal' ? hud.special[hud.ammoType as Exclude<AmmoType, 'normal'>] : hud.special[firstSpecial as Exclude<AmmoType, 'normal'>]}</b> · en el fusil
+            </span>
+          ) : null}
+          {gun === 'rifle' && hud && specialOwned > 0 ? (
             <button type="button" className={`ammo-chip interactive${hud.ammoType !== 'normal' ? ' on' : ''}`} onClick={p.onAmmo} aria-label={`Munición del fusil: ${AMMO_SHORT[hud.ammoType]}. Cambiar.`}>
               {AMMO_SHORT[hud.ammoType]}
               {hud.ammoType !== 'normal' ? <b>{hud.special[hud.ammoType as Exclude<AmmoType, 'normal'>]}</b> : null}

@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { GAME_CONFIG, type InfectedKind, type InfectedStats } from '../config';
+import { appearAlpha } from '../systems/appear';
 import { keepHeadInView, project } from '../systems/perspective';
 import type { Box, Target } from '../systems/combat';
 import type { EnemyCtx, EnemyStep } from './types';
@@ -104,6 +105,8 @@ export class Infected {
   private attacks = 0;
   /** Golpes del Coloso jefe detenidos con la cobertura. */
   blocks = 0;
+  /** Momento de la aparición (para el fundido de entrada). */
+  private bornAt: number | null = null;
   /** Aturdido tras estrellarse contra la cobertura hasta este instante. */
   stunUntil = 0;
   /** Último golpe recibido (para el resaltado de quién golpea). */
@@ -547,9 +550,12 @@ export class Infected {
     const s = this.sprite;
     const prep = this.meleePrep(now);
     const wind = this.windupStart === null ? 0 : Math.min(1, (now - this.windupStart) / this.windupMs);
-    // Niebla: lejos se funden con el fondo; cerca, nítidos.
+    // Aparición (0.9.1): salen de la niebla ya casi opacos (80 %) y llegan al 100 % en un
+    // momento, mientras caminan. La lejanía la da el tinte de niebla, no la transparencia:
+    // así no parecen fantasmas. Lejos solo conservan un leve fundido (≤ 8 %).
+    if (this.bornAt === null) this.bornAt = now;
     const far = Phaser.Math.Clamp((this.distance - 4) / (Infected.fogFar - 4), 0, 1);
-    s.setAlpha(1 - far * 0.45);
+    s.setAlpha(appearAlpha(now - this.bornAt, far));
     if (now < this.flashUntil) {
       s.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     } else {

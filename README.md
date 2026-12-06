@@ -52,6 +52,37 @@ ataque anunciado cada vez. Las cantidades por oleada son las de
 Un punto de control de la 0.7 (salón, patio…) se descarta al migrar; el fusil
 desbloqueado y las estadísticas se conservan.
 
+## Cambios de la 0.9.1 · Coberturas, aparición, munición especial y almacén
+
+**Coberturas en primer plano.** El coche y el contenedor ya no ocupan media pantalla:
+- **Capó** del coche abandonado (primera persona, chapa oscura mojada con óxido, impactos y gotas) y **barrera baja de hormigón** (grietas, suciedad y franjas amarillas) en el borde inferior.
+- Ocupan un 12 % al disparar y un 25 % a cubierto, con una transición suave y casi sin cambio de escala.
+- Los fondos se han limpiado: se ha borrado el coche y el contenedor con LaMa (inpainting, Apache-2.0).
+- El furgón ocupa menos al cubrirse (acercamiento ×1,6 → ×1,25). El murete no cambia.
+- En T02, el Coloso llega hasta la barrera y la parte de un golpe.
+- Herramientas: `tools/v09_inpaint_lama.py`, `tools/v09_make_hood.py` y `tools/v09_make_barrier.py`.
+
+**Aparición de los infectados.** Antes entraban al 55 % de opacidad y no llegaban al 100 % hasta acercarse. Ahora salen al 80 % y llegan al 100 % en 0,45 s (`systems/appear.ts`). La lejanía la da el color de la niebla. La dificultad no cambia.
+
+**Punta hueca: qué fallaba.** La compra, el inventario y el consumo funcionaban bien. El problema era lo que se veía:
+- El contador del fusil no mostraba la munición especial.
+- Con la pistola en la mano no se veía nada.
+- En la primera partida el fusil llegaba al final, así que no había dónde usarla.
+- Al empezar otra partida se perdía lo comprado.
+
+Ahora:
+- La barra del cargador marca en rojo las balas especiales y el nombre del arma indica el tipo.
+- Con otra arma aparece «… en el fusil».
+- La compra avisa de que va cargada en el fusil y el agotamiento se anuncia.
+- Al empezar una partida nueva vuelven el saldo y lo comprado (munición especial, granadas, mejoras, ametralladora). El límite del kit es por partida.
+
+**Almacén.** Tras recoger el fusil en el umbral, el botón «Entrar en el almacén» lanza dos animaciones:
+- **T05**: entrada al almacén, la puerta se cierra y graznan cuervos.
+- Después vienen **3 oleadas más** (14–16) con más presión (hasta 6 a la vez) y **cuervos** (2, luego 3 y luego 4). El Coloso cierra la oleada 16.
+- **T06**: cierre de la fase y resumen.
+
+Con el almacén, la Fase 1 da hasta 178 monedas en Normal. Lo de nivel 2 sigue bloqueado hasta la Fase 2, sea cual sea el saldo. Los precios no cambian.
+
 ## Cambios de la 0.9 · Armamento
 
 **Coloso (oleadas 7 y 13).** Había dos fallos:
@@ -65,7 +96,7 @@ desbloqueado y las estadísticas se conservan.
 | Artículo | Precio | Cuándo |
 |---|---|---|
 | Kit de punta hueca (9 balas de fusil) | 75 | Fase 1 (necesita el fusil, 1 por partida) |
-| Granada (máx. 2) | 180 | Fase 2 · interior del almacén |
+| Granada (máx. 2) | 180 | Fase 2 |
 | Kit explosivo (6) | 210 | Fase 2 |
 | Kit perforante (6) | 230 | Fase 2 |
 | Cargador ampliado (30→40) | 250 | Fase 2 |

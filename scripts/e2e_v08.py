@@ -116,11 +116,11 @@ def sec_start(b):
     boot(page)
     start_skip(page)
     s = st(page)
-    check('inicio: entra en el coche abandonado, oleada 1/13, un infectado al fondo', s['stage'] == 'car' and s['globalWave'] == 1 and s['totalGlobalWaves'] == 13 and s['alive'] == 1, s)
+    check('inicio: entra en el coche abandonado, oleada 1/16, un infectado al fondo', s['stage'] == 'car' and s['globalWave'] == 1 and s['totalGlobalWaves'] == 16 and s['alive'] == 1, s)
     check('inicio: sin arma en pantalla ni mirilla', s['weaponView'] is None and s['crosshair'] is False)
-    check('inicio: capa de oclusión del coche activa por delante de los infectados lejanos', s['occluder'] and s['occluder']['key'] == 'v08-car-occ', s['occluder'])
+    check('inicio: capó en primer plano, sin capa de oclusión que tape a los infectados (0.9.1)', not s['occluder'], s['occluder'])
     hud = page.evaluate('() => document.querySelector(".hud-stage")?.textContent || ""')
-    check('inicio: el HUD muestra la oleada de la fase', 'oleada 1/13' in hud, hud)
+    check('inicio: el HUD muestra la oleada de la fase', 'oleada 1/16' in hud, hud)
     page.screenshot(path=f'{SHOTS}/01_coche.png')
     check('inicio: sin errores de consola', not page.errors, page.errors[:5])
     ctx.close()
@@ -465,8 +465,8 @@ def sec_run(b):
         else:
             page.wait_for_timeout(100)
     s = st(page)
-    check('recorrido: 13 oleadas jugadas', waves == set(range(1, 14)), sorted(waves))
-    check('recorrido: puntos en orden coche → contenedor → furgón → murete', stages == ['car', 'container', 'van', 'wall'], stages)
+    check('recorrido: 13 oleadas de carretera jugadas', waves == set(range(1, 14)), sorted(waves))
+    check('recorrido: puntos en orden coche → barrera → furgón → murete', stages == ['car', 'container', 'van', 'wall'], stages)
     check('recorrido: ninguna escena antigua en el flujo activo', not (set(stages) & LEGACY))
     check('recorrido: secuencias T01, T02, T03 y T04', sequences == ['T01', 'T02', 'T03', 'T04'], sequences)
     check('recorrido: durante las secuencias no hay daño (vida intacta)', all(a == b for _, a, b in hp_cine), hp_cine)
@@ -481,10 +481,39 @@ def sec_run(b):
         click_canvas(page, pk['x'], pk['y'])
     ok2 = wait_for(page, 'window.__lastOrder.stats().exitReady', 4)
     check('final: se recoge el fusil con un toque', ok and ok2 and 'rifle' in st(page)['weapons'])
-    page.get_by_role('button', name='Terminar la fase').click()
-    ok = wait_for(page, '!!document.querySelector(".menu.over.won")', 6)
+    # 0.9.1: «Entrar en el almacén» → T05 → almacén (oleadas 14–16, cuervos) → T06 → resumen.
+    page.get_by_role('button', name='Entrar en el almacén').click()
+    crows_seen = 0
+    end = time.time() + 900
+    while time.time() < end:
+        if page.query_selector('.menu.over'):
+            break
+        s = st(page)
+        if s['stage'] not in stages:
+            stages.append(s['stage'])
+        if s['phase'] == 'spawning':
+            waves.add(s['globalWave'])
+        crows_seen = max(crows_seen, len([t for t in tg(page) if t['kind'] == 'crow']))
+        if s['cinematic']:
+            cid = s['cinematic']['id']
+            if cid != last_seq:
+                sequences.append(cid)
+                last_seq = cid
+                page.screenshot(path=f'{SHOTS}/seq_{cid}_0.png')
+            page.wait_for_timeout(300)
+            continue
+        if s['phase'] in ('spawning', 'break'):
+            kill_visible(page, 8)
+        else:
+            page.wait_for_timeout(100)
+    s = st(page) or {}
+    check('almacén: oleadas 14–16 jugadas', {14, 15, 16} <= waves, sorted(waves))
+    check('almacén: entra por T05 y la fase se cierra con T06', sequences[-2:] == ['T05', 'T06'], sequences)
+    crow_kills = (s.get('killsByKind') or {}).get('crow', 0)
+    check('almacén: aparecen cuervos (vistos o abatidos)', crows_seen >= 1 or crow_kills >= 1, (crows_seen, s.get('killsByKind')))
+    ok = wait_for(page, '!!document.querySelector(".menu.over.won")', 10)
     page.screenshot(path=f'{SHOTS}/10_fase_completada.png')
-    check('final: «Terminar la fase» muestra el resumen', ok)
+    check('final: tras el almacén, resumen de fase completada', ok)
     check('recorrido: sin errores de consola', not page.errors, page.errors[:5])
     ctx.close()
 

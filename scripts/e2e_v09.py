@@ -1,4 +1,5 @@
-"""Pruebas de juego de la 0.9 (Armamento, monedas, granada, munición especial, Coloso, tamaños).
+"""Pruebas de juego de la 0.9 / 0.9.1 (Armamento, monedas, granada, munición especial, Coloso,
+tamaños, coberturas en primer plano, aparición de infectados y saldo entre partidas).
 
 Uso: python scripts/e2e_v09.py http://localhost:3000
 Reutiliza las utilidades de e2e_v08.py (no ejecuta sus pruebas).
@@ -148,6 +149,110 @@ with sync_playwright() as p:
             check(f'{stage}: cubierto, el golpe se bloquea y queda aturdido sin daño', blocked and st(page)['hp'] == 100, st(page)['elite'])
         else:
             check(f'{stage}: sin cubrirse, el golpe hace daño', hurt, st(page)['hp'])
+        ctx.close()
+
+    print('— 0.9.1 · Munición especial (punta hueca) de principio a fin')
+    ctx, page = H['new_page'](b, mobile=True)
+    U = BASE + '/?debug=1'
+    page.goto(U)
+    page.evaluate("localStorage.clear(); localStorage.setItem('lastorder.save.v2', JSON.stringify({version:2,checkpoint:null,unlocks:{rifle:true},bossDefeats:0,completions:1}))")
+    page.goto(U)
+    page.wait_for_function('() => window.__lastOrder && document.querySelector("button.btn.primary") && !document.querySelector("button.btn.primary").disabled', timeout=120000)
+    H['start_skip'](page)
+    H['wait_game'](page, 600)
+    page.evaluate('window.__lastOrder.coins(80); window.__lastOrder.holdWaves(true); window.__lastOrder.clearWave()')
+    open_shop(page)
+    buy(page, 'Kit de punta hueca')
+    res = page.locator('.shop-result').inner_text()
+    check('compra: el aviso dice que va cargada en el fusil', 'cargado en el fusil' in res, res)
+    close_shop(page)
+    s = st(page)
+    check('inventario: 9 balas de punta hueca, seleccionadas', s['special']['hollow'] == 9 and s['ammoType'] == 'hollow', (s['special'], s['ammoType']))
+    chip = page.locator('.ammo-chip.stowed')
+    check('con la pistola se ve que espera en el fusil', chip.count() == 1 and 'en el fusil' in chip.inner_text(), chip.count())
+    for _ in range(4):
+        if st(page)['weapon'] == 'rifle':
+            break
+        page.locator('.weapon-btn').first.click()
+        H['wait_game'](page, 450)
+    check('cambio de arma al fusil: el contador marca la munición especial', page.locator('.pips-bar .hot').count() == 1 and 'p. hueca' in page.locator('.weapon-name').inner_text().lower(), page.locator('.weapon-name').inner_text())
+
+    def burst():
+        page.evaluate("window.__lastOrder.spawn('walker', 8, 0)")
+        H['wait_game'](page, 250)
+        t = sorted(tg(page), key=lambda t: t['distance'])[0]
+        H['click_canvas'](page, *H['body_of'](t))
+        H['wait_game'](page, 650)
+
+    m0 = st(page)['mag']
+    burst()
+    s = st(page)
+    check('disparo: gasta 3 especiales y 3 del cargador', s['special']['hollow'] == 6 and s['mag'] == m0 - 3, (s['special'], s['mag']))
+    page.keyboard.press('c')
+    H['wait_game'](page, 100)
+    burst()
+    s = st(page)
+    check('normal ↔ especial: con munición normal no se gastan especiales', s['ammoType'] == 'normal' and s['special']['hollow'] == 6, (s['ammoType'], s['special']))
+    page.keyboard.press('c')
+    H['wait_game'](page, 100)
+    page.keyboard.press('r')
+    H['wait_game'](page, 2600)
+    s = st(page)
+    check('recarga: cargador lleno y las especiales se conservan', s['mag'] == s['magazine'] and s['special']['hollow'] == 6 and s['ammoType'] == 'hollow', (s['mag'], s['special']))
+    page.evaluate("window.__lastOrder.stage('van', 0)")
+    H['wait_game'](page, 2600)
+    page.evaluate('window.__lastOrder.holdWaves(true); window.__lastOrder.clearWave()')
+    check('cambio de escenario: las especiales siguen', st(page)['special']['hollow'] == 6, st(page)['special'])
+    burst()
+    burst()
+    s = st(page)
+    check('agotada: vuelve a normal y lo avisa', s['special']['hollow'] == 0 and s['ammoType'] == 'normal' and page.locator('.ammo-chip').count() == 0, (s['special'], s['ammoType']))
+    check('sin errores (munición)', not page.errors, page.errors[:2])
+    ctx.close()
+
+    print('— 0.9.1 · Saldo y compras entre partidas')
+    ctx, page = H['new_page'](b, mobile=True)
+    carry = {'wallet': {'coins': 50, 'bought': {'hollow': 1}}, 'arsenal': {'active': 'rifle', 'unlocked': {'pistol': True, 'shotgun': True, 'rifle': True, 'mg': False}, 'upgrades': {'capacity': False, 'explosive': False, 'mgMag': False}, 'guns': {'pistol': {'mag': 5, 'reserve': 30}, 'shotgun': {'mag': 5, 'reserve': 10}, 'rifle': {'mag': 30, 'reserve': 60}}, 'melee': 'axe', 'hasAxe': True, 'special': {'hollow': 5, 'explosive': 0, 'piercing': 0}, 'ammoType': 'hollow', 'grenades': 1, 'mods': {}, 'equipped': []}, 'difficulty': 'normal'}
+    page.goto(U)
+    page.evaluate("c => { localStorage.clear(); localStorage.setItem('lastorder.save.v2', JSON.stringify({version:2,checkpoint:null,unlocks:{rifle:true},bossDefeats:0,completions:1,carry:c})) }", carry)
+    page.goto(U)
+    page.wait_for_function('() => window.__lastOrder && document.querySelector("button.btn.primary") && !document.querySelector("button.btn.primary").disabled', timeout=120000)
+    H['start_skip'](page)
+    H['wait_game'](page, 600)
+    s = st(page)
+    check('partida nueva: vuelven saldo, especiales y granada', s['coins'] == 50 and s['special']['hollow'] == 5 and s['grenades'] == 1, (s['coins'], s['special'], s['grenades']))
+    check('partida nueva: las armas del camino empiezan como siempre', s['weapon'] == 'pistol' and 'shotgun' not in s['weapons'], (s['weapon'], s['weapons']))
+    check('partida nueva: el límite del kit es por partida', s['wallet']['bought'] == {}, s['wallet'])
+    ctx.close()
+
+    print('— 0.9.1 · Coberturas en primer plano y aparición')
+    for stage, frac in (('car', (0.12, 0.25)), ('container', (0.12, 0.25)), ('warehouse', (0.12, 0.25))):
+        ctx, page = H['new_page'](b, mobile=True)
+        H['boot'](page)
+        H['start_skip'](page)
+        H['wait_game'](page, 600)
+        page.evaluate(f"window.__lastOrder.stage('{stage}', 0)")
+        H['wait_game'](page, 2600)
+        page.evaluate("window.__lastOrder.holdWaves(true); window.__lastOrder.clearWave(); window.__lastOrder.spawn('walker', 18, 0)")
+        H['wait_game'](page, 60)
+        a0 = tg(page)[0]['alpha']
+        H['wait_game'](page, 700)
+        a1 = tg(page)[0]['alpha']
+        check(f'{stage}: aparece casi opaco (nunca por debajo del 74 %) y queda opaco', a0 >= 0.74 and a1 >= 0.9, (round(a0, 2), round(a1, 2)))
+        page.get_by_role('button', name='Cubrirse').hover()
+        page.mouse.down()
+        H['wait_game'](page, 500)
+        covered = st(page)['coverHeld']
+        page.mouse.up()
+        H['wait_game'](page, 400)
+        page.evaluate("window.__lastOrder.clearWave(); window.__lastOrder.spawn('walker', 7, 0)")
+        H['wait_game'](page, 300)
+        t = tg(page)[0]
+        H['click_canvas'](page, *H['head_of'](t))
+        H['wait_game'](page, 300)
+        hit = st(page)['hits'] >= 1
+        check(f'{stage}: cubrirse protege y al asomarse se dispara', covered and hit, (covered, st(page)['hits']))
+        check(f'{stage}: sin errores', not page.errors, page.errors[:2])
         ctx.close()
 
     b.close()
