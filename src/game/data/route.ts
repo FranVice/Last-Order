@@ -59,7 +59,7 @@ export const ROUTE: StageDef[] = [
         spawns: [FIRST_INFECTED, A(0.42, 3600)],
       },
       {
-        tip: 'Cinco balas por cargador. Al vaciarlo, pulsa para recargar.',
+        tip: 'Quince balas por cargador. Al vaciarlo, pulsa para recargar.',
         spawns: [A(-0.5, 900), A(0.45, 2100), B(0.1, 2600), A(-0.2, 2000)],
       },
       {
@@ -191,7 +191,7 @@ export const ROUTE: StageDef[] = [
     cover: 'v09-barrier-indoor-cover',
     coverName: 'Barrera de la zona de carga',
     coverFrame: { peek: 0.12, covered: 0.25 },
-    view: { vanishX: 346, horizonY: 735, laneHalfWidth: 2.8 },
+    view: { vanishX: 346, horizonY: 792, laneHalfWidth: 2.8 },
     path: { shift: 0.05, spread: 0.6 },
     lanes: 3,
     spawnDistance: 22,

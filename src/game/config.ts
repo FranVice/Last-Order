@@ -93,12 +93,12 @@ export const GAME_CONFIG = {
     switchMs: 280,
     pistol: {
       label: 'Pistola',
-      /** Empieza con 5; la mejora de capacidad lo sube a `upgradedMagazine`. */
-      magazine: 5,
-      upgradedMagazine: 9,
+      /** Empieza con 15; la mejora de capacidad lo sube a `upgradedMagazine`. */
+      magazine: 15,
+      upgradedMagazine: 20,
       /** Munición de reserva inicial y máxima. */
-      reserve: 30,
-      maxReserve: 60,
+      reserve: 45,
+      maxReserve: 90,
       fireCooldownMs: 230,
       reloadMs: 1050,
       damage: 1,
@@ -111,9 +111,9 @@ export const GAME_CONFIG = {
     },
     rifle: {
       label: 'Fusil',
-      magazine: 30,
-      reserve: 60,
-      maxReserve: 150,
+      magazine: 50,
+      reserve: 100,
+      maxReserve: 250,
       /** Ráfaga de 3 por toque: separación entre balas y pausa entre ráfagas. */
       burst: 3,
       burstGapMs: 80,
@@ -124,7 +124,7 @@ export const GAME_CONFIG = {
       /** Dispersión de cada bala de la ráfaga (px del lienzo). */
       spreadPx: 14,
       /** Mejoras equipables (Armamento): dos huecos. */
-      extMagMagazine: 40,
+      extMagMagazine: 65,
       extMagReloadMult: 1.25,
       compensatorSpreadMult: 0.4,
       reloadKitMult: 0.65,
@@ -166,9 +166,9 @@ export const GAME_CONFIG = {
     },
     shotgun: {
       label: 'Escopeta',
-      magazine: 5,
-      reserve: 10,
-      maxReserve: 20,
+      magazine: 10,
+      reserve: 20,
+      maxReserve: 40,
       fireCooldownMs: 850,
       /** Recarga completa (se cargan todos los cartuchos que quepan de una vez). */
       reloadMs: 1900,

@@ -101,7 +101,7 @@ export const CATALOG: readonly ShopItem[] = [
   { id: 'grenade', name: 'Granada', price: 180, icon: 'grenade', tier: 2, limit: 6, text: 'Una unidad (llevas dos como máximo). Onda que pierde fuerza hacia el borde.' },
   { id: 'explosiveKit', name: 'Kit explosivo', price: 210, icon: 'explosiveBox', tier: 2, limit: 3, requires: 'rifle', text: '6 balas de fusil con daño de área pequeño (menos que la granada).' },
   { id: 'piercingKit', name: 'Kit perforante', price: 230, icon: 'piercingBox', tier: 2, limit: 3, requires: 'rifle', text: '6 balas de fusil: el impacto alcanza a un segundo infectado alineado.' },
-  { id: 'extMag', name: 'Cargador ampliado', price: 250, icon: 'mag', tier: 2, limit: 1, requires: 'rifle', text: 'Fusil de 30 a 40 balas; recarga algo más lenta.' },
+  { id: 'extMag', name: 'Cargador ampliado', price: 250, icon: 'mag', tier: 2, limit: 1, requires: 'rifle', text: 'Fusil de 50 a 65 balas; recarga algo más lenta.' },
   { id: 'compensator', name: 'Compensador', price: 280, icon: 'compensator', tier: 2, limit: 1, requires: 'rifle', text: 'Menos dispersión en la ráfaga del fusil.' },
   { id: 'reloadKit', name: 'Kit de recarga', price: 320, icon: 'reloadKit', tier: 2, limit: 1, requires: 'rifle', text: 'Recarga del fusil más rápida. Mejora permanente.' },
   { id: 'mg', name: 'Ametralladora', price: 380, icon: 'mg', tier: 2, limit: 1, text: 'Ráfagas de cinco, cargador de 40, mucho consumo y recarga lenta.' },

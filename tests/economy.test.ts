@@ -122,20 +122,20 @@ test('modo de prueba: todo el catálogo se compra y aplica su efecto', () => {
   assert.ok(equipMod(a, 'reloadKit', true));
 });
 
-test('fusil: cargador ampliado (30→40, recarga más lenta), recarga rápida y compensador', () => {
+test('fusil: cargador ampliado (50→65, recarga más lenta), recarga rápida y compensador', () => {
   const a = createArsenal();
   unlockGun(a, 'rifle', 0, false);
   const base = reloadMsOf(a, 'rifle');
   a.mods.extMag = true;
   equipMod(a, 'extMag', true);
-  assert.equal(magazineOf(a, 'rifle'), 40);
+  assert.equal(magazineOf(a, 'rifle'), 65);
   assert.ok(reloadMsOf(a, 'rifle') > base);
   a.mods.reloadKit = true;
   equipMod(a, 'reloadKit', true);
   assert.ok(reloadMsOf(a, 'rifle') < WC.rifle.extMagMagazine * 1000);
   equipMod(a, 'extMag', false);
   assert.ok(reloadMsOf(a, 'rifle') < base, 'kit de recarga');
-  assert.equal(magazineOf(a, 'rifle'), 30);
+  assert.equal(magazineOf(a, 'rifle'), 50);
   a.mods.compensator = true;
   assert.equal(burstSpreadOf(a, 'rifle'), WC.rifle.spreadPx);
   equipMod(a, 'compensator', true);

@@ -2,7 +2,7 @@
  * Globos de suministro, sin dependencias de motor.
  *
  * Cada globo trae una recompensa concreta y reconocible (color y rótulo):
- * - amarillo «+ CARGADOR»: la pistola pasa de 5 a 9 balas por cargador;
+ * - amarillo «+ CARGADOR»: la pistola pasa de 15 a 20 balas por cargador;
  * - rojo «EXPLOSIVA»: los disparos de pistola estallan y alcanzan a los cercanos;
  * - azul «SUMINISTROS»: botiquín y munición.
  * Un globo solo puede cobrarse una vez; si toca el suelo, vuelve a ofrecerse

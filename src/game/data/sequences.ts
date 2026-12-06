@@ -106,9 +106,9 @@ export const SEQUENCES: Record<SequenceId, SequenceDef> = {
     to: 'warehouse',
     manual: true,
     shots: [
-      { bg: 'v08-warehouse', toward: { x: 346, y: 735 }, zoom: [1.08, 1.3], ms: 1500, bob: 0.7, tint: 0xbcd0ff, cue: 'breath', caption: 'Hacia dentro. Despacio.' },
-      { bg: 'v08-warehouse', toward: { x: 346, y: 735 }, zoom: [1.3, 1.45], ms: 1300, bob: 0.25, tint: 0xa8bce8, cue: 'door', caption: 'La puerta se cierra a tu espalda.' },
-      { bg: 'v08-warehouse', toward: { x: 346, y: 735 }, zoom: [1.45, 1.55], ms: 1700, bob: 0.1, tint: 0xbcd0ff, cue: 'crows', caption: 'Algo aletea entre las vigas…' },
+      { bg: 'v08-warehouse', toward: { x: 346, y: 792 }, zoom: [1.08, 1.3], ms: 1500, bob: 0.7, tint: 0xbcd0ff, cue: 'breath', caption: 'Hacia dentro. Despacio.' },
+      { bg: 'v08-warehouse', toward: { x: 346, y: 792 }, zoom: [1.3, 1.45], ms: 1300, bob: 0.25, tint: 0xa8bce8, cue: 'door', caption: 'La puerta se cierra a tu espalda.' },
+      { bg: 'v08-warehouse', toward: { x: 346, y: 792 }, zoom: [1.45, 1.55], ms: 1700, bob: 0.1, tint: 0xbcd0ff, cue: 'crows', caption: 'Algo aletea entre las vigas…' },
     ],
   },
   // T06 (0.9.1): almacén despejado; la cámara retrocede hacia la luz del portón. Fin de la Fase 1.
@@ -118,7 +118,7 @@ export const SEQUENCES: Record<SequenceId, SequenceDef> = {
     to: null,
     end: true,
     shots: [
-      { bg: 'v08-warehouse', toward: { x: 346, y: 735 }, zoom: [1.55, 1.25], ms: 1800, bob: 0.15, tint: 0xbcd0ff, cue: 'breath', caption: 'Silencio. Por la puerta de atrás, el bosque.' },
+      { bg: 'v08-warehouse', toward: { x: 346, y: 792 }, zoom: [1.55, 1.25], ms: 1800, bob: 0.15, tint: 0xbcd0ff, cue: 'breath', caption: 'Silencio. Por la puerta de atrás, el bosque.' },
       { bg: 'v08-warehouse', toward: { x: 360, y: 640 }, zoom: [1.25, 1.0], ms: 2400, bob: 0, tint: 0xffe2c0, caption: 'Fin de la Fase 1' },
     ],
   },

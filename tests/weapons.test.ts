@@ -43,13 +43,15 @@ function makeRng(seed: number): () => number {
 
 const WC = GAME_CONFIG.weapons;
 
-test('pistola: empieza con 5 balas por cargador, cadencia y disparo en vacío', () => {
+test('pistola: empieza con 15 balas por cargador, cadencia y disparo en vacío', () => {
   const a = createArsenal();
   assert.equal(a.active, 'pistol');
-  assert.equal(WC.pistol.magazine, 5);
-  assert.equal(a.guns.pistol.mag, 5);
+  assert.equal(WC.pistol.magazine, 15);
+  assert.equal(a.guns.pistol.mag, 15);
+  assert.equal(WC.shotgun.magazine, 10, 'escopeta: 10 cartuchos');
+  assert.equal(WC.rifle.magazine, 50, 'fusil: 50 balas');
   let t = 0;
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 15; i++) {
     assert.equal(tryFire(a, t), 'fired');
     assert.equal(tryFire(a, t + 1), 'cooldown');
     t += WC.pistol.fireCooldownMs;
@@ -73,7 +75,7 @@ test('recarga manual: transfiere una sola vez y respeta la reserva', () => {
   assert.equal(startReload(a, 2000), false, 'sin reserva no recarga');
 });
 
-test('mejora de capacidad: el contador sube a 9, se aplica una vez y se mantiene al recargar', () => {
+test('mejora de capacidad: el contador sube a 20, se aplica una vez y se mantiene al recargar', () => {
   const a = createArsenal();
   a.guns.pistol.mag = 3;
   assert.equal(upgradeCapacity(a), true);
