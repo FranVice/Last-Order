@@ -118,7 +118,7 @@ def sec_start(b):
     s = st(page)
     check('inicio: entra en el coche abandonado, oleada 1/16, un infectado al fondo', s['stage'] == 'car' and s['globalWave'] == 1 and s['totalGlobalWaves'] == 16 and s['alive'] == 1, s)
     check('inicio: sin arma en pantalla ni mirilla', s['weaponView'] is None and s['crosshair'] is False)
-    check('inicio: capó en primer plano, sin capa de oclusión que tape a los infectados (0.9.1)', not s['occluder'], s['occluder'])
+    check('inicio: el coche abandonado del fondo es un obstáculo con su recorte (0.9.2)', s['occluder'] and s['occluder']['key'] == 'v09-car-red-occ', s['occluder'])
     hud = page.evaluate('() => document.querySelector(".hud-stage")?.textContent || ""')
     check('inicio: el HUD muestra la oleada de la fase', 'oleada 1/16' in hud, hud)
     page.screenshot(path=f'{SHOTS}/01_coche.png')

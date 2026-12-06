@@ -239,7 +239,7 @@ export class SequencePlayer {
     this.log.push('colossus');
     // 0.9.1: la barrera de hormigón en primer plano; el Coloso sale de la niebla por el asfalto,
     // llega hasta ella y la parte de un golpe. Nunca entra en combate: no se le puede abatir.
-    const shot: RunShot = { bg: 'v09-barrier-bg', toward: { x: 552, y: 628 }, zoom: [1.14, 1.14], ms: COLOSSUS_BEATS.end, bob: 0, rain: true };
+    const shot: RunShot = { bg: 'v09-barrier-bg', toward: { x: 400, y: 578 }, zoom: [1.08, 1.08], ms: COLOSSUS_BEATS.end, bob: 0, rain: true };
     const stage = this.host.stageByBg('v09-barrier-bg');
     if (stage?.view) shot.toward = { x: stage.view.vanishX ?? 552, y: stage.view.horizonY ?? 628 };
     shot.zoom = [stage?.bgScale ?? 1.14, stage?.bgScale ?? 1.14];

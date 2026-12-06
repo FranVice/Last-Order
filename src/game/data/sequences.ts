@@ -59,9 +59,9 @@ export const SEQUENCES: Record<SequenceId, SequenceDef> = {
     from: 'car',
     to: 'container',
     shots: [
-      { bg: 'v09-car-bg', toward: { x: 430, y: 600 }, zoom: [1, 1.08], ms: 650, bob: 0.2, rain: true, cue: 'breath', caption: 'Una barrera, más adelante. ¡Corre!' },
-      { bg: 'v09-car-bg', toward: { x: 392, y: 597 }, zoom: [1.08, 1.75], ms: 1250, bob: 1, rain: true },
-      { bg: 'v09-barrier-bg', toward: { x: 552, y: 628 }, zoom: [1.6, 1.14], ms: 1100, bob: 0.6, rain: true },
+      { bg: 'v09-car-bg', toward: { x: 380, y: 560 }, zoom: [1.08, 1.14], ms: 650, bob: 0.2, rain: true, cue: 'breath', caption: 'Una barrera, más adelante. ¡Corre!' },
+      { bg: 'v09-car-bg', toward: { x: 370, y: 548 }, zoom: [1.14, 1.8], ms: 1250, bob: 1, rain: true },
+      { bg: 'v09-barrier-bg', toward: { x: 400, y: 578 }, zoom: [1.6, 1.08], ms: 1100, bob: 0.6, rain: true },
     ],
   },
   // T02: el Coloso llega a la barrera y la parte; la cámara retrocede; carrera hasta el furgón.
@@ -71,7 +71,7 @@ export const SEQUENCES: Record<SequenceId, SequenceDef> = {
     to: 'van',
     colossus: true,
     shots: [
-      { bg: 'v09-barrier-bg', toward: { x: 360, y: 700 }, zoom: [1.14, 0.96], ms: 800, bob: 0.4, rain: true, cue: 'breath', caption: '¡Viene otro! ¡Al furgón!' },
+      { bg: 'v09-barrier-bg', toward: { x: 380, y: 680 }, zoom: [1.08, 0.96], ms: 800, bob: 0.4, rain: true, cue: 'breath', caption: '¡Viene otro! ¡Al furgón!' },
       { bg: 'v08-van-bg', toward: { x: 526, y: 597 }, zoom: [1.8, 1.25], ms: 1050, bob: 1, rain: true, cue: 'roar' },
       { bg: 'v08-van-bg', toward: { x: 526, y: 597 }, zoom: [1.25, 1.14], ms: 900, bob: 0.5, rain: true },
     ],

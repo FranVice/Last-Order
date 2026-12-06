@@ -25,16 +25,20 @@ test('fase 1: cinco puntos en orden coche → barrera → furgón → murete →
   assert.deepEqual(STAGES.map((s) => s.waves.length), [4, 3, 3, 3, 3]);
 });
 
-test('0.9.1: capó y barrera en primer plano (≤ 25 % a cubierto), sin capa de oclusión; furgón y murete con su encuadre', () => {
+test('0.9.1: capó y barrera en primer plano (≤ 25 % a cubierto); furgón y murete con su encuadre', () => {
   for (const id of ['car', 'container', 'warehouse'] as const) {
     const st = getStage(id);
     assert.ok(st.coverFrame, id);
     assert.ok(st.coverFrame!.peek >= 0.1 && st.coverFrame!.peek <= 0.15, `${id}: asomado 10–15 %`);
     assert.ok(st.coverFrame!.covered <= 0.25, `${id}: a cubierto ≤ 25 %`);
-    assert.equal(st.occluder, undefined);
     assert.equal(st.coverView, undefined);
-    assert.equal(st.view?.blocker, undefined, `${id}: ya no hay objeto que rodear`);
   }
+  // 0.9.2: en la carretera hay un coche abandonado al fondo que los infectados rodean (y tapa a quien pasa detrás).
+  const car = getStage('car');
+  assert.equal(car.occluder?.key, 'v09-car-red-occ');
+  assert.equal(car.view?.blocker?.side, 1, 'el coche está a la derecha: lo rodean por la izquierda');
+  assert.ok(car.view!.blocker!.near > 12, 'el coche está al fondo, no encima del jugador');
+  for (const id of ['container', 'warehouse'] as const) assert.equal(getStage(id).occluder, undefined, id);
   assert.ok(getStage('van').coverView!.zoom < 1.6, 'el furgón ocupa menos al cubrirse');
   assert.equal(getStage('wall').coverView!.zoom, 1.55, 'el murete se mantiene');
 });

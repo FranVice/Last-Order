@@ -25,6 +25,7 @@ export class BootScene extends Phaser.Scene {
     this.load.image('v09-car-bg', 'v09/car-bg.jpg');
     this.load.image('v09-barrier-bg', 'v09/barrier-bg.jpg');
     this.load.image('v09-hood-cover', 'v09/hood-cover.png');
+    this.load.image('v09-car-red-occ', 'v09/car-red-occ.png');
     this.load.image('v09-barrier-cover', 'v09/barrier-cover.png');
     this.load.image('v09-barrier-indoor-cover', 'v09/barrier-indoor-cover.png');
     this.load.image('infected-crow', 'infected-crow.png');

@@ -52,6 +52,12 @@ ataque anunciado cada vez. Las cantidades por oleada son las de
 Un punto de control de la 0.7 (salón, patio…) se descarta al migrar; el fusil
 desbloqueado y las estadísticas se conservan.
 
+## Cambios de la 0.9.2 · Fondos nuevos de carretera
+
+- Las dos primeras escenas usan fondos nuevos del proyecto (`Imagenes/Nueva Imagenes`): la carretera lluviosa hacia el almacén (coche abandonado) y la curva frente al almacén (barrera de hormigón). Sustituyen a los fondos limpiados con LaMa de la 0.9.1.
+- El coche rojo abandonado del arcén (≈19 m) es un obstáculo: los infectados lo rodean por la izquierda y quien pasa por detrás queda tapado y no se le puede disparar a través (`public/assets/v09/car-red-occ.png`, recortado del propio fondo).
+- Punto de fuga, anchura del camino, luz de farola y planos de T01/T02 ajustados a las fotos nuevas.
+
 ## Cambios de la 0.9.1 · Coberturas, aparición, munición especial y almacén
 
 **Coberturas en primer plano.** El coche y el contenedor ya no ocupan media pantalla:
