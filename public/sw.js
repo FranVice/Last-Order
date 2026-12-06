@@ -1,7 +1,7 @@
 /* Service worker de Last Order: juego disponible sin conexión tras la primera visita.
  * - Recursos estáticos con huella (/_next/static, /assets, /icons): primero caché.
  * - Navegación: primero red; si no hay conexión, la última página guardada. */
-const VERSION = 'lo-v0.9.2';
+const VERSION = 'lo-v0.10.0';
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 // Lo que carga el juego en la 0.8 (Fase 1). Al cambiar VERSION se borran las cachés anteriores.
@@ -27,6 +27,10 @@ const PRECACHE = [
   '/assets/v09/barrier-cover.png',
   '/assets/v09/barrier-indoor-cover.png',
   '/assets/infected-crow.png',
+  // 0.10: El Encargado (poses, cajón y herramientas) y los empleados del almacén.
+  ...['alert', 'prep', 'release', 'follow', 'crouch', 'peek', 'rise', 'hit', 'kneel'].map((p) => `/assets/v10/foreman-${p}.png`),
+  ...['worker', 'clerk'].flatMap((k) => ['idle', 'stepL', 'stepR', 'attack', 'fall'].map((p) => `/assets/v10/${k}-${p}.png`)),
+  ...['foreman-crate', 'tool-wrench', 'tool-hammer', 'tool-socket'].map((k) => `/assets/v10/${k}.png`),
   ...Object.entries(POSES).flatMap(([k, ps]) => ps.map((p) => `/assets/v08/enemies/${k}-${p}.png`)),
   '/assets/v08/enemies/brick.png',
   '/assets/lunge-prep.jpg',

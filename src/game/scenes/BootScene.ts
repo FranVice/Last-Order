@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import type { Emitter, GameEvents } from '../bridge';
+import { FOREMAN_FRAMES } from '../data/foremanFrames';
 import { ENEMY_FRAMES } from '../data/enemyFrames';
 
 const V08_POSES = Object.fromEntries(Object.entries(ENEMY_FRAMES).map(([k, v]) => [k, Object.keys(v.poses)]));
@@ -36,6 +37,11 @@ export class BootScene extends Phaser.Scene {
     }
     // Ladrillo del lanzador (separado de su pose «lanzar»): es el objeto que vuela.
     this.load.image('rock', 'v08/enemies/brick.png');
+    // 0.10 · El Encargado, su cajón, sus herramientas y los empleados del almacén.
+    for (const [kind, f] of Object.entries(FOREMAN_FRAMES)) {
+      for (const pose of Object.keys(f.poses)) this.load.image(`v10-${kind}-${pose}`, `v10/${kind}-${pose}.png`);
+    }
+    for (const k of ['foreman-crate', 'tool-wrench', 'tool-hammer', 'tool-socket']) this.load.image(`v10-${k}`, `v10/${k}.png`);
     // Respaldo de la 0.7: figuras fijas (si faltara una pose) y el arma del fusil para recogerlo.
     this.load.image('fog', 'fog.png');
     this.load.image('infected-walker', 'infected-walker.png');

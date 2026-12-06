@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { STAGES, LEGACY_STAGES, FIRST_INFECTED, BOSS_WAVE, TOTAL_WAVES, getStage, globalWave, nextStage } from '../src/game/mission.ts';
 import { SEQUENCES, COLOSSUS_BEATS, sequenceFrom, sequenceMs } from '../src/game/data/sequences.ts';
 import { ANIMS, walkPose } from '../src/game/data/animations.ts';
+import { FOREMAN_FRAMES } from '../src/game/data/foremanFrames.ts';
 import { ENEMY_FRAMES } from '../src/game/data/enemyFrames.ts';
 import { beginGesture, moveGesture, tickGesture, endGesture } from '../src/game/systems/gesture.ts';
 import { createDirector, requestTurn, releaseTurn, meleeAllowed, noteMelee } from '../src/game/systems/director.ts';
@@ -15,14 +16,18 @@ import { createArsenal, snapshotArsenal } from '../src/game/systems/weapons.ts';
 
 const G = GAME_CONFIG.gesture;
 
-test('fase 1: cinco puntos en orden coche → barrera → furgón → murete → almacén, sin jefe', () => {
+test('fase 1: cinco puntos en orden coche → barrera → furgón → murete → almacén; El Encargado cierra el almacén', () => {
   assert.deepEqual(STAGES.map((s) => s.id), ['car', 'container', 'van', 'wall', 'warehouse']);
   assert.equal(nextStage('car')?.id, 'container');
   assert.equal(nextStage('wall')?.id, 'warehouse');
   assert.equal(nextStage('warehouse'), null);
-  assert.equal(BOSS_WAVE, -1);
-  assert.equal(TOTAL_WAVES, 16);
-  assert.deepEqual(STAGES.map((s) => s.waves.length), [4, 3, 3, 3, 3]);
+  assert.equal(TOTAL_WAVES, 17);
+  assert.deepEqual(STAGES.map((s) => s.waves.length), [4, 3, 3, 3, 4]);
+  // 0.10: el único jefe es El Encargado, en la última oleada del almacén (punto de control antes).
+  assert.equal(BOSS_WAVE, 16);
+  const last = getStage('warehouse').waves.at(-1)!;
+  assert.ok(last.boss);
+  assert.deepEqual(last.spawns.map((sp) => sp.kind), ['foreman']);
 });
 
 test('0.9.1: capó y barrera en primer plano (≤ 25 % a cubierto); furgón y murete con su encuadre', () => {
@@ -115,8 +120,8 @@ test('fase 1: cantidades por oleada y tipo idénticas a OLEADAS_PROPUESTA.json',
 test('fase 1: sin saltadores, escupidores ni jefe; los cuervos solo en el almacén; las escenas antiguas se conservan', () => {
   const kindsOf = (ss: typeof STAGES) => new Set(ss.flatMap((s) => s.waves.flatMap((w) => w.spawns.map((sp) => sp.kind))));
   assert.deepEqual([...kindsOf(STAGES.filter((s) => s.id !== 'warehouse'))].sort(), ['brute', 'runner', 'thrower', 'walker']);
-  assert.deepEqual([...kindsOf(STAGES.filter((s) => s.id === 'warehouse'))].sort(), ['brute', 'crow', 'runner', 'thrower', 'walker']);
-  const crows = getStage('warehouse').waves.map((w) => w.spawns.filter((sp) => sp.kind === 'crow').length);
+  assert.deepEqual([...kindsOf(STAGES.filter((s) => s.id === 'warehouse'))].sort(), ['brute', 'crow', 'foreman', 'runner', 'thrower', 'walker']);
+  const crows = getStage('warehouse').waves.slice(0, 3).map((w) => w.spawns.filter((sp) => sp.kind === 'crow').length);
   assert.ok(crows[0] < crows[2], 'cada vez más cuervos');
   assert.deepEqual(LEGACY_STAGES.map((s) => s.id), ['road', 'salon', 'bedroom', 'patio']);
   assert.ok(STAGES.every((s) => !['road', 'salon', 'bedroom', 'patio'].includes(s.id)));
@@ -179,7 +184,7 @@ test('secuencias: T01–T03 enlazan los puntos, T02 con el Coloso, T04 termina l
 
 test('animación: poses de cada tipo con cajas dentro del lienzo y cabeza encima del cuerpo', () => {
   for (const [kind, def] of Object.entries(ANIMS)) {
-    const fr = ENEMY_FRAMES[kind as keyof typeof ENEMY_FRAMES];
+    const fr = { ...ENEMY_FRAMES, ...FOREMAN_FRAMES }[kind as 'walker'];
     const needed = [...def.walk.poses, def.ready, def.attack, def.fall, def.hit, def.pickup, def.windup, def.throw].filter(Boolean) as string[];
     for (const pose of needed) assert.ok(pose in fr.poses, `${kind}: falta ${pose}`);
     for (const [pose, f] of Object.entries(fr.poses)) {
@@ -190,7 +195,7 @@ test('animación: poses de cada tipo con cajas dentro del lienzo y cabeza encima
       if (pose !== 'fall') assert.ok(f.head[1] < f.body[1] + 0.05, `${kind}/${pose}: la cabeza está arriba`);
       assert.ok(f.foot > 0.15 && f.foot < 0.85, `${kind}/${pose}: anclaje de pies`);
     }
-    assert.equal(def.hit === null, kind === 'thrower', 'solo el lanzador usa reacción procedural');
+    assert.equal(def.hit === null, ['thrower', 'worker', 'clerk'].includes(kind), 'solo el lanzador y los empleados usan reacción procedural');
   }
   // Ciclo de avance por tiempo: igual a cualquier ritmo de fotogramas.
   const w = ANIMS.walker;
@@ -311,4 +316,35 @@ test('globos: cada recompensa se cobra una sola vez; si cae, la mejora vuelve a 
   assert.equal(pendingRetry(t), 'explosive');
   assert.equal(offer(t, 'explosive'), true);
   assert.equal(pendingRetry(t), null);
+});
+
+test('0.10 El Encargado: ciclo asomarse → preparar → soltar → completar → agacharse y solo dañable a la vista', async () => {
+  const { foremanNext, foremanExposed, nextStaff } = await import('../src/game/systems/foreman.ts');
+  const seen: string[] = [];
+  let ph: Parameters<typeof foremanNext>[0] = 'hidden';
+  for (let i = 0; i < 7; i++) {
+    seen.push(ph);
+    ph = foremanNext(ph);
+  }
+  assert.deepEqual(seen, ['hidden', 'peek', 'rise', 'prep', 'release', 'follow', 'crouch']);
+  assert.equal(ph, 'hidden', 'el ciclo se cierra');
+  assert.equal(foremanNext('intro'), 'crouch');
+  assert.equal(foremanExposed('hidden'), false);
+  for (const p of ['peek', 'rise', 'prep', 'release', 'follow', 'crouch'] as const) assert.ok(foremanExposed(p), p);
+  // Un solo «release» por ciclo: la herramienta sale una vez.
+  assert.equal(seen.filter((p) => p === 'release').length, 1);
+  // Refuerzos: alterna operario/empleada y pasillos, con límite a la vez.
+  assert.deepEqual(nextStaff(0, 0, 2, 0.9), { kind: 'worker', lane: -0.9 });
+  assert.deepEqual(nextStaff(1, 1, 2, 0.9), { kind: 'clerk', lane: 0.9 });
+  assert.equal(nextStaff(2, 2, 2, 0.9), null);
+  // Tiempos: aviso legible antes de cada lanzamiento y ventana de exposición razonable.
+  const F = GAME_CONFIG.foreman;
+  assert.ok(F.prepEnragedMs >= 600 && F.prepMs >= F.prepEnragedMs, 'el aviso nunca es demasiado corto');
+  const exposed = F.peekMs + F.riseMs + F.prepMs + F.releaseMs + F.followMs + F.crouchMs;
+  assert.ok(exposed >= 2000 && exposed <= 3500, `ventana de daño ${exposed} ms`);
+  assert.ok(F.maxStaff <= 2, 'pocos refuerzos a la vez');
+  assert.ok(Math.abs(F.lane) >= 0.4, 'el cajón a un lado: centro despejado');
+  // Poses y objetos del arte.
+  const poses = Object.keys(FOREMAN_FRAMES.foreman.poses).sort();
+  assert.deepEqual(poses, ['alert', 'crouch', 'follow', 'hit', 'kneel', 'peek', 'prep', 'release', 'rise']);
 });

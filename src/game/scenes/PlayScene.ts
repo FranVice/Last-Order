@@ -6,6 +6,8 @@ import { Infected } from '../entities/Infected';
 import { Crow } from '../entities/Crow';
 import { Leaper } from '../entities/Leaper';
 import { Boss } from '../entities/Boss';
+import { Foreman, type ForemanTool } from '../entities/Foreman';
+import { nextStaff } from '../systems/foreman';
 import { Projectile } from '../entities/Projectile';
 import { AcidLob, AcidPuddle, LOB_GROUND_Y, laneScreenX } from '../entities/AcidLob';
 import { RewardBalloon } from '../entities/RewardBalloon';
@@ -83,7 +85,7 @@ import { SequencePlayer } from './SequencePlayer';
 import { groundDistanceAt, project, setCameraX, setView } from '../systems/perspective';
 
 type Phase = 'idle' | 'break' | 'spawning' | 'moving' | 'reward' | 'over';
-type Enemy = Infected | Crow | Leaper | Boss;
+type Enemy = Infected | Crow | Leaper | Boss | Foreman;
 
 const BEST_KEY = 'lastorder.best';
 const W = GAME_CONFIG.width;
@@ -95,6 +97,8 @@ const LN = GAME_CONFIG.lanes;
 const SP = GAME_CONFIG.spitter;
 /** Profundidad de la capa de oclusión: tapa a los infectados a más de ~3,8 m (los que pasan por detrás del objeto). */
 const OCC_DEPTH = 962;
+/** Tamaño real de las herramientas que lanza El Encargado (m). */
+const TOOL_SIZE_M: Record<ForemanTool, number> = { wrench: 0.36, hammer: 0.34, socket: 0.2 };
 /** Profundidad del objeto a cubierto: por delante de todos los infectados, por detrás del oscurecido. */
 const COVERED_OCC_DEPTH = 1510;
 /** Tras empezar una secuencia, un toque la salta solo pasado este tiempo (el último disparo no la salta). */
@@ -112,6 +116,7 @@ const COVER_TEACH = 3;
 const SOURCE: Record<string, string> = {
   walker: 'infectado', runner: 'corredor', brute: 'bruto', thrower: 'lanzador', elder: 'infectado mayor',
   spitter: 'escupidor', leaper: 'saltador', sleeper: 'el de la cama', crow: 'cuervo', boss: 'El Defensa', acid: 'ácido', rock: 'piedra',
+  worker: 'operario', clerk: 'empleada', foreman: 'El Encargado', tool: 'herramienta',
 };
 
 let createCount = 0;
@@ -177,6 +182,9 @@ export class PlayScene extends Phaser.Scene {
   private rewards: RewardTrack = createRewardTrack();
   private reloadId = 0;
   private boss: Boss | null = null;
+  /** Jefe del almacén (0.10) y empleados que ha llamado. */
+  private foreman: Foreman | null = null;
+  private staffSummoned = 0;
   private bossDefeated = false;
   private pickup: Pickup | null = null;
   private rifleCollected = false;
@@ -296,6 +304,8 @@ export class PlayScene extends Phaser.Scene {
     this.puddleAcc = 0;
     this.checkpoint = this.resumeFrom;
     this.boss = null;
+    this.foreman = null;
+    this.staffSummoned = 0;
     this.bossDefeated = false;
     this.pickup = null;
     this.rifleCollected = false;
@@ -651,7 +661,7 @@ export class PlayScene extends Phaser.Scene {
     const route = isRouteStage(this.stage.id);
     const g = globalWave(this.stage.id, this.waveIdx);
     const title = def.banner ?? (route ? `Oleada ${g}` : this.stage.waves.length > 1 ? `Oleada ${this.waveIdx + 1}` : this.stage.title);
-    const sub = def.boss ? 'Primer jefe' : route ? `${this.stage.title} · ${g}/${TOTAL_WAVES}` : this.waveIdx === 0 ? this.stage.title : this.waveIdx === this.stage.waves.length - 1 ? 'Última oleada' : `${this.stage.title} · ${this.waveIdx + 1}/${this.stage.waves.length}`;
+    const sub = def.boss ? (this.stage.id === 'warehouse' ? 'Jefe del almacén' : 'Primer jefe') : route ? `${this.stage.title} · ${g}/${TOTAL_WAVES}` : this.waveIdx === 0 ? this.stage.title : this.waveIdx === this.stage.waves.length - 1 ? 'Última oleada' : `${this.stage.title} · ${this.waveIdx + 1}/${this.stage.waves.length}`;
     this.events$.emit('wave', { title, sub });
     if (def.grant === 'shotgun' && unlockGun(this.arsenal, 'shotgun', this.elapsed, false)) {
       this.sfx.weaponPickup();
@@ -797,6 +807,18 @@ export class PlayScene extends Phaser.Scene {
           this.meleeStrike(st.damage, e);
           if (this.player.hp <= 0) return;
         }
+        continue;
+      }
+      if (e instanceof Foreman) {
+        const st = e.update(dt, ctx);
+        if (st.windup) {
+          // Aviso del lanzamiento: la figura se tiñe de ámbar y el indicador se llena.
+          this.onTelegraph('cover');
+          this.sfx.windup(this.panFor(e.sprite.x));
+        }
+        if (st.release) this.launch(e, st.release, st.tool);
+        if (st.duck) this.sfx.reload();
+        if (st.summon) this.summonStaff();
         continue;
       }
       if (e instanceof Boss) {
@@ -1037,6 +1059,8 @@ export class PlayScene extends Phaser.Scene {
     this.puddles = [];
     this.queue = [];
     this.director = createDirector();
+    this.foreman = null;
+    this.staffSummoned = 0;
   }
 
   // ---------- Cobertura y coberturas laterales ----------
@@ -1570,12 +1594,18 @@ export class PlayScene extends Phaser.Scene {
     else this.sfx.windup(this.panFor(e.sprite.x));
   }
 
-  private launch(e: Infected, r: { x: number; y: number; distance: number; lane: number; kind: 'rock' | 'spit' | 'lob' }): void {
+  private launch(e: Infected | Foreman, r: { x: number; y: number; distance: number; lane: number; kind: 'rock' | 'spit' | 'lob' }, tool?: ForemanTool): void {
     this.throws += 1;
     if (r.kind === 'lob') {
       // Cae en la cobertura que ocupas ahora: hay que deslizarse a otra.
       this.lobs.push(new AcidLob(this, r.x, r.y - this.cameras.main.scrollY, this.lane));
       this.sfx.lob(this.panFor(e.sprite.x));
+      return;
+    }
+    if (tool) {
+      // Herramienta de El Encargado: sprite propio, mismo vuelo y mismas reglas de cobertura.
+      this.projectiles.push(new Projectile(this, r.distance, r.lane, 'rock', `v10-tool-${tool}`, TOOL_SIZE_M[tool]));
+      this.sfx.whoosh(this.panFor(e.sprite.x));
       return;
     }
     this.projectiles.push(new Projectile(this, r.distance, r.lane, r.kind === 'spit' ? 'acid' : 'rock'));
@@ -1591,7 +1621,7 @@ export class PlayScene extends Phaser.Scene {
     } else {
       this.debris.explode(10, W / 2, H * 0.55);
       if (p.kind === 'acid') this.acidSplat();
-      this.takeDamage(dmg, p.kind === 'acid' ? 'acid' : 'rock');
+      this.takeDamage(dmg, p.texture?.startsWith('v10-tool') ? 'tool' : p.kind === 'acid' ? 'acid' : 'rock');
     }
     p.destroy();
   }
@@ -1877,6 +1907,7 @@ export class PlayScene extends Phaser.Scene {
     releaseTurn(this.director, enemy.id, this.elapsed, 300);
     this.time.delayedCall(60, () => this.sfx.kill(pan));
     if (enemy instanceof Boss) this.onBossDefeated(enemy);
+    if (enemy instanceof Foreman) this.onForemanDefeated();
   }
 
   /** Cuerpo a cuerpo (cuchillo o hacha): prioriza la embestida más avanzada. */
@@ -2226,12 +2257,51 @@ export class PlayScene extends Phaser.Scene {
     } else if (order.kind === 'boss') {
       this.boss = new Boss(this, distance);
       this.enemies.push(this.boss);
+    } else if (order.kind === 'foreman') {
+      if (this.foreman?.alive) return;
+      this.foreman = new Foreman(this, order.distance ?? GAME_CONFIG.foreman.distance);
+      this.staffSummoned = 0;
+      this.enemies.push(this.foreman);
+      this.announceForeman();
     } else {
       const inf = new Infected(this, order.kind, order.lane, speed, distance, order.elite === true);
       this.enemies.push(inf);
       if (inf.elite) this.announceColossus();
     }
     this.spawnedTotal += 1;
+    this.emitHud(true);
+  }
+
+  /** El Encargado se planta tras su cajón al fondo del almacén. */
+  private announceForeman(): void {
+    this.sfx.bossStomp();
+  }
+
+  /** Empleado zombi por un pasillo lateral (el jefe lo pide al agacharse; límite a la vez). */
+  private summonStaff(): void {
+    const F = GAME_CONFIG.foreman;
+    const alive = this.enemies.filter((e) => e.alive && (e.kind === 'worker' || e.kind === 'clerk')).length;
+    const next = nextStaff(this.staffSummoned, alive, F.maxStaff, F.staffLane);
+    if (!next) return;
+    this.staffSummoned += 1;
+    const speed = DIFFICULTY_TUNING[this.difficulty].speed;
+    this.enemies.push(new Infected(this, next.kind, next.lane, speed, F.staffDistance));
+    this.spawnedTotal += 1;
+    this.emitHud(true);
+  }
+
+  /** El Encargado cae: sin más lanzamientos ni empleados; la oleada se cierra y sigue el flujo. */
+  private onForemanDefeated(): void {
+    this.queue = [];
+    for (const p of this.projectiles) p.destroy();
+    this.projectiles = [];
+    for (const e of this.enemies) if (e.alive && (e.kind === 'worker' || e.kind === 'clerk')) e.hit(999, this.elapsed, 0);
+    this.director = createDirector();
+    this.sfx.bossRoar();
+    this.cameras.main.shake(500, 0.01);
+    this.events$.emit('wave', { title: 'El Encargado cae', sub: 'Jefe del almacén derrotado' });
+    this.events$.emit('subtitle', { text: 'Se acabó el turno. La puerta del patio queda libre.', ms: 3200 });
+    this.foreman = null;
     this.emitHud(true);
   }
 
@@ -2376,7 +2446,8 @@ export class PlayScene extends Phaser.Scene {
     const threat = this.threatNow();
     const rb = this.rewards.balloon;
     const boss = this.boss;
-    const elite = boss ? null : this.eliteAlive();
+    const fm = this.foreman?.alive ? this.foreman : null;
+    const elite = boss || fm ? null : this.eliteAlive();
     const ammo = (id: GunId) => ({ ...a.guns[id], magazine: magazineOf(a, id) });
     const hud: HudState = {
       stageId: this.stage.id,
@@ -2416,6 +2487,8 @@ export class PlayScene extends Phaser.Scene {
       coverName: this.stage.coverName,
       boss: boss
         ? { name: GAME_CONFIG.boss.name, hp: Math.ceil(boss.hp), max: boss.maxHp, state: boss.state, enraged: boss.enraged }
+        : fm
+          ? { name: GAME_CONFIG.foreman.name, hp: Math.ceil(fm.hp), max: fm.maxHp, state: fm.phase, enraged: fm.enraged }
         : elite
           ? { name: GAME_CONFIG.colossus.name, hp: Math.ceil(elite.hp), max: elite.maxHp, state: now < elite.stunUntil ? 'stunned' : elite.state, enraged: elite.hp < elite.maxHp / 3 }
           : null,
@@ -2508,6 +2581,7 @@ export class PlayScene extends Phaser.Scene {
   /** Solo pruebas: vida del jefe. */
   debugBossHp(hp: number): void {
     if (this.boss) this.boss.hp = hp;
+    if (this.foreman?.alive) this.foreman.hp = hp;
     this.emitHud(true);
   }
 
@@ -2623,6 +2697,8 @@ export class PlayScene extends Phaser.Scene {
         prep: e.meleePrep(now),
         inKnife: e.inKnifeRange,
         threatening: e instanceof Leaper || e instanceof Boss ? e.threatening : false,
+        phase: e instanceof Foreman ? e.phase : null,
+        exposed: e instanceof Foreman ? e.exposed : null,
         hidden: this.hiddenByCover(e.target(), e.distance),
       }));
   }

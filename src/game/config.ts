@@ -4,7 +4,7 @@
  * Este módulo no depende de Phaser (lo usan también las pruebas).
  */
 
-export type InfectedKind = 'walker' | 'runner' | 'brute' | 'thrower' | 'spitter' | 'crow' | 'elder' | 'leaper' | 'sleeper' | 'boss';
+export type InfectedKind = 'walker' | 'runner' | 'brute' | 'thrower' | 'spitter' | 'crow' | 'elder' | 'leaper' | 'sleeper' | 'boss' | 'worker' | 'clerk' | 'foreman';
 
 export interface InfectedStats {
   /** Puntos de vida (un disparo al cuerpo quita 1). */
@@ -358,6 +358,43 @@ export const GAME_CONFIG = {
     shootable: true,
   },
 
+  /**
+   * 0.10 · El Encargado (jefe del almacén, oleada 17). Se esconde tras su cajón a media
+   * distancia, se asoma, prepara el gesto (aviso), lanza una herramienta y vuelve a agacharse.
+   * Solo recibe daño a la vista. Mientras está oculto salen empleados por los pasillos.
+   */
+  foreman: {
+    name: 'El Encargado',
+    /** Distancia del cajón (m) y carril (−1..1): a un lado, centro de pantalla despejado. */
+    distance: 9.5,
+    lane: 0.5,
+    /** Al asomarse se aparta del cajón hacia el centro (m). */
+    peekOffsetM: 0.55,
+    /** Presentación (alerta con la llave) antes del primer ciclo (ms). */
+    introMs: 1700,
+    /** Oculto tras el cajón (ms, aleatorio entre ambos). */
+    hiddenMinMs: 2600,
+    hiddenMaxMs: 3400,
+    peekMs: 700,
+    riseMs: 260,
+    /** Aviso antes de soltar: nunca baja de `prepEnragedMs`. */
+    prepMs: 900,
+    prepEnragedMs: 700,
+    releaseMs: 180,
+    followMs: 420,
+    crouchMs: 300,
+    /** Con esta fracción de vida acorta el aviso y la espera oculto. */
+    enrageAt: 0.4,
+    hitMs: 220,
+    /** Empleados: como mucho a la vez, distancia de salida (m) y carril de los pasillos. */
+    maxStaff: 2,
+    staffDistance: 8.5,
+    staffLane: 0.92,
+    /** Tamaño real del cajón (m). */
+    crateW: 1.15,
+    crateH: 1.05,
+  },
+
   /** Coloso final de la fase (oleada 13): jefe con barra, mucha más vida que un coloso normal. */
   colossus: {
     name: 'El Coloso',
@@ -392,6 +429,10 @@ export const GAME_CONFIG = {
     sleeper: { hp: 9, speed: 2.4, damage: 22, prepMs: 900, attackEvery: 1.6, knockback: 0.5, sway: 0.1, height: 0.94, score: 400 },
     crow: { hp: 2, speed: 3.2, damage: 9, prepMs: 820, attackEvery: 1.2, knockback: 0.8, sway: 0.15, height: 0.62, score: 160 },
     boss: { hp: 64, speed: 2.2, damage: 30, prepMs: 1150, attackEvery: 2.5, knockback: 0.1, sway: 0.02, height: 1.16, score: 3000 },
+    // 0.10 · almacén: empleados zombi (operario y empleada) y El Encargado.
+    worker: { hp: 3, speed: 1.9, damage: 14, prepMs: 800, attackEvery: 1.4, knockback: 0.55, sway: 0.05, height: 1.02, score: 120 },
+    clerk: { hp: 3, speed: 2.1, damage: 12, prepMs: 750, attackEvery: 1.3, knockback: 0.6, sway: 0.06, height: 0.97, score: 120 },
+    foreman: { hp: 42, speed: 0, damage: 0, prepMs: 850, attackEvery: 0, knockback: 0, sway: 0, height: 1.1, score: 2500 },
   } satisfies Record<InfectedKind, InfectedStats>,
 } as const;
 

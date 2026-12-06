@@ -52,6 +52,29 @@ ataque anunciado cada vez. Las cantidades por oleada son las de
 Un punto de control de la 0.7 (salón, patio…) se descarta al migrar; el fusil
 desbloqueado y las estadísticas se conservan.
 
+## Cambios de la 0.10 · El Encargado del almacén
+
+**Encuentro.** La oleada 17, la última del almacén y antes del patio, es **El Encargado**: un almacenero mayor y corpulento con chaleco naranja. Hay punto de control justo antes. Los demás encuentros no cambian.
+- Se parapeta tras su **cajón** a 9,5 m, a un lado (carril 0,5), con el centro de pantalla despejado. El cajón se dibuja siempre delante de él: tapa las piernas de pie y todo el cuerpo agachado.
+- **Ciclo:** asomarse (0,7 s) → incorporarse → **preparar el gesto** (0,9 s; 0,7 s con poca vida) → soltar → completar el gesto → agacharse → oculto (2,6–3,4 s).
+  - Durante la preparación se tiñe de ámbar y se llena un indicador sobre su cabeza.
+  - La herramienta sale **una sola vez**, al entrar en la pose de suelta. Va rotando: llave fija, martillo y vaso de carraca, cada una con su sprite.
+  - El vuelo, el derribo de un disparo y el bloqueo con la cobertura son los del lanzador.
+- **Daño:** solo cuando está a la vista. La caja de impacto se recorta por encima del cajón, y oculto no recibe daño. Tiene 42 de vida, pose de impacto y cae de rodillas al ser derrotado.
+- **Empleados:** cada vez que se agacha sale un empleado por un pasillo lateral, alternando operario y empleada y pasillo izquierdo y derecho. Hay como mucho **2 a la vez**. Alternan sus dos pasos y usan las poses de embestida y caída.
+- **Al derrotarlo:** se cancelan los lanzamientos y las apariciones, y caen los empleados que queden. La oleada se cierra y el flujo de siempre sigue con T06 («La puerta del patio, por fin») y el resumen de la fase.
+- Todo va por tiempo del juego, sin temporizadores propios. Un reintento no deja jefes ni herramientas duplicados (comprobado).
+
+**Arte.** Las láminas originales están en `design/v0.10/encargado/`. `tools/v10_prepare_foreman.py` hace lo siguiente:
+- Recorta cada pose con rembg (isnet-general-use) y quita el fondo oscuro y el resplandor del jefe. En los empleados elimina los halos (alfa < 50 y bordes rojos).
+- Exporta lienzos uniformes con los pies anclados.
+- Genera las cajas de impacto en `src/game/data/foremanFrames.ts`.
+- Separa el cajón y las herramientas del personaje.
+
+Todo queda en `public/assets/v10/`.
+
+**Monedas.** El Encargado da 8 monedas en Normal y 12 en Difícil; cada empleado, 1. La Fase 1 llega a 186 monedas en Normal, más lo que den los empleados. Lo de nivel 2 sigue bloqueado.
+
 ## Cambios de la 0.9.2 · Fondos nuevos de carretera
 
 - Las dos primeras escenas usan fondos nuevos del proyecto (`Imagenes/Nueva Imagenes`): la carretera lluviosa hacia el almacén (coche abandonado) y la curva frente al almacén (barrera de hormigón). Sustituyen a los fondos limpiados con LaMa de la 0.9.1.

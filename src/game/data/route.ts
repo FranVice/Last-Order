@@ -215,8 +215,15 @@ export const ROUTE: StageDef[] = [
       },
       {
         banner: 'Última oleada',
-        tip: 'Todo lo que queda en el almacén. El Coloso cierra la fase.',
+        tip: 'El Coloso vuelve. Detrás de él, al fondo del almacén, espera alguien más.',
         spawns: [B(-0.3, 800), A(0.4, 1000), K(1, 900), B(0.1, 1000), D(-0.5, 1300), K(-1, 1100), A(0.5, 1000), B(-0.2, 1000), C(0.3, 2200), K(1, 1200), B(0.6, 1000), A(-0.6, 1000), D(0.45, 1400), K(-1, 1300), B(0.0, 1000), { ...C(-0.1, 3000), elite: true }],
+      },
+      {
+        // 0.10 · El Encargado al fondo del almacén, antes del patio. Punto de control justo antes.
+        banner: 'El Encargado',
+        boss: true,
+        tip: 'Se esconde tras su cajón: dispara cuando se asome y cúbrete cuando levante la herramienta. Sus empleados salen por los pasillos.',
+        spawns: [{ kind: 'foreman', lane: 0.5, delayMs: 900, distance: 9.5 }],
       },
     ],
   },

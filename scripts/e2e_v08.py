@@ -116,11 +116,11 @@ def sec_start(b):
     boot(page)
     start_skip(page)
     s = st(page)
-    check('inicio: entra en el coche abandonado, oleada 1/16, un infectado al fondo', s['stage'] == 'car' and s['globalWave'] == 1 and s['totalGlobalWaves'] == 16 and s['alive'] == 1, s)
+    check('inicio: entra en el coche abandonado, oleada 1/17, un infectado al fondo', s['stage'] == 'car' and s['globalWave'] == 1 and s['totalGlobalWaves'] == 17 and s['alive'] == 1, s)
     check('inicio: sin arma en pantalla ni mirilla', s['weaponView'] is None and s['crosshair'] is False)
     check('inicio: el coche abandonado del fondo es un obstáculo con su recorte (0.9.2)', s['occluder'] and s['occluder']['key'] == 'v09-car-red-occ', s['occluder'])
     hud = page.evaluate('() => document.querySelector(".hud-stage")?.textContent || ""')
-    check('inicio: el HUD muestra la oleada de la fase', 'oleada 1/16' in hud, hud)
+    check('inicio: el HUD muestra la oleada de la fase', 'oleada 1/17' in hud, hud)
     page.screenshot(path=f'{SHOTS}/01_coche.png')
     check('inicio: sin errores de consola', not page.errors, page.errors[:5])
     ctx.close()
@@ -481,7 +481,7 @@ def sec_run(b):
         click_canvas(page, pk['x'], pk['y'])
     ok2 = wait_for(page, 'window.__lastOrder.stats().exitReady', 4)
     check('final: se recoge el fusil con un toque', ok and ok2 and 'rifle' in st(page)['weapons'])
-    # 0.9.1: «Entrar en el almacén» → T05 → almacén (oleadas 14–16, cuervos) → T06 → resumen.
+    # 0.9.1: «Entrar en el almacén» → T05 → almacén (oleadas 14–16, cuervos; 17, El Encargado) → T06 → resumen.
     page.get_by_role('button', name='Entrar en el almacén').click()
     crows_seen = 0
     end = time.time() + 900
@@ -507,7 +507,7 @@ def sec_run(b):
         else:
             page.wait_for_timeout(100)
     s = st(page) or {}
-    check('almacén: oleadas 14–16 jugadas', {14, 15, 16} <= waves, sorted(waves))
+    check('almacén: oleadas 14–17 jugadas (la 17, El Encargado)', {14, 15, 16, 17} <= waves, sorted(waves))
     check('almacén: entra por T05 y la fase se cierra con T06', sequences[-2:] == ['T05', 'T06'], sequences)
     crow_kills = (s.get('killsByKind') or {}).get('crow', 0)
     check('almacén: aparecen cuervos (vistos o abatidos)', crows_seen >= 1 or crow_kills >= 1, (crows_seen, s.get('killsByKind')))

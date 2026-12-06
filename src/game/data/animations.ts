@@ -9,7 +9,7 @@
  * de retirar al enemigo). Sin dependencias de motor.
  */
 
-export type AnimKind = 'walker' | 'runner' | 'brute' | 'thrower';
+export type AnimKind = 'walker' | 'runner' | 'brute' | 'thrower' | 'worker' | 'clerk';
 
 export interface AnimDef {
   /** Ciclo de avance: poses en orden y duración de un ciclo completo (ms). */
@@ -37,6 +37,19 @@ export interface AnimDef {
   pickupMs?: number;
 }
 
+/** Empleados zombi del almacén (0.10): dos pasos alternos, embestida y caída (sin pose de impacto). */
+const STAFF: AnimDef = {
+  walk: { poses: ['stepL', 'stepR'], cycleMs: 900 },
+  ready: 'idle',
+  attack: 'attack',
+  attackMs: 300,
+  hit: null,
+  hitMs: 180,
+  fall: 'fall',
+  fallHoldMs: 1100,
+  fadeMs: 450,
+  blendMs: 90,
+};
 export const ANIMS: Record<AnimKind, AnimDef> = {
   // A · caminante: pasos arrastrados, lentos.
   walker: {
@@ -95,7 +108,11 @@ export const ANIMS: Record<AnimKind, AnimDef> = {
     throwMs: 420,
     pickupMs: 650,
   },
+  // Empleados del almacén (0.10).
+  worker: STAFF,
+  clerk: STAFF,
 };
+
 
 /** Pose del ciclo de avance para un tiempo de ciclo `t` (ms). */
 export function walkPose(def: AnimDef, t: number): string {
@@ -106,5 +123,5 @@ export function walkPose(def: AnimDef, t: number): string {
 
 /** Clave de textura de una pose. */
 export function poseKey(kind: AnimKind, pose: string): string {
-  return `v08-${kind}-${pose}`;
+  return `${kind === 'worker' || kind === 'clerk' ? 'v10' : 'v08'}-${kind}-${pose}`;
 }

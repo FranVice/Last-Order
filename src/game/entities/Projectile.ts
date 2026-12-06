@@ -22,14 +22,19 @@ export class Projectile {
   private t = 0;
   private spin = (Math.random() < 0.5 ? -1 : 1) * (360 + Math.random() * 360);
   done = false;
+  private aspect = 0.86;
 
   constructor(
     scene: Phaser.Scene,
     private readonly d0: number,
     private readonly lane0: number,
     readonly kind: 'rock' | 'acid' = 'rock',
+    /** Textura propia (herramientas de El Encargado) y su tamaño real (m). */
+    readonly texture?: string,
+    private readonly sizeM: number = SIZE_M,
   ) {
-    this.img = scene.add.image(0, 0, kind).setDepth(1450);
+    this.img = scene.add.image(0, 0, texture ?? kind).setDepth(1450);
+    this.aspect = this.img.height / this.img.width;
     this.shadow = scene.add.ellipse(0, 0, 10, 4, 0x000000, 0.35).setDepth(1440);
     this.layout();
   }
@@ -67,9 +72,9 @@ export class Projectile {
     const lane = this.lane0 * (1 - k);
     const p = project(d, lane);
     const hM = Phaser.Math.Linear(START_H, END_H, k) + ARC_H * Math.sin(Math.PI * k);
-    const size = Math.max(10, SIZE_M * p.pxPerMeter);
+    const size = Math.max(10, this.sizeM * p.pxPerMeter);
     this.img.setPosition(p.x, p.y - hM * p.pxPerMeter);
-    this.img.setDisplaySize(size, size * 0.86);
+    this.img.setDisplaySize(size, size * (this.kind === 'rock' && this.sizeM === SIZE_M ? 0.86 : this.aspect));
     this.img.setAngle(this.spin * k);
     this.shadow.setPosition(p.x, p.y);
     this.shadow.setSize(size * 0.9, size * 0.22);

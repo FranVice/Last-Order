@@ -1,4 +1,4 @@
-"""Pruebas de juego de la 0.9 / 0.9.1 (Armamento, monedas, granada, munición especial, Coloso,
+"""Pruebas de juego de la 0.9 / 0.9.1 / 0.10 (El Encargado del almacén, Armamento, monedas, granada, munición especial, Coloso,
 tamaños, coberturas en primer plano, aparición de infectados y saldo entre partidas).
 
 Uso: python scripts/e2e_v09.py http://localhost:3000
@@ -254,6 +254,124 @@ with sync_playwright() as p:
         check(f'{stage}: cubrirse protege y al asomarse se dispara', covered and hit, (covered, st(page)['hits']))
         check(f'{stage}: sin errores', not page.errors, page.errors[:2])
         ctx.close()
+
+    print('— 0.10 · El Encargado (almacén, oleada 17)')
+    import time as _t
+    ctx, page = H['new_page'](b, mobile=True)
+    H['boot'](page)
+    H['start_skip'](page)
+    H['wait_game'](page, 600)
+    page.evaluate("window.__lastOrder.stage('warehouse', 3)")
+
+    def fm():
+        return next((t for t in tg(page) if t['kind'] == 'foreman'), None)
+
+    end = _t.time() + 20
+    while _t.time() < end and not fm():
+        H['wait_game'](page, 100)
+    f = fm()
+    s = st(page)
+    check('aparece El Encargado tras su cajón, oleada 17/17', f is not None and s['globalWave'] == 17, (f and f['phase'], s['globalWave']))
+    hud = page.locator('body').inner_text()
+    check('barra de jefe con su nombre', 'EL ENCARGADO' in hud.upper(), hud[:200])
+    page.screenshot(path='shots/v10_encargado.png')
+
+    # Recorre dos ciclos midiendo: lanzamientos por suelta, empleados a la vez, daño oculto/expuesto.
+    releases, proj_ids, max_staff, kinds = 0, set(), 0, set()
+    last_phase, hidden_try, exposed_hit = None, None, None
+    last_body = None
+    end = _t.time() + 26
+    while _t.time() < end:
+        page.evaluate('window.__lastOrder.hp(100)')
+        f = fm()
+        if not f:
+            break
+        ph = f['phase']
+        if ph != last_phase and ph == 'release':
+            releases += 1
+        last_phase = ph
+        if f['exposed'] and f['body']['w'] > 0:
+            last_body = f['body']
+        for pinfo in page.evaluate('window.__lastOrder.projectiles()')['projectiles']:
+            proj_ids.add(pinfo['id'])
+        staff = [t for t in tg(page) if t['kind'] in ('worker', 'clerk')]
+        kinds |= {t['kind'] for t in staff}
+        max_staff = max(max_staff, len(staff))
+        if ph == 'hidden' and hidden_try is None and last_body:
+            hp0 = f['hp']
+            H['click_canvas'](page, last_body['x'] + last_body['w'] / 2, last_body['y'] + last_body['h'] / 2)
+            H['wait_game'](page, 120)
+            hidden_try = (hp0, fm()['hp'])
+        if ph in ('rise', 'follow') and exposed_hit is None and f['body']['w'] > 0:
+            hp0 = f['hp']
+            H['click_canvas'](page, *H['body_of'](f))
+            H['wait_game'](page, 120)
+            exposed_hit = (hp0, fm()['hp'])
+        if st(page)['mag'] == 0:
+            page.evaluate('window.__lastOrder.ammo(0, 30)')
+            page.keyboard.press('r')
+        H['wait_game'](page, 50)
+    check('oculto tras el cajón no recibe daño', hidden_try is not None and hidden_try[0] == hidden_try[1], hidden_try)
+    check('a la vista sí recibe daño', exposed_hit is not None and exposed_hit[1] < exposed_hit[0], exposed_hit)
+    check('una sola herramienta por lanzamiento', releases >= 2 and len(proj_ids) == releases, (releases, len(proj_ids)))
+    check('salen empleados de ambos tipos, como mucho 2 a la vez', kinds == {'worker', 'clerk'} and 1 <= max_staff <= 2, (kinds, max_staff))
+
+    # Cubrirse durante el aviso: la herramienta se estrella contra la cobertura.
+    page.evaluate('window.__lastOrder.hp(100)')
+    end = _t.time() + 12
+    while _t.time() < end and (fm() or {}).get('phase') != 'prep':
+        H['wait_game'](page, 40)
+    b0 = st(page)['blocked']
+    btn = page.get_by_role('button', name='Cubrirse')
+    btn.hover()
+    page.mouse.down()
+    H['wait_game'](page, 2200)
+    page.mouse.up()
+    check('cubierto, la herramienta se bloquea', st(page)['blocked'] > b0, (b0, st(page)['blocked']))
+
+    # Reintento desde el punto de control antes del jefe: sin jefes ni proyectiles duplicados.
+    page.evaluate('window.__lastOrder.damage(999)')
+    ok = H['wait_for'](page, '!!document.querySelector(".menu.over")', 8)
+    page.wait_for_timeout(1200)
+    page.get_by_role('button', name='Reintentar').click()
+    ok = ok and H['wait_for'](page, '!document.querySelector(".menu.over") && window.__lastOrder.stats().phase !== "over"', 10)
+    H['wait_game'](page, 1500)
+    end = _t.time() + 15
+    while _t.time() < end and not fm():
+        H['wait_game'](page, 100)
+    foremen = [t for t in tg(page) if t['kind'] == 'foreman']
+    check('reintento: vuelve a la oleada del jefe con un solo Encargado y sin herramientas en el aire', ok and len(foremen) == 1 and st(page)['globalWave'] == 17 and len(page.evaluate('window.__lastOrder.projectiles()')['projectiles']) == 0, (ok, len(foremen), st(page)['globalWave']))
+
+    # Derrota: sin más lanzamientos ni empleados; T06 y resumen de fase.
+    page.evaluate('window.__lastOrder.bossHp(1)')
+    end = _t.time() + 25
+    while _t.time() < end and not st(page)['killsByKind'].get('foreman'):
+        page.evaluate('window.__lastOrder.hp(100)')
+        if st(page)['mag'] == 0:
+            if st(page)['reserve'] == 0:
+                page.evaluate('window.__lastOrder.ammo(0, 30)')
+            page.keyboard.press('r')
+            H['wait_game'](page, 1200)
+            continue
+        f = fm()
+        if f and f['exposed'] and f['body']['w'] > 0:
+            H['click_canvas'](page, *H['body_of'](f))
+        H['wait_game'](page, 90)
+    H['wait_game'](page, 400)
+    s = st(page)
+    page.screenshot(path='shots/v10_encargado_derrota.png')
+    left = [t for t in tg(page) if t['kind'] in ('foreman', 'worker', 'clerk')]
+    check('derrotado: cae de rodillas, sin empleados ni herramientas', s['killsByKind'].get('foreman') == 1 and not left and len(page.evaluate('window.__lastOrder.projectiles()')['projectiles']) == 0, (s['killsByKind'], len(left)))
+    seqs = set()
+    end = _t.time() + 25
+    while _t.time() < end and not page.query_selector('.menu.over.won'):
+        c = st(page)['cinematic']
+        if c:
+            seqs.add(c['id'])
+        H['wait_game'](page, 150)
+    check('tras la derrota, la secuencia de salida (T06) y el resumen de fase', 'T06' in seqs and page.query_selector('.menu.over.won') is not None, seqs)
+    check('sin errores (El Encargado)', not page.errors, page.errors[:3])
+    ctx.close()
 
     b.close()
 

@@ -41,8 +41,8 @@ export const DIFFICULTY_TUNING: Record<Difficulty, { speed: number; damage: numb
 
 /** Monedas por baja. «elite» = Coloso jefe. */
 export const COIN_REWARDS: Record<Difficulty, Partial<Record<InfectedKind | 'elite', number>>> = {
-  normal: { walker: 1, runner: 1, thrower: 2, brute: 3, elite: 6, spitter: 2, elder: 2, leaper: 2, sleeper: 3, crow: 1, boss: 6 },
-  hard: { walker: 1, runner: 1, thrower: 3, brute: 5, elite: 10, spitter: 3, elder: 3, leaper: 3, sleeper: 4, crow: 1, boss: 10 },
+  normal: { walker: 1, runner: 1, thrower: 2, brute: 3, elite: 6, spitter: 2, elder: 2, leaper: 2, sleeper: 3, crow: 1, boss: 6, worker: 1, clerk: 1, foreman: 8 },
+  hard: { walker: 1, runner: 1, thrower: 3, brute: 5, elite: 10, spitter: 3, elder: 3, leaper: 3, sleeper: 4, crow: 1, boss: 10, worker: 1, clerk: 1, foreman: 12 },
 };
 
 export function coinsFor(kind: InfectedKind, elite: boolean, difficulty: Difficulty): number {

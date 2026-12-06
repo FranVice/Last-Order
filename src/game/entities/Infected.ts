@@ -5,11 +5,15 @@ import { keepHeadInView, project } from '../systems/perspective';
 import type { Box, Target } from '../systems/combat';
 import type { EnemyCtx, EnemyStep } from './types';
 import { ANIMS, poseKey, walkPose, type AnimDef, type AnimKind } from '../data/animations';
-import { ENEMY_FRAMES, type FrameBox } from '../data/enemyFrames';
+import { ENEMY_FRAMES as V08_FRAMES, type FrameBox } from '../data/enemyFrames';
+import { FOREMAN_FRAMES } from '../data/foremanFrames';
+
+/** Poses de la 0.8 y empleados del almacén (0.10). */
+const ENEMY_FRAMES = { ...V08_FRAMES, worker: FOREMAN_FRAMES.worker, clerk: FOREMAN_FRAMES.clerk };
 
 export type { EnemyStep as InfectedStep } from './types';
 
-type GroundKind = 'walker' | 'runner' | 'brute' | 'thrower' | 'elder' | 'spitter';
+type GroundKind = 'walker' | 'runner' | 'brute' | 'thrower' | 'elder' | 'spitter' | 'worker' | 'clerk';
 
 /** Cajas de impacto normalizadas sobre cada sprite (0..1 desde la esquina superior izquierda). */
 const HITBOXES: Record<'walker' | 'runner' | 'brute' | 'elder' | 'spitter', { body: Box; head: Box }> = {
@@ -32,6 +36,8 @@ const LOOK: Record<GroundKind, { texture: string; box: keyof typeof HITBOXES; fl
   runner: { texture: 'infected-runner', box: 'runner', flip: false, color: [232, 228, 222] },
   brute: { texture: 'infected-brute', box: 'brute', flip: false, color: [232, 228, 222] },
   thrower: { texture: 'infected-walker', box: 'walker', flip: true, color: [178, 196, 204] },
+  worker: { texture: 'infected-walker', box: 'walker', flip: false, color: [232, 228, 222] },
+  clerk: { texture: 'infected-walker', box: 'walker', flip: false, color: [232, 228, 222] },
 };
 
 /** Altura real aproximada de una persona (m). */
@@ -209,7 +215,7 @@ export class Infected {
       this.holdsTurn = false;
       ctx.done(this.id);
     }
-    this.phase += dtMs * 0.001 * (this.kind === 'runner' ? 9 : this.kind === 'brute' ? 3.4 : this.kind === 'elder' ? 3.0 : 4.6);
+    this.phase += dtMs * 0.001 * (this.kind === 'runner' ? 9 : this.kind === 'worker' || this.kind === 'clerk' ? 5.4 : this.kind === 'brute' ? 3.4 : this.kind === 'elder' ? 3.0 : 4.6);
     const atk = GAME_CONFIG.spawn.attackDistance;
 
     if (this.state === 'walking') {
