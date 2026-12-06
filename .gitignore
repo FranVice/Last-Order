@@ -9,3 +9,5 @@ test-results/
 shots/
 *.log
 *.zip
+
+__pycache__/
