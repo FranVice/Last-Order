@@ -54,7 +54,7 @@ desbloqueado y las estadísticas se conservan.
 
 ## Cambios de la 0.10 · El Encargado del almacén
 
-**Encuentro.** La oleada 17, la última del almacén y antes del patio, es **El Encargado**: un almacenero mayor y corpulento con chaleco naranja. Hay punto de control justo antes. Los demás encuentros no cambian.
+**Encuentro.** La oleada 17, la última del almacén, antes de salir hacia el bosque, es **El Encargado**: un almacenero mayor y corpulento con chaleco naranja. Hay punto de control justo antes. Los demás encuentros no cambian.
 - Se parapeta tras su **cajón** a 9,5 m, a un lado (carril 0,5), con el centro de pantalla despejado. El cajón se dibuja siempre delante de él: tapa las piernas de pie y todo el cuerpo agachado.
 - **Ciclo:** asomarse (0,7 s) → incorporarse → **preparar el gesto** (0,9 s; 0,7 s con poca vida) → soltar → completar el gesto → agacharse → oculto (2,6–3,4 s).
   - Durante la preparación se tiñe de ámbar y se llena un indicador sobre su cabeza.
@@ -62,7 +62,7 @@ desbloqueado y las estadísticas se conservan.
   - El vuelo, el derribo de un disparo y el bloqueo con la cobertura son los del lanzador.
 - **Daño:** solo cuando está a la vista. La caja de impacto se recorta por encima del cajón, y oculto no recibe daño. Tiene 42 de vida, pose de impacto y cae de rodillas al ser derrotado.
 - **Empleados:** cada vez que se agacha sale un empleado por un pasillo lateral, alternando operario y empleada y pasillo izquierdo y derecho. Hay como mucho **2 a la vez**. Alternan sus dos pasos y usan las poses de embestida y caída.
-- **Al derrotarlo:** se cancelan los lanzamientos y las apariciones, y caen los empleados que queden. La oleada se cierra y el flujo de siempre sigue con T06 («La puerta del patio, por fin») y el resumen de la fase.
+- **Al derrotarlo:** se cancelan los lanzamientos y las apariciones, y caen los empleados que queden. La oleada se cierra y el flujo de siempre sigue con T06 («Por la puerta de atrás, el bosque») y el resumen de la fase.
 - Todo va por tiempo del juego, sin temporizadores propios. Un reintento no deja jefes ni herramientas duplicados (comprobado).
 
 **Arte.** Las láminas originales están en `design/v0.10/encargado/`. `tools/v10_prepare_foreman.py` hace lo siguiente:

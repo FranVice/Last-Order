@@ -118,7 +118,7 @@ export const SEQUENCES: Record<SequenceId, SequenceDef> = {
     to: null,
     end: true,
     shots: [
-      { bg: 'v08-warehouse', toward: { x: 346, y: 735 }, zoom: [1.55, 1.25], ms: 1800, bob: 0.15, tint: 0xbcd0ff, cue: 'breath', caption: 'Silencio. La puerta del patio, por fin.' },
+      { bg: 'v08-warehouse', toward: { x: 346, y: 735 }, zoom: [1.55, 1.25], ms: 1800, bob: 0.15, tint: 0xbcd0ff, cue: 'breath', caption: 'Silencio. Por la puerta de atrás, el bosque.' },
       { bg: 'v08-warehouse', toward: { x: 360, y: 640 }, zoom: [1.25, 1.0], ms: 2400, bob: 0, tint: 0xffe2c0, caption: 'Fin de la Fase 1' },
     ],
   },

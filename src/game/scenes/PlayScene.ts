@@ -2300,7 +2300,7 @@ export class PlayScene extends Phaser.Scene {
     this.sfx.bossRoar();
     this.cameras.main.shake(500, 0.01);
     this.events$.emit('wave', { title: 'El Encargado cae', sub: 'Jefe del almacén derrotado' });
-    this.events$.emit('subtitle', { text: 'Se acabó el turno. La puerta del patio queda libre.', ms: 3200 });
+    this.events$.emit('subtitle', { text: 'Se acabó el turno. Por detrás del almacén empieza el bosque.', ms: 3200 });
     this.foreman = null;
     this.emitHud(true);
   }
