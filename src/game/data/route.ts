@@ -4,16 +4,16 @@
  * por tipo y oleada; ritmo, carriles, distancias y concurrencia ajustados tras las
  * pruebas (como mucho 4–5 vivos a la vez, uno ataca cada vez).
  *
- *  1. Coche abandonado  · oleadas 1–4  · A/B      · disparo, recarga y cobertura.
- *  2. Barrera          · oleadas 5–7  · A/B      · la 7 la cierra el Coloso; al caer, otro parte la barrera.
- *  3. Furgón volcado    · oleadas 8–10 · A/B/D    · el lanzador: recoge, prepara y lanza.
- *  4. Murete (tienda)   · oleadas 11–13· A/B/C/D  · combate y carrera al escaparate; fusil en el umbral.
- *  5. Almacén (0.9.1)   · oleadas 14–16· A/B/C/D + cuervos · más presión; el Coloso cierra la fase.
+ * 0.11.1: fondos nuevos de la carretera (design/v0.11.1/carretera), en avance continuo al almacén.
+ *  1. Carretera de servicio · oleadas 1–4  · A/B     · disparo, recarga y cobertura (capó).
+ *  2. Curva de acceso       · oleadas 5–7  · A/B     · la 7 la cierra el Coloso.
+ *  3. Explanada del almacén · oleadas 8–10 · A/B/D   · el lanzador: recoge, prepara y lanza.
+ *  4. Muelle del almacén    · oleadas 11–13· A/B/C/D · mismo fondo ×1,5 junto a la puerta; fusil en el umbral.
+ *  5. Almacén (0.9.1)       · oleadas 14–17· A/B/C/D + cuervos; El Encargado cierra la fase.
  *
  * Tipos: A caminante (walker), B corredor (runner), C coloso (brute), D lanzador (thrower).
  */
 import type { MissionSpawn, StageDef } from '../mission.ts';
-import { SCENE_LAYERS } from './sceneLayers.ts';
 
 type S = MissionSpawn;
 const A = (lane: number, delayMs: number, distance?: number): S => ({ kind: 'walker', lane, delayMs, distance });
@@ -29,16 +29,14 @@ const K = (lane: number, delayMs: number): S => ({ kind: 'crow', lane, delayMs }
  */
 export const FIRST_INFECTED: MissionSpawn = { kind: 'walker', lane: -0.6, delayMs: 0, distance: 25 };
 
-const occ = (id: keyof typeof SCENE_LAYERS) => ({ key: `v08-${id}-occ`, x: SCENE_LAYERS[id].occ.x, y: SCENE_LAYERS[id].occ.y });
-
 export const ROUTE: StageDef[] = [
   {
     id: 'car',
-    title: 'Coche abandonado',
-    intro: 'La carretera hacia el almacén. La radio calla. Coches abandonados en el arcén.',
-    bg: 'v09-car-bg',
+    title: 'Carretera de servicio',
+    intro: 'La carretera de servicio hacia el almacén. La radio calla. Coches abandonados en el arcén.',
+    bg: 'v111-road-01',
     // Coche rojo abandonado (≈19 m, a la derecha): los infectados lo rodean y quien pasa detrás queda tapado.
-    occluder: { key: 'v09-car-red-occ', x: 535, y: 530 },
+    occluder: { key: 'v111-road-01-car-occ', x: 534, y: 530 },
     cover: 'v09-hood-cover',
     coverName: 'Capó del coche',
     coverFrame: { peek: 0.12, covered: 0.25 },
@@ -75,9 +73,9 @@ export const ROUTE: StageDef[] = [
   },
   {
     id: 'container',
-    title: 'Barrera de hormigón',
-    intro: 'La curva antes del almacén. Una barrera de hormigón. Algo pesado se mueve en la niebla.',
-    bg: 'v09-barrier-bg',
+    title: 'Curva de acceso',
+    intro: 'La curva de acceso al almacén. Una barrera de hormigón. Algo pesado se mueve en la niebla.',
+    bg: 'v111-road-02',
     cover: 'v09-barrier-cover',
     coverName: 'Barrera de hormigón',
     coverFrame: { peek: 0.12, covered: 0.25 },
@@ -103,29 +101,28 @@ export const ROUTE: StageDef[] = [
       },
       {
         tip: 'Algo grande golpea metal entre la niebla. El Coloso cierra la oleada: a la cabeza, y cúbrete cuando prepare el golpe.',
-        event: 'colossus',
         spawns: [A(-0.2, 800), B(0.5, 1500), A(0.3, 1400), B(-0.4, 1600), A(-0.6, 1400), B(0.1, 1500), A(0.0, 1300), { ...C(0.2, 3200), elite: true }],
       },
     ],
   },
   {
     id: 'van',
-    title: 'Furgón volcado',
-    intro: 'Un furgón volcado de costado. Más adelante, la luz de una tienda.',
-    bg: 'v08-van-bg',
-    cover: 'v08-van-cover',
-    coverName: 'Furgón volcado',
-    occluder: occ('van'),
-    coverView: { x: 250, y: 450, zoom: 1.25, screenY: 0.58 },
-    view: { vanishX: 526, horizonY: 597, laneHalfWidth: 3.4, roadOffsetM: 0.2, blocker: { near: 7.4, far: 9.6, edgeNear: 0.16, edgeFar: 0.16, side: -1 } },
-    path: { shift: -0.05, spread: 0.65 },
+    title: 'Explanada del almacén',
+    intro: 'La explanada frente al almacén. La puerta está abierta y dentro hay luz.',
+    bg: 'v111-road-03',
+    cover: 'v09-hood-cover',
+    coverName: 'Capó de un coche',
+    coverFrame: { peek: 0.12, covered: 0.25 },
+    // Puerta (5 m) a ≈ 28 m: horizonte a la altura de los ojos y fuga en el centro de la nave.
+    view: { vanishX: 360, horizonY: 603, laneHalfWidth: 3.0, roadOffsetM: 0 },
+    path: { shift: 0, spread: 0.6 },
     lanes: 2,
-    spawnDistance: 25,
+    spawnDistance: 26,
     fog: 0x56626e,
-    fogAlpha: 0.5,
+    fogAlpha: 0.45,
     rain: 3,
-    bgScale: 1.14,
-    glow: { x: 520, y: 300, s: 1.2, a: 0.3 },
+    bgScale: 1.08,
+    glow: { x: 360, y: 400, s: 1.4, a: 0.3 },
     maxAlive: 5,
     waveSupply: { pistol: 10, shotgun: 2, heal: 10 },
     waves: [
@@ -147,22 +144,22 @@ export const ROUTE: StageDef[] = [
   },
   {
     id: 'wall',
-    title: 'Murete frente a la tienda',
-    intro: 'El murete de hormigón frente a la tienda. El escaparate está roto: es la salida.',
-    bg: 'v08-wall-bg',
-    cover: 'v08-wall-cover',
-    coverName: 'Murete de hormigón',
-    occluder: occ('wall'),
-    coverView: { x: 230, y: 830, zoom: 1.55, screenY: 0.42 },
-    view: { vanishX: 170, horizonY: 597, laneHalfWidth: 3.6, roadOffsetM: 1.1, blocker: { near: 2.4, far: 4.8, edgeNear: 0.4, edgeFar: 0.66, side: -1 } },
-    path: { shift: 0.3, spread: 0.6 },
+    title: 'Muelle del almacén',
+    intro: 'A pocos metros de la puerta del almacén. Una barrera del muelle: es la última posición.',
+    bg: 'v111-road-03-near',
+    cover: 'v09-barrier-cover',
+    coverName: 'Barrera del muelle',
+    coverFrame: { peek: 0.12, covered: 0.25 },
+    // Mismo fondo ×1,5 alrededor de la fuga: la puerta queda a ≈ 19 m.
+    view: { vanishX: 360, horizonY: 603, laneHalfWidth: 3.0, roadOffsetM: 0 },
+    path: { shift: 0, spread: 0.6 },
     lanes: 3,
-    spawnDistance: 24,
+    spawnDistance: 18,
     fog: 0x5a5e64,
-    fogAlpha: 0.45,
+    fogAlpha: 0.4,
     rain: 3,
-    bgScale: 1.14,
-    glow: { x: 560, y: 470, s: 2.2, a: 0.34 },
+    bgScale: 1.08,
+    glow: { x: 360, y: 300, s: 2.0, a: 0.3 },
     maxAlive: 5,
     waveSupply: { pistol: 10, shotgun: 3, heal: 12 },
     waves: [
@@ -178,7 +175,7 @@ export const ROUTE: StageDef[] = [
       },
       {
         banner: 'Última oleada',
-        tip: 'Aguanta. El Coloso cierra la oleada: cuando caiga, corre hacia el escaparate.',
+        tip: 'Aguanta. El Coloso cierra la oleada: cuando caiga, corre hacia la puerta del almacén.',
         spawns: [A(-0.3, 800), B(0.4, 1300), A(0.1, 1300), D(-0.5, 1500), A(0.5, 1300), B(-0.2, 1400), A(-0.6, 1400), B(0.6, 1400), D(0.45, 1600), A(0.0, 1300), B(-0.4, 1400), A(0.3, 1300), { ...C(0.1, 3200), elite: true }],
       },
     ],

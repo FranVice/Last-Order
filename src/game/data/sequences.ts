@@ -43,8 +43,6 @@ export interface SequenceDef {
   from: RouteStageId;
   /** Punto de llegada; `null` = fin de fase (umbral del almacén, entrada del pueblo). */
   to: RouteStageId | null;
-  /** Escena del Coloso antes de la carrera (solo T02). */
-  colossus?: boolean;
   /** No sale sola al despejar el punto: la lanza el jugador (T05, «Entrar en el almacén»). */
   manual?: boolean;
   /** Cierra la misión: al terminar, resumen final (T12, entrada del pueblo). */
@@ -59,43 +57,40 @@ export const SEQUENCES: Record<SequenceId, SequenceDef> = {
     from: 'car',
     to: 'container',
     shots: [
-      { bg: 'v09-car-bg', toward: { x: 380, y: 560 }, zoom: [1.08, 1.14], ms: 650, bob: 0.2, rain: true, cue: 'breath', caption: 'Una barrera, más adelante. ¡Corre!' },
-      { bg: 'v09-car-bg', toward: { x: 370, y: 548 }, zoom: [1.14, 1.8], ms: 1250, bob: 1, rain: true },
-      { bg: 'v09-barrier-bg', toward: { x: 400, y: 578 }, zoom: [1.6, 1.08], ms: 1100, bob: 0.6, rain: true },
+      { bg: 'v111-road-01', toward: { x: 380, y: 560 }, zoom: [1.08, 1.14], ms: 650, bob: 0.2, rain: true, cue: 'breath', caption: 'Una barrera, más adelante. ¡Corre!' },
+      { bg: 'v111-road-01', toward: { x: 370, y: 548 }, zoom: [1.14, 1.8], ms: 1250, bob: 1, rain: true },
+      { bg: 'v111-road-02', toward: { x: 400, y: 578 }, zoom: [1.6, 1.08], ms: 1100, bob: 0.6, rain: true },
     ],
   },
-  // T02: el Coloso llega a la barrera y la parte; la cámara retrocede; carrera hasta el furgón.
+  // T02 (0.11.1): del Coloso abatido en la curva a la explanada del almacén (sin escena guionizada).
   T02: {
     id: 'T02',
     from: 'container',
     to: 'van',
-    colossus: true,
     shots: [
-      { bg: 'v09-barrier-bg', toward: { x: 380, y: 680 }, zoom: [1.08, 0.96], ms: 800, bob: 0.4, rain: true, cue: 'breath', caption: '¡Viene otro! ¡Al furgón!' },
-      { bg: 'v08-van-bg', toward: { x: 526, y: 597 }, zoom: [1.8, 1.25], ms: 1050, bob: 1, rain: true, cue: 'roar' },
-      { bg: 'v08-van-bg', toward: { x: 526, y: 597 }, zoom: [1.25, 1.14], ms: 900, bob: 0.5, rain: true },
+      { bg: 'v111-road-02', toward: { x: 400, y: 578 }, zoom: [1.08, 1.14], ms: 650, bob: 0.2, rain: true, cue: 'breath', caption: 'El almacén. ¡A la explanada!' },
+      { bg: 'v111-road-02', toward: { x: 404, y: 540 }, zoom: [1.14, 1.9], ms: 1300, bob: 1, rain: true },
+      { bg: 'v111-road-03', toward: { x: 360, y: 603 }, zoom: [1.6, 1.08], ms: 1100, bob: 0.6, rain: true },
     ],
   },
-  // T03: del furgón a la tienda visible al fondo; llegada al murete.
+  // T03: de la explanada a la barrera del muelle, junto a la puerta del almacén.
   T03: {
     id: 'T03',
     from: 'van',
     to: 'wall',
     shots: [
-      { bg: 'v08-van-bg', toward: { x: 600, y: 590 }, zoom: [1, 1.1], ms: 600, bob: 0.2, rain: true, cue: 'breath', caption: 'La tienda. Hasta el murete, ¡ya!' },
-      { bg: 'v08-van-bg', toward: { x: 540, y: 597 }, zoom: [1.1, 1.8], ms: 1150, bob: 1, rain: true },
-      { bg: 'v08-wall-bg', toward: { x: 170, y: 597 }, zoom: [1.6, 1.14], ms: 1100, bob: 0.6, rain: true },
+      { bg: 'v111-road-03', toward: { x: 360, y: 603 }, zoom: [1.08, 1.14], ms: 600, bob: 0.2, rain: true, cue: 'breath', caption: 'La puerta. Hasta el muelle, ¡ya!' },
+      { bg: 'v111-road-03', toward: { x: 360, y: 603 }, zoom: [1.14, 1.62], ms: 1150, bob: 1, rain: true },
+      { bg: 'v111-road-03-near', toward: { x: 360, y: 603 }, zoom: [1.25, 1.08], ms: 1000, bob: 0.6, rain: true },
     ],
   },
-  // T04: carrera al escaparate, el cristal se rompe, interior de la tienda, puerta trasera y almacén.
+  // T04: carrera a la puerta del almacén y umbral (fusil).
   T04: {
     id: 'T04',
     from: 'wall',
     to: null,
     shots: [
-      { bg: 'v08-wall-bg', toward: { x: 560, y: 520 }, zoom: [1, 1.9], ms: 1300, bob: 1, rain: true, cue: 'breath', caption: '¡Al escaparate!' },
-      { bg: 'v08-shop', toward: { x: 360, y: 640 }, zoom: [1.35, 1.05], ms: 1300, bob: 0.9, tint: 0xffe2b8, cue: 'glass' },
-      { bg: 'v08-shop', toward: { x: 470, y: 660 }, zoom: [1.05, 1.55], ms: 1300, bob: 0.8, tint: 0xffd9a8, caption: 'La puerta trasera…' },
+      { bg: 'v111-road-03-near', toward: { x: 360, y: 603 }, zoom: [1.08, 1.9], ms: 1500, bob: 1, rain: true, cue: 'breath', caption: '¡A la puerta del almacén!' },
       { bg: 'v08-warehouse', toward: { x: 470, y: 640 }, zoom: [1.3, 1.08], ms: 2200, bob: 0.15, tint: 0xbcd0ff, cue: 'door', caption: 'El almacén. Grande, oscuro y en silencio.' },
     ],
   },
@@ -191,14 +186,3 @@ export function sequenceMs(def: SequenceDef): number {
   return def.shots.reduce((n, s) => n + s.ms, 0);
 }
 
-/** Escena del Coloso (T02): tiempos (ms desde que empieza) de cada momento. */
-export const COLOSSUS_BEATS = {
-  /** Sale de la niebla por el asfalto. */
-  appear: 0,
-  /** Llega a la barrera y alza los brazos. */
-  grab: 1300,
-  /** Parte la barrera de un golpe. */
-  shove: 1900,
-  /** Fin de la escena: empieza la huida. */
-  end: 3300,
-} as const;

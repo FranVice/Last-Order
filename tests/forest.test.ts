@@ -180,3 +180,31 @@ test('0.11 arte: poses elegidas de cada lámina, con cajas dentro del lienzo y p
   assert.equal(h.throw, 'fire', 'el proyectil sale en el fotograma de disparo');
   assert.equal(h.pickup, 'recover');
 });
+
+test('0.11.1 lobos: en el collado y el descenso cada manada tiene exactamente seis; el pinar conserva las de tres', () => {
+  const packsOf = (id: string) => {
+    const m = new Map<number, number>();
+    for (const w of getStage(id as 'pines').waves) for (const sp of w.spawns) if (sp.kind === 'wolf') m.set(sp.pack!, (m.get(sp.pack!) ?? 0) + 1);
+    return [...m.values()];
+  };
+  assert.ok(packsOf('pines').every((n) => n >= 3));
+  for (const id of ['pass', 'descent']) {
+    const sizes = packsOf(id);
+    assert.ok(sizes.length >= 1, `${id}: hay manada`);
+    assert.ok(sizes.every((n) => n === 6), `${id}: ${sizes}`);
+    // El límite de vivos deja entrar la tanda entera (además, la manada no espera al límite).
+    assert.ok(getStage(id as 'pass').maxAlive! >= 6, `${id}: maxAlive`);
+  }
+  // Una manada de seis se reparte por carriles distintos.
+  const pack = getStage('descent').waves[0].spawns.filter((s) => s.kind === 'wolf');
+  assert.equal(new Set(pack.map((s) => s.lane)).size, 6);
+  // El oso sigue reservado al final.
+  assert.ok(getStage('village').waves.at(-1)!.spawns.every((s) => s.kind === 'bear'));
+});
+
+test('0.11.1 colosos: fase inicial a su ritmo, aviso legible y después mucho más rápidos', () => {
+  const C = GAME_CONFIG.colossus;
+  assert.ok(C.rageAfterMs >= 5000 && C.rageAfterMs <= 20000, `umbral ${C.rageAfterMs}`);
+  assert.ok(C.rageTellMs >= 600, 'el gesto se ve');
+  assert.ok(C.rageSpeedMult >= 1.8, `×${C.rageSpeedMult}`);
+});

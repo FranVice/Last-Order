@@ -386,10 +386,19 @@ export const GAME_CONFIG = {
     /** Con esta fracción de vida acorta el aviso y la espera oculto. */
     enrageAt: 0.4,
     hitMs: 220,
-    /** Empleados: como mucho a la vez, distancia de salida (m) y carril de los pasillos. */
-    maxStaff: 2,
+    /**
+     * Empleados (0.11.1): como mucho una tanda por cada vez que se esconde. Sale de uno en uno
+     * el primer tercio del combate previsto (`expectedMs`), de dos en dos el segundo y de tres en
+     * tres después (umbrales en ms de combate activo). Entradas separadas `batchGapMs` para que
+     * se lean las siluetas; como mucho `maxStaff` a la vez (si no cabe la tanda, espera).
+     */
+    expectedMs: 42000,
+    batchAtMs: [14000, 28000] as const,
+    batchGapMs: 380,
+    maxStaff: 4,
     staffDistance: 8.5,
     staffLane: 0.92,
+    staffInnerLane: 0.55,
     /** Tamaño real del cajón (m). */
     crateW: 1.15,
     crateH: 1.05,
@@ -473,6 +482,14 @@ export const GAME_CONFIG = {
     hpMult: 2.5,
     sizeMult: 1.18,
     damageMult: 1.25,
+    /**
+     * 0.11.1 · Furia de los colosos (normales y jefe): tras `rageAfterMs` de encuentro activo
+     * (desde que aparece; se congela con la pausa) se detiene, ruge y se tiñe (`rageTellMs`) y
+     * después avanza `rageSpeedMult` veces más rápido. Golpe y aviso no cambian de ritmo.
+     */
+    rageAfterMs: 9000,
+    rageTellMs: 900,
+    rageSpeedMult: 2.2,
   },
 
   spawn: {

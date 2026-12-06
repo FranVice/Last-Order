@@ -52,6 +52,15 @@ ataque anunciado cada vez. Las cantidades por oleada son las de
 Un punto de control de la 0.7 (salón, patio…) se descarta al migrar; el fusil
 desbloqueado y las estadísticas se conservan.
 
+## Cambios de la 0.11.1 · Carretera nueva, refuerzos, colosos y manadas
+
+- **Fondos de la carretera** (`design/v0.11.1/carretera`, `tools/v111_prepare_road.py` → `public/assets/v111`): carretera de servicio (coche), curva de acceso (barrera), explanada del almacén (sustituye al furgón volcado) y muelle del almacén (sustituye al murete de la tienda: mismo fondo ×1,5 alrededor del punto de fuga, la puerta a ≈ 19 m). Avance continuo hasta la puerta; T04 entra por ella al umbral (ya no hay tienda ni escaparate). Coberturas bajas en los cuatro puntos; el coche rojo del arcén sigue siendo obstáculo y capa de oclusión, recortado del fondo nuevo.
+- **Escena del Coloso eliminada.** Al terminar la curva se colaba la escena guionizada de T02 («otro» Coloso partiendo la barrera), activada por la secuencia que sale de ese punto. Ahora T02 es solo la carrera a la explanada; el combate contra el Coloso de la oleada 7 se conserva. Sin temporizadores pendientes al avanzar o reintentar.
+- **Furia de los colosos** (normales y jefe): tras 9 s de encuentro (`colossus.rageAfterMs`, tiempo de juego) se plantan, rugen, tiemblan y se tiñen de rojo 0,9 s y después avanzan ×2,2 (`rageSpeedMult`); el paso de la animación acelera igual y el golpe mantiene su aviso.
+- **Refuerzos de El Encargado en tandas:** como mucho una tanda cada vez que se esconde, de 1, 2 o 3 empleados según el tercio del combate previsto (`foreman.batchAtMs` = 14 s / 28 s de combate activo). Entradas separadas 380 ms por los accesos laterales y el pasillo interior; como mucho 4 a la vez (si no cabe, espera). La derrota o el reintento cancelan las entradas pendientes y vuelven las tandas de 1.
+- **Manadas de seis** en el collado y el descenso (todas exactamente de seis, repartidas por carriles y escalonadas); el pinar conserva las de tres y el final sigue reservado al oso.
+- Pruebas: `pnpm test` y `python scripts/e2e_v111.py <url>`.
+
 ## Cambios de la 0.11 · Fase 2 · Camino forestal
 
 **Recorrido.** Tras derrotar a El Encargado, T06 sale por la puerta trasera del almacén (no hay patio) y empieza la Fase 2: seis puntos en el orden de `design/v0.11/bosque` y 12 oleadas más (29 en total).

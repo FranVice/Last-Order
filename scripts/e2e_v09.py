@@ -314,18 +314,22 @@ with sync_playwright() as p:
     check('oculto tras el cajón no recibe daño', hidden_try is not None and hidden_try[0] == hidden_try[1], hidden_try)
     check('a la vista sí recibe daño', exposed_hit is not None and exposed_hit[1] < exposed_hit[0], exposed_hit)
     check('una sola herramienta por lanzamiento', releases >= 2 and len(proj_ids) == releases, (releases, len(proj_ids)))
-    check('salen empleados de ambos tipos, como mucho 2 a la vez', kinds == {'worker', 'clerk'} and 1 <= max_staff <= 2, (kinds, max_staff))
+    check('salen empleados de ambos tipos, como mucho 4 a la vez (tandas 0.11.1)', kinds == {'worker', 'clerk'} and 1 <= max_staff <= 4, (kinds, max_staff))
 
     # Cubrirse durante el aviso: la herramienta se estrella contra la cobertura.
     page.evaluate('window.__lastOrder.hp(100)')
     end = _t.time() + 12
     while _t.time() < end and (fm() or {}).get('phase') != 'prep':
+        page.evaluate('window.__lastOrder.hp(100)')
         H['wait_game'](page, 40)
     b0 = st(page)['blocked']
     btn = page.get_by_role('button', name='Cubrirse')
     btn.hover()
     page.mouse.down()
-    H['wait_game'](page, 2200)
+    # 0.11.1: con las tandas de empleados hay más presión; la vida se mantiene para medir solo el bloqueo.
+    for _ in range(11):
+        page.evaluate('window.__lastOrder.hp(100)')
+        H['wait_game'](page, 200)
     page.mouse.up()
     check('cubierto, la herramienta se bloquea', st(page)['blocked'] > b0, (b0, st(page)['blocked']))
 

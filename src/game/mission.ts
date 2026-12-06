@@ -49,8 +49,6 @@ export interface MissionWave {
   boss?: boolean;
   /** Título del aviso de oleada. */
   banner?: string;
-  /** Suceso guionizado al despejar la oleada (no cuenta para despejarla). */
-  event?: 'colossus';
 }
 
 export interface StageDef {

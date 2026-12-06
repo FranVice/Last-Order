@@ -4,7 +4,7 @@ import { GAME_CONFIG } from '../src/game/config.ts';
 import { project, setView, setCameraX, parallaxFactor, avoidLateral, blockerWeight } from '../src/game/systems/perspective.ts';
 import { readFileSync } from 'node:fs';
 import { STAGES as ALL_STAGES, LEGACY_STAGES, FIRST_INFECTED, BOSS_WAVE, TOTAL_WAVES, getStage, globalWave, nextStage } from '../src/game/mission.ts';
-import { SEQUENCES, COLOSSUS_BEATS, sequenceFrom, sequenceMs } from '../src/game/data/sequences.ts';
+import { SEQUENCES, sequenceFrom, sequenceMs } from '../src/game/data/sequences.ts';
 import { ANIMS, walkPose } from '../src/game/data/animations.ts';
 import { FOREMAN_FRAMES } from '../src/game/data/foremanFrames.ts';
 import { ENEMY_FRAMES } from '../src/game/data/enemyFrames.ts';
@@ -35,8 +35,8 @@ test('fase 1: cinco puntos en orden coche → barrera → furgón → murete →
   assert.deepEqual(last.spawns.map((sp) => sp.kind), ['foreman']);
 });
 
-test('0.9.1: capó y barrera en primer plano (≤ 25 % a cubierto); furgón y murete con su encuadre', () => {
-  for (const id of ['car', 'container', 'warehouse'] as const) {
+test('0.11.1: los cinco puntos con cobertura baja en primer plano (≤ 25 % a cubierto) y fondos nuevos de carretera', () => {
+  for (const id of ['car', 'container', 'van', 'wall', 'warehouse'] as const) {
     const st = getStage(id);
     assert.ok(st.coverFrame, id);
     assert.ok(st.coverFrame!.peek >= 0.1 && st.coverFrame!.peek <= 0.15, `${id}: asomado 10–15 %`);
@@ -45,12 +45,13 @@ test('0.9.1: capó y barrera en primer plano (≤ 25 % a cubierto); furgón y mu
   }
   // 0.9.2: en la carretera hay un coche abandonado al fondo que los infectados rodean (y tapa a quien pasa detrás).
   const car = getStage('car');
-  assert.equal(car.occluder?.key, 'v09-car-red-occ');
+  assert.equal(car.occluder?.key, 'v111-road-01-car-occ');
   assert.equal(car.view?.blocker?.side, 1, 'el coche está a la derecha: lo rodean por la izquierda');
   assert.ok(car.view!.blocker!.near > 12, 'el coche está al fondo, no encima del jugador');
-  for (const id of ['container', 'warehouse'] as const) assert.equal(getStage(id).occluder, undefined, id);
-  assert.ok(getStage('van').coverView!.zoom < 1.6, 'el furgón ocupa menos al cubrirse');
-  assert.equal(getStage('wall').coverView!.zoom, 1.55, 'el murete se mantiene');
+  for (const id of ['container', 'van', 'wall', 'warehouse'] as const) assert.equal(getStage(id).occluder, undefined, id);
+  // Avance continuo al almacén: servicio → curva → explanada → muelle (mismo fondo, más cerca de la puerta).
+  assert.deepEqual(['car', 'container', 'van', 'wall'].map((id) => getStage(id as 'car').bg), ['v111-road-01', 'v111-road-02', 'v111-road-03', 'v111-road-03-near']);
+  assert.ok(getStage('wall').spawnDistance < getStage('van').spawnDistance, 'en el muelle la puerta está más cerca');
 });
 
 test('0.9.1: «Entrar en el almacén» (T05) lleva del umbral al almacén y T06 cierra la fase', () => {
@@ -123,7 +124,7 @@ test('fase 1: cantidades por oleada y tipo idénticas a OLEADAS_PROPUESTA.json',
       assert.equal(w.spawns.filter((sp) => sp.kind === KIND[k as 'A']).length, n + extra, `oleada ${p.wave}: ${k}`);
     }
   }
-  assert.equal(flat[6].w.event, 'colossus', 'el Coloso guionizado llega al despejar la 7');
+  assert.ok(flat[6].w.spawns.some((sp) => sp.kind === 'brute' && sp.elite), 'el Coloso jefe cierra la 7');
 });
 
 test('fase 1: sin saltadores, escupidores ni jefe; los cuervos solo en el almacén; las escenas antiguas se conservan', () => {
@@ -168,14 +169,14 @@ test('fase 1: recompensas y armas en orden (cargador, escopeta, hacha, explosiva
   assert.equal(globalWave('wall', 2), 13);
 });
 
-test('secuencias: T01–T03 enlazan los puntos, T02 con el Coloso, T04 termina la fase', () => {
+test('secuencias: T01–T03 enlazan los puntos (sin escena guionizada del Coloso), T04 lleva al umbral del almacén', () => {
   assert.equal(sequenceFrom('car')?.id, 'T01');
   assert.equal(sequenceFrom('container')?.id, 'T02');
-  assert.equal(SEQUENCES.T02.colossus, true);
+  assert.ok(!('colossus' in SEQUENCES.T02), 'la escena del Coloso ya no se cuela al terminar la curva');
   assert.equal(sequenceFrom('van')?.id, 'T03');
   assert.equal(sequenceFrom('wall')?.id, 'T04');
   assert.equal(SEQUENCES.T04.to, null);
-  assert.ok(SEQUENCES.T04.shots.some((s) => s.cue === 'glass'), 'el escaparate se rompe');
+  assert.ok(SEQUENCES.T04.shots.every((s) => s.bg !== 'v08-shop'), 'ya no hay tienda: se entra por la puerta del almacén');
   assert.ok(SEQUENCES.T04.shots.at(-1)!.bg === 'v08-warehouse', 'acaba en el umbral del almacén');
   for (const id of ['T01', 'T02', 'T03'] as const) {
     const def = SEQUENCES[id];
@@ -188,7 +189,6 @@ test('secuencias: T01–T03 enlazan los puntos, T02 con el Coloso, T04 termina l
     assert.ok(def.shots.every((s) => s.zoom[0] !== s.zoom[1] || s.bob > 0), `${id}: ningún plano es un fundido quieto`);
     assert.ok(sequenceMs(def) >= 2000 && sequenceMs(def) <= 5000, `${id}: ${sequenceMs(def)} ms`);
   }
-  assert.ok(COLOSSUS_BEATS.grab < COLOSSUS_BEATS.shove && COLOSSUS_BEATS.shove < COLOSSUS_BEATS.end);
 });
 
 test('animación: poses de cada tipo con cajas dentro del lienzo y cabeza encima del cuerpo', () => {
@@ -329,7 +329,7 @@ test('globos: cada recompensa se cobra una sola vez; si cae, la mejora vuelve a 
 });
 
 test('0.10 El Encargado: ciclo asomarse → preparar → soltar → completar → agacharse y solo dañable a la vista', async () => {
-  const { foremanNext, foremanExposed, nextStaff } = await import('../src/game/systems/foreman.ts');
+  const { foremanNext, foremanExposed, staffBatchSize, planStaffBatch } = await import('../src/game/systems/foreman.ts');
   const seen: string[] = [];
   let ph: Parameters<typeof foremanNext>[0] = 'hidden';
   for (let i = 0; i < 7; i++) {
@@ -343,16 +343,25 @@ test('0.10 El Encargado: ciclo asomarse → preparar → soltar → completar �
   for (const p of ['peek', 'rise', 'prep', 'release', 'follow', 'crouch'] as const) assert.ok(foremanExposed(p), p);
   // Un solo «release» por ciclo: la herramienta sale una vez.
   assert.equal(seen.filter((p) => p === 'release').length, 1);
-  // Refuerzos: alterna operario/empleada y pasillos, con límite a la vez.
-  assert.deepEqual(nextStaff(0, 0, 2, 0.9), { kind: 'worker', lane: -0.9 });
-  assert.deepEqual(nextStaff(1, 1, 2, 0.9), { kind: 'clerk', lane: 0.9 });
-  assert.equal(nextStaff(2, 2, 2, 0.9), null);
+  // 0.11.1 · Refuerzos en tandas: 1 → 2 → 3 por tiempo de combate (umbrales configurables).
+  const F0 = GAME_CONFIG.foreman;
+  assert.deepEqual(F0.batchAtMs, [F0.expectedMs / 3, (F0.expectedMs * 2) / 3], 'tercios del combate previsto');
+  assert.equal(staffBatchSize(0, F0.batchAtMs), 1);
+  assert.equal(staffBatchSize(F0.batchAtMs[0] - 1, F0.batchAtMs), 1);
+  assert.equal(staffBatchSize(F0.batchAtMs[0], F0.batchAtMs), 2);
+  assert.equal(staffBatchSize(F0.batchAtMs[1], F0.batchAtMs), 3);
+  // Reparto por los accesos (alterna tipo y lado), nunca parte una tanda que no cabe.
+  assert.deepEqual(planStaffBatch(0, 1, 0, 4, 0.9, 0.5), [{ kind: 'worker', lane: -0.9 }]);
+  assert.deepEqual(planStaffBatch(1, 2, 0, 4, 0.9, 0.5), [{ kind: 'clerk', lane: 0.9 }, { kind: 'worker', lane: -0.9 }]);
+  assert.deepEqual(planStaffBatch(4, 3, 1, 4, 0.9, 0.5)!.map((p) => p.lane), [-0.9, 0.9, -0.5]);
+  assert.equal(planStaffBatch(0, 3, 2, 4, 0.9, 0.5), null, 'no cabe: se retrasa');
+  assert.ok(F0.maxStaff >= 3, 'cabe una tanda de tres');
   // Tiempos: aviso legible antes de cada lanzamiento y ventana de exposición razonable.
   const F = GAME_CONFIG.foreman;
   assert.ok(F.prepEnragedMs >= 600 && F.prepMs >= F.prepEnragedMs, 'el aviso nunca es demasiado corto');
   const exposed = F.peekMs + F.riseMs + F.prepMs + F.releaseMs + F.followMs + F.crouchMs;
   assert.ok(exposed >= 2000 && exposed <= 3500, `ventana de daño ${exposed} ms`);
-  assert.ok(F.maxStaff <= 2, 'pocos refuerzos a la vez');
+  assert.ok(F.maxStaff <= 4, 'acumulación limitada');
   assert.ok(Math.abs(F.lane) >= 0.4, 'el cajón a un lado: centro despejado');
   // Poses y objetos del arte.
   const poses = Object.keys(FOREMAN_FRAMES.foreman.poses).sort();

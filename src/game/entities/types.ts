@@ -32,4 +32,6 @@ export interface EnemyStep {
   blocked?: boolean;
   /** Empieza el salto / la carrera (sonido). */
   launch?: boolean;
+  /** Coloso: ruge y se enfurece (aviso de que va a acelerar). */
+  rage?: boolean;
 }

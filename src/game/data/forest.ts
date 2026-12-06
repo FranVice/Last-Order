@@ -28,7 +28,8 @@ let packId = 0;
  */
 function W(n: number, delayMs: number, center = 0): S[] {
   const id = ++packId;
-  const lanes = [-0.55, 0.05, 0.6, -0.25, 0.35];
+  // Repartidos por carriles alternos a lo ancho del camino (seis: ambos bordes y el centro).
+  const lanes = [-0.55, 0.05, 0.6, -0.25, 0.35, -0.85];
   return Array.from({ length: Math.max(3, n) }, (_, i) => ({
     kind: 'wolf' as const,
     lane: Math.max(-1, Math.min(1, lanes[i % lanes.length] + center)),
@@ -136,7 +137,7 @@ export const FOREST: StageDef[] = [
     spawnDistance: 20,
     ...RAIN_FOG,
     bgScale: 1.08,
-    maxAlive: 6,
+    maxAlive: 9,
     waveSupply: { pistol: 16, shotgun: 3, heal: 14 },
     waves: [
       {
@@ -145,7 +146,8 @@ export const FOREST: StageDef[] = [
         spawns: [H(0.35, 900), A(-0.4, 2200), B(0.0, 1600), A(0.5, 1500)],
       },
       {
-        spawns: [H(-0.4, 800), A(0.3, 1500), ...W(3, 2200), B(-0.2, 2000), H(0.45, 2200), A(0.0, 1400)],
+        // 0.11.1: en los últimos tramos, manadas de exactamente seis.
+        spawns: [H(-0.4, 800), A(0.3, 1500), ...W(6, 2200), B(-0.2, 2000), H(0.45, 2200), A(0.0, 1400)],
       },
     ],
   },
@@ -163,14 +165,14 @@ export const FOREST: StageDef[] = [
     ...RAIN_FOG,
     bgScale: 1.08,
     glow: { x: 455, y: 480, s: 0.9, a: 0.3 },
-    maxAlive: 7,
+    maxAlive: 9,
     waveSupply: { pistol: 16, shotgun: 3, heal: 14 },
     waves: [
       {
-        spawns: [A(-0.3, 900), ...W(4, 1800), D(0.5, 2400), B(-0.4, 1300), A(0.2, 1200)],
+        spawns: [A(-0.3, 900), ...W(6, 1800), D(0.5, 2400), B(-0.4, 1300), A(0.2, 1200)],
       },
       {
-        spawns: [H(0.4, 800), B(-0.3, 1200), ...W(3, 1800, -0.1), A(0.0, 2000), D(-0.5, 1500), B(0.4, 1200), ...W(3, 2400, 0.1)],
+        spawns: [H(0.4, 800), B(-0.3, 1200), A(0.0, 1600), D(-0.5, 1500), B(0.4, 1200), ...W(6, 2600)],
       },
     ],
   },

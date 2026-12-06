@@ -7,7 +7,7 @@ import { Crow } from '../entities/Crow';
 import { Leaper } from '../entities/Leaper';
 import { Boss } from '../entities/Boss';
 import { Foreman, type ForemanTool } from '../entities/Foreman';
-import { nextStaff } from '../systems/foreman';
+import { planStaffBatch, staffBatchSize } from '../systems/foreman';
 import { Projectile } from '../entities/Projectile';
 import { AcidLob, AcidPuddle, LOB_GROUND_Y, laneScreenX } from '../entities/AcidLob';
 import { RewardBalloon } from '../entities/RewardBalloon';
@@ -191,6 +191,7 @@ export class PlayScene extends Phaser.Scene {
   private foreman: Foreman | null = null;
   /** 0.11 · el oso (jefe de la entrada del pueblo) y las cuentas del bosque. */
   private bear: Bear | null = null;
+  private colossusRages = 0;
   private hunterShots = 0;
   private hunterMisses = 0;
   private hunterHits = 0;
@@ -200,6 +201,11 @@ export class PlayScene extends Phaser.Scene {
   private packsSpawned = 0;
   private lastPack = 0;
   private staffSummoned = 0;
+  /** 0.11.1 · tandas de empleados: inicio del combate, tanda pendiente, entradas en cola y tamaños. */
+  private foremanStartAt = 0;
+  private staffPending = false;
+  private staffQueue: { at: number; kind: 'worker' | 'clerk'; lane: number }[] = [];
+  private staffBatches: number[] = [];
   private bossDefeated = false;
   private pickup: Pickup | null = null;
   private rifleCollected = false;
@@ -321,8 +327,11 @@ export class PlayScene extends Phaser.Scene {
     this.boss = null;
     this.foreman = null;
     this.staffSummoned = 0;
+    this.staffPending = false;
+    this.staffQueue = [];
+    this.staffBatches = [];
     this.bear = null;
-    this.hunterShots = this.hunterMisses = this.hunterHits = this.flocks = 0;
+    this.hunterShots = this.hunterMisses = this.hunterHits = this.flocks = this.colossusRages = 0;
     this.bearSwipesLanded = this.bearSwipesBlocked = this.packsSpawned = this.lastPack = 0;
     this.bossDefeated = false;
     this.pickup = null;
@@ -852,7 +861,10 @@ export class PlayScene extends Phaser.Scene {
         }
         if (st.release) this.launch(e, st.release, st.tool);
         if (st.duck) this.sfx.reload();
-        if (st.summon) this.summonStaff();
+        // Una tanda como mucho por cada vez que se esconde; si no cabe, espera a la siguiente.
+        if (st.summon) this.staffPending = true;
+        if (this.staffPending && e.phase === 'hidden') this.summonStaff();
+        this.releaseStaff();
         continue;
       }
       if (e instanceof Boss) {
@@ -874,6 +886,13 @@ export class PlayScene extends Phaser.Scene {
         continue;
       }
       const step = e.update(dt, ctx);
+      if (step.rage) {
+        // Coloso enfurecido: ruge, se tiñe y a partir de ahora corre.
+        this.colossusRages += 1;
+        this.sfx.bossRoar();
+        this.cameras.main.shake(380, 0.006);
+        this.floatText(e.sprite.x, e.target().head.y - 30, '¡FURIA!', '#ff6a4a', 40);
+      }
       if (step.blocked) this.onBlocked(e.sprite.x, true, '¡BLOQUEADO! Está aturdido');
       if (step.prep && e.elite) {
         // Golpe anunciado del Coloso: se enseña a cubrirse (la cobertura lo detiene y lo aturde).
@@ -1095,6 +1114,8 @@ export class PlayScene extends Phaser.Scene {
     this.director = createDirector();
     this.foreman = null;
     this.staffSummoned = 0;
+    this.staffPending = false;
+    this.staffQueue = [];
     this.bear = null;
     this.lastPack = 0;
   }
@@ -2402,6 +2423,10 @@ export class PlayScene extends Phaser.Scene {
       if (this.foreman?.alive) return;
       this.foreman = new Foreman(this, order.distance ?? GAME_CONFIG.foreman.distance);
       this.staffSummoned = 0;
+      this.foremanStartAt = this.elapsed;
+      this.staffPending = false;
+      this.staffQueue = [];
+      this.staffBatches = [];
       this.enemies.push(this.foreman);
       this.announceForeman();
     } else {
@@ -2426,21 +2451,38 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /** Empleado zombi por un pasillo lateral (el jefe lo pide al agacharse; límite a la vez). */
+  /** Tanda de empleados por los accesos laterales: 1, 2 o 3 según el tiempo de combate. */
   private summonStaff(): void {
     const F = GAME_CONFIG.foreman;
-    const alive = this.enemies.filter((e) => e.alive && (e.kind === 'worker' || e.kind === 'clerk')).length;
-    const next = nextStaff(this.staffSummoned, alive, F.maxStaff, F.staffLane);
-    if (!next) return;
-    this.staffSummoned += 1;
+    const alive = this.enemies.filter((e) => e.alive && (e.kind === 'worker' || e.kind === 'clerk')).length + this.staffQueue.length;
+    const size = staffBatchSize(this.elapsed - this.foremanStartAt, F.batchAtMs);
+    const plan = planStaffBatch(this.staffSummoned, size, alive, F.maxStaff, F.staffLane, F.staffInnerLane);
+    if (!plan) return;
+    this.staffPending = false;
+    this.staffSummoned += plan.length;
+    this.staffBatches.push(plan.length);
+    plan.forEach((p, i) => this.staffQueue.push({ at: this.elapsed + i * F.batchGapMs, kind: p.kind, lane: p.lane }));
+  }
+
+  /** Entradas de la tanda, separadas para que se lean las siluetas (tiempo de juego: la pausa las congela). */
+  private releaseStaff(): void {
+    const F = GAME_CONFIG.foreman;
     const speed = DIFFICULTY_TUNING[this.difficulty].speed;
-    this.enemies.push(new Infected(this, next.kind, next.lane, speed, F.staffDistance));
-    this.spawnedTotal += 1;
-    this.emitHud(true);
+    let any = false;
+    while (this.staffQueue.length && this.staffQueue[0].at <= this.elapsed) {
+      const p = this.staffQueue.shift()!;
+      this.enemies.push(new Infected(this, p.kind, p.lane, speed, F.staffDistance));
+      this.spawnedTotal += 1;
+      any = true;
+    }
+    if (any) this.emitHud(true);
   }
 
   /** El Encargado cae: sin más lanzamientos ni empleados; la oleada se cierra y sigue el flujo. */
   private onForemanDefeated(): void {
     this.queue = [];
+    this.staffQueue = [];
+    this.staffPending = false;
     for (const p of this.projectiles) p.destroy();
     this.projectiles = [];
     for (const e of this.enemies) if (e.alive && (e.kind === 'worker' || e.kind === 'clerk')) e.hit(999, this.elapsed, 0);
@@ -2822,6 +2864,8 @@ export class PlayScene extends Phaser.Scene {
         bear: this.bear ? { hp: this.bear.hp, max: this.bear.maxHp, phase: this.bear.phase, distance: this.bear.distance, retreats: this.bear.retreats, swipes: this.bear.swipes } : null,
       },
       shopTier: this.shopTier,
+      colossusRages: this.colossusRages,
+      staff: { batches: [...this.staffBatches], pending: this.staffPending, queued: this.staffQueue.length, activeMs: this.foreman?.alive ? this.elapsed - this.foremanStartAt : 0 },
       elite: (() => {
         const el = this.eliteAlive();
         return el ? { hp: el.hp, max: el.maxHp, state: el.state, distance: el.distance, stunned: this.elapsed < el.stunUntil, blocks: el.blocks, prep: el.meleePrep(this.elapsed), headX: el.target().head.x + el.target().head.w / 2 } : null;
@@ -2881,6 +2925,7 @@ export class PlayScene extends Phaser.Scene {
         distance: e.distance,
         lane: e.lane,
         pack: e instanceof Infected ? e.pack : 0,
+        rage: e instanceof Infected && e.kind === 'brute' ? e.rage : null,
         missPlan: e instanceof Infected && e.missPlan ? { ...e.missPlan } : null,
         bear: e instanceof Bear ? { swipes: e.swipes, landed: e.landed, blocks: e.blocks, retreats: e.retreats, maxHp: e.maxHp } : null,
         exposed: e instanceof Foreman ? e.exposed : null,

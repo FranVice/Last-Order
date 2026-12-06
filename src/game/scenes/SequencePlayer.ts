@@ -1,8 +1,7 @@
 import * as Phaser from 'phaser';
 import { GAME_CONFIG } from '../config';
 import type { Sfx } from '../audio/Sfx';
-import { COLOSSUS_BEATS, type RunShot, type SequenceDef } from '../data/sequences';
-import { ENEMY_FRAMES } from '../data/enemyFrames';
+import type { RunShot, SequenceDef } from '../data/sequences';
 import type { StageDef } from '../mission';
 
 const W = GAME_CONFIG.width;
@@ -106,8 +105,7 @@ export class SequencePlayer {
       .setScrollFactor(0);
     this.whiteout = scene.add.rectangle(W / 2, H / 2, W, H, 0xffffff, 0).setDepth(LAYER_DEPTH + 25).setScrollFactor(0);
     scene.events.on(Phaser.Scenes.Events.UPDATE, this.tick, this);
-    if (def.colossus) this.colossus(() => this.runShots(def, 0));
-    else this.runShots(def, 0);
+    this.runShots(def, 0);
   }
 
   /** Salta lo que quede: limpia y aplica el final (una sola vez). */
@@ -128,12 +126,7 @@ export class SequencePlayer {
     this.shotIndex = i;
     this.log.push(`shot:${i}`);
     const shot = def.shots[i];
-    const continuing = i === 0 && !!def.colossus && this.layers.length > 0;
-    const layer = continuing ? this.layers[this.layers.length - 1] : this.newLayer(shot, i === 0);
-    if (continuing && layer.bg.texture.key !== shot.bg) {
-      // Tras la escena del Coloso el plano sigue sobre el mismo fondo.
-      layer.bg.setTexture(shot.bg);
-    }
+    const layer = this.newLayer(shot, i === 0);
     this.cue(shot);
     if (shot.caption) this.host.subtitle(shot.caption, Math.min(2600, shot.ms + 900));
     this.host.setRain(shot.rain ?? false);
@@ -229,74 +222,6 @@ export class SequencePlayer {
       this.at(120, () => this.shards?.explode(40, W * 0.3, H * 0.55), 0);
       this.at(200, () => this.shards?.explode(40, W * 0.7, H * 0.5), 0);
     }
-  }
-
-  // ---------- Escena del Coloso (T02) ----------
-
-  private colossus(next: () => void): void {
-    const scene = this.host.scene;
-    const sfx = this.host.sfx;
-    this.log.push('colossus');
-    // 0.9.1: la barrera de hormigón en primer plano; el Coloso sale de la niebla por el asfalto,
-    // llega hasta ella y la parte de un golpe. Nunca entra en combate: no se le puede abatir.
-    const shot: RunShot = { bg: 'v09-barrier-bg', toward: { x: 400, y: 578 }, zoom: [1.08, 1.08], ms: COLOSSUS_BEATS.end, bob: 0, rain: true };
-    const stage = this.host.stageByBg('v09-barrier-bg');
-    if (stage?.view) shot.toward = { x: stage.view.vanishX ?? 552, y: stage.view.horizonY ?? 628 };
-    shot.zoom = [stage?.bgScale ?? 1.14, stage?.bgScale ?? 1.14];
-    const layer = this.newLayer(shot, true);
-    this.bobAmp = 0;
-    this.host.setCoverShown(1);
-    const fr = ENEMY_FRAMES.brute;
-    // Coordenadas del fondo: de la niebla (~20 m, junto al punto de fuga) hasta pegado a la barrera.
-    const from = { x: 590, y: 700, s: 0.32 };
-    const to = { x: 430, y: 1240, s: 1.55 };
-    const brute = scene.add.image(from.x, from.y, 'v08-brute-stepL').setOrigin(fr.poses.stepL.foot, 1).setAlpha(0);
-    const s0 = 285 / ((1 - fr.poses.idle.head[1]) * fr.h);
-    brute.setScale(s0 * from.s).setTint(0x9aa2ac);
-    layer.c.add(brute);
-    this.actors.push(brute);
-    const walk = { k: 0 };
-    let lastPose = '';
-    this.track(
-      scene.tweens.add({
-        targets: walk,
-        k: 1,
-        duration: COLOSSUS_BEATS.grab - 100,
-        ease: 'Sine.In',
-        onUpdate: () => {
-          const pose = Math.floor(walk.k * 7) % 2 === 0 ? 'stepL' : 'stepR';
-          if (pose !== lastPose) {
-            brute.setTexture(`v08-brute-${pose}`).setOrigin(fr.poses[pose as 'stepL'].foot, 1);
-            lastPose = pose;
-            sfx.step();
-          }
-          const k = walk.k;
-          brute
-            .setAlpha(Math.min(1, 0.8 + k * 2))
-            .setScale(s0 * Phaser.Math.Linear(from.s, to.s, k * k))
-            .setPosition(Phaser.Math.Linear(from.x, to.x, k), Phaser.Math.Linear(from.y, to.y, k * k));
-        },
-      }),
-    );
-    this.at(300, () => {
-      sfx.bossRoar();
-      scene.cameras.main.shake(500, 0.004);
-      this.host.subtitle('¡¿Qué es eso?!', 1600);
-    }, 0);
-    this.at(COLOSSUS_BEATS.grab, () => {
-      // Alza los brazos sobre la barrera.
-      brute.setTexture('v08-brute-attack').setOrigin(fr.poses.attack.foot, 1);
-      sfx.bossStomp();
-      scene.cameras.main.shake(200, 0.006);
-    }, 0);
-    this.at(COLOSSUS_BEATS.shove, () => {
-      // Golpe: la barrera se parte y cae; la cámara retrocede con el impacto.
-      this.host.smashCover();
-      this.track(scene.tweens.add({ targets: brute, y: to.y + 40, duration: 260, yoyo: true, ease: 'Quad.Out' }));
-      this.host.subtitle('¡La ha partido! ¡Corre!', 1800);
-    }, 0);
-    this.at(COLOSSUS_BEATS.shove + 700, () => brute.setTexture('v08-brute-idle').setOrigin(fr.poses.idle.foot, 1), 0);
-    this.at(COLOSSUS_BEATS.end, () => next(), 0);
   }
 
   // ---------- Infraestructura ----------

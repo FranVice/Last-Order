@@ -37,15 +37,6 @@ test('Coloso: hay jefe en la barrera (oleada 7), en el murete (13) y en el almac
   assert.deepEqual(eliteStages.map((s) => s.id), ['container', 'wall', 'warehouse']);
 });
 
-test('Coloso: sin la corrección su cabeza se salía del encuadre en el murete (la causa real)', () => {
-  const wall = STAGES.find((s) => s.id === 'wall')!;
-  setView(wall.view);
-  setCameraX(0);
-  const sp = wall.waves[2].spawns.find((s) => s.elite)!;
-  const lane = Math.max(-1, Math.min(1, sp.lane * wall.path!.spread + wall.path!.shift));
-  assert.ok(headX(2.5, lane, 'idle', false) > W, 'antes de la corrección la cabeza quedaba fuera a 2,5 m');
-});
-
 test('Coloso: en todo su avance (y en cada pose) la cabeza queda dentro del encuadre', () => {
   for (const st of eliteStages) {
     setView(st.view);

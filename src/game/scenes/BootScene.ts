@@ -30,6 +30,9 @@ export class BootScene extends Phaser.Scene {
     this.load.image('v09-car-red-occ', 'v09/car-red-occ.png');
     this.load.image('v09-barrier-cover', 'v09/barrier-cover.png');
     this.load.image('v09-barrier-indoor-cover', 'v09/barrier-indoor-cover.png');
+    // 0.11.1 · Fondos nuevos de la carretera: servicio, curva, explanada y muelle (mismo fondo ×1,5).
+    for (const k of ['road-01', 'road-02', 'road-03', 'road-03-near']) this.load.image(`v111-${k}`, `v111/${k}.jpg`);
+    this.load.image('v111-road-01-car-occ', 'v111/road-01-car-occ.png');
     this.load.image('infected-crow', 'infected-crow.png');
     this.load.image('v08-shop', 'v08/scenes/shop.jpg');
     this.load.image('v08-warehouse', 'v08/scenes/warehouse.jpg');

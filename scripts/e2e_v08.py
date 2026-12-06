@@ -118,7 +118,7 @@ def sec_start(b):
     s = st(page)
     check('inicio: entra en el coche abandonado, oleada 1/29, un infectado al fondo', s['stage'] == 'car' and s['globalWave'] == 1 and s['totalGlobalWaves'] == 29 and s['alive'] == 1, s)
     check('inicio: sin arma en pantalla ni mirilla', s['weaponView'] is None and s['crosshair'] is False)
-    check('inicio: el coche abandonado del fondo es un obstáculo con su recorte (0.9.2)', s['occluder'] and s['occluder']['key'] == 'v09-car-red-occ', s['occluder'])
+    check('inicio: el coche abandonado del fondo es un obstáculo con su recorte (0.9.2)', s['occluder'] and s['occluder']['key'] == 'v111-road-01-car-occ', s['occluder'])
     hud = page.evaluate('() => document.querySelector(".hud-stage")?.textContent || ""')
     check('inicio: el HUD muestra la oleada de la fase', 'oleada 1/29' in hud, hud)
     page.screenshot(path=f'{SHOTS}/01_coche.png')
@@ -166,7 +166,7 @@ def sec_shoot(b):
     click_canvas(page, 640, 780)
     page.wait_for_timeout(320)
     s3 = st(page)
-    check('disparo: un toque en el asfalto no acierta a nadie (sin autoapuntado)', s3['shots'] == s2['shots'] + 1 and s3['hits'] == s2['hits'], (s2['hits'], s3['hits']))
+    check('disparo: un toque en el asfalto no acierta a nadie (sin autoapuntado)', s3['shots'] == s2['shots'] + 1 and s3['hits'] == s2['hits'], (s2['shots'], s3['shots'], s2['hits'], s3['hits'], s2['mag'], s3['mag'], s3['reloading']))
     # Recarga manual.
     page.evaluate('window.__lastOrder.ammo(1, 20)')
     page.keyboard.press('r')

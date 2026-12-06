@@ -123,6 +123,9 @@ export class Infected {
   blocks = 0;
   /** Manada a la que pertenece (lobos), 0 si va solo. */
   pack = 0;
+  /** 0.11.1 · furia del coloso: calma → aviso (ruge) → rápido. */
+  rage: 'calm' | 'tell' | 'fast' = 'calm';
+  private rageUntil = 0;
   /** Momento de la aparición (para el fundido de entrada). */
   private bornAt: number | null = null;
   /** Aturdido tras estrellarse contra la cobertura hasta este instante. */
@@ -233,13 +236,28 @@ export class Infected {
     this.phase += dtMs * 0.001 * (this.kind === 'runner' || this.kind === 'wolf' ? 9 : this.kind === 'worker' || this.kind === 'clerk' ? 5.4 : this.kind === 'brute' ? 3.4 : this.kind === 'elder' ? 3.0 : 4.6);
     const atk = this.kind === 'wolf' ? WO.attackDistance : GAME_CONFIG.spawn.attackDistance;
 
+    if (this.kind === 'brute' && this.bornAt !== null) {
+      const RG = GAME_CONFIG.colossus;
+      if (this.rage === 'calm' && now - this.bornAt >= RG.rageAfterMs) {
+        this.rage = 'tell';
+        this.rageUntil = now + RG.rageTellMs;
+        step.rage = true;
+      } else if (this.rage === 'tell' && now >= this.rageUntil) {
+        this.rage = 'fast';
+      }
+    }
+    const pace = this.rage === 'fast' ? GAME_CONFIG.colossus.rageSpeedMult : 1;
+
     if (this.state === 'walking') {
-      if (now < this.retreatUntil) {
+      if (this.rage === 'tell') {
+        // Se planta a rugir: el aviso de que viene más rápido.
+      } else if (now < this.retreatUntil) {
         // Infectado mayor: retrocede tambaleándose y vuelve a presionar.
         this.distance = Math.min(Infected.fogFar, this.distance + (EL.retreatSpeed * dtMs) / 1000);
       } else if (now >= this.staggerUntil) {
-        this.distance -= (this.speed * dtMs) / 1000;
-        this.walkT += dtMs;
+        // La animación de paso acelera a la par que el avance (los pies no patinan).
+        this.distance -= (this.speed * pace * dtMs) / 1000;
+        this.walkT += dtMs * pace;
       }
       if ((this.kind === 'thrower' || this.kind === 'spitter' || this.kind === 'hunter') && this.distance <= this.holdDistance && !ctx.hidden?.(this.target(), this.distance)) {
         // El lanzador se planta a media distancia y lanza desde ahí, nunca tapado por la cobertura.
@@ -491,7 +509,7 @@ export class Infected {
       if (a.leap && prep !== null && prep >= (a.leapAt ?? 1)) return a.leap;
       return a.ready;
     }
-    if (now < this.staggerUntil || now < this.retreatUntil) return a.ready;
+    if (now < this.staggerUntil || now < this.retreatUntil || this.rage === 'tell') return a.ready;
     return walkPose(a, this.walkT);
   }
 
@@ -550,7 +568,9 @@ export class Infected {
     const px = keepHeadInView(p.x, headOffset);
     // Salto: arco por encima del suelo.
     const lift = leapK > 0 ? Math.sin(leapK * Math.PI * 0.9) * h * 0.45 : 0;
-    s.setPosition(px + this.recoil * h * 0.04 * (this.lane >= 0 ? 1 : -1), p.y - bob - lift);
+    // Rugido de furia: temblor corto de todo el cuerpo.
+    const shake = this.rage === 'tell' ? Math.sin(now / 18) * h * 0.012 : 0;
+    s.setPosition(px + shake + this.recoil * h * 0.04 * (this.lane >= 0 ? 1 : -1), p.y - bob - lift);
     // Anticipación: se echa atrás; impacto procedural del lanzador: sacudida.
     s.setAngle((this.kind === 'wolf' ? 0 : (prep ?? 0) * -4) + this.recoil * 7 + (now < this.retreatUntil ? -6 : 0));
     s.setDepth(1000 - this.distance * 10);
@@ -616,6 +636,12 @@ export class Infected {
         const k = 0.5 + 0.5 * Math.sin(now / (90 - prep * 50));
         g = Phaser.Math.Linear(g, 120, 0.5 * k * (0.4 + prep));
         b = Phaser.Math.Linear(b, 110, 0.5 * k * (0.4 + prep));
+      }
+      if (this.rage !== 'calm') {
+        // Furia: rojo que late mientras ruge; después queda encendido mientras corre.
+        const k = this.rage === 'tell' ? 0.5 + 0.5 * Math.sin(now / 45) : 0.45;
+        g = Phaser.Math.Linear(g, 95, k);
+        b = Phaser.Math.Linear(b, 85, k);
       }
       if (now < this.markUntil) {
         // Acaba de golpear: se marca en rojo intenso (queda claro quién ha sido).
