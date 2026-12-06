@@ -25,9 +25,9 @@ export interface EnemyStep {
   /** Empieza a preparar una embestida (aviso visible). */
   prep?: boolean;
   /** Empieza a preparar un ataque a distancia o un salto (aviso). */
-  windup?: 'rock' | 'spit' | 'lob' | 'leap' | 'charge';
+  windup?: 'rock' | 'spit' | 'lob' | 'shot' | 'leap' | 'charge';
   /** Suelta un objeto desde esta posición. */
-  release?: { x: number; y: number; distance: number; lane: number; kind: 'rock' | 'spit' | 'lob' };
+  release?: { x: number; y: number; distance: number; lane: number; kind: 'rock' | 'spit' | 'lob' | 'shot'; miss?: boolean };
   /** El ataque se estrelló contra la cobertura. */
   blocked?: boolean;
   /** Empieza el salto / la carrera (sonido). */

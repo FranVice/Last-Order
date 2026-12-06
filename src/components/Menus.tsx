@@ -42,11 +42,11 @@ export function TitleScreen(props: {
   return (
     <section className="menu title-screen" aria-label="Inicio">
       <div>
-        <p className="kicker">Misión 1 · Fase 1 · La carretera</p>
+        <p className="kicker">Misión 1 · De la carretera al pueblo</p>
         <h1 className="logo">
           Last <span>Order</span>
         </h1>
-        <p className="version-tag">v0.10 · Fase 1 · El Encargado</p>
+        <p className="version-tag">v0.11 · Fase 2 · Camino forestal</p>
       </div>
       <div className="menu-actions">
         <p className="hint">

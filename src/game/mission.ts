@@ -12,11 +12,12 @@
  */
 import type { InfectedKind } from './config.ts';
 import { FIRST_INFECTED, ROUTE } from './data/route.ts';
+import { FOREST, type ForestStageId } from './data/forest.ts';
 import { LEGACY_STAGES } from './data/legacyStages.ts';
 import type { ViewOverride } from './systems/perspective.ts';
 
-/** Puntos activos de la 0.8. */
-export type RouteStageId = 'car' | 'container' | 'van' | 'wall' | 'warehouse';
+/** Puntos activos: Fase 1 (carretera y almacén) y Fase 2 (camino forestal, 0.11). */
+export type RouteStageId = 'car' | 'container' | 'van' | 'wall' | 'warehouse' | ForestStageId;
 /** Escenas de la 0.7, archivadas (se conservan para reutilizarlas). */
 export type LegacyStageId = 'road' | 'salon' | 'bedroom' | 'patio';
 export type StageId = RouteStageId | LegacyStageId;
@@ -32,6 +33,8 @@ export interface MissionSpawn {
   distance?: number;
   /** Jefe final de la fase (Coloso): mucha más vida, barra de jefe y presentación propia. */
   elite?: boolean;
+  /** Manada (lobos): los miembros de una misma manada entran juntos aunque haya muchos vivos. */
+  pack?: number;
 }
 
 export interface MissionWave {
@@ -52,6 +55,8 @@ export interface MissionWave {
 
 export interface StageDef {
   id: StageId;
+  /** Fase de la misión (1 por defecto; 2 = camino forestal: tienda de nivel 2). */
+  phase?: 1 | 2;
   title: string;
   /** Texto de la tarjeta de transición al entrar. */
   intro: string;
@@ -95,17 +100,18 @@ export interface StageDef {
 
 export { FIRST_INFECTED };
 
-/** Flujo activo: los cinco puntos de la Fase 1 (cuatro en la carretera y el almacén). */
-export const STAGES: StageDef[] = ROUTE;
+/** Flujo activo: Fase 1 (cuatro puntos en la carretera y el almacén) y Fase 2 (seis en el bosque). */
+export const STAGES: StageDef[] = [...ROUTE, ...FOREST];
+export { FOREST };
 /** Escenas archivadas de la 0.7 (no se usan en el flujo activo). */
 export { LEGACY_STAGES };
 
 export const MISSION = {
   id: 'm1',
-  title: 'Misión 1 · Fase 1 · De la carretera al almacén',
-  completeText: 'El almacén queda en silencio. Entre las vigas ya no grazna nada. Con el fusil al hombro, la radio vuelve a sonar entre la estática: hay que seguir hacia el bosque.',
-  /** Destino de la fase (siguiente bloque de la ruta: bosque → pueblo → autopista → ciudad). */
-  next: 'Bosque',
+  title: 'Misión 1 · Fases 1 y 2 · De la carretera a la entrada del pueblo',
+  completeText: 'El oso queda tendido en el barro, a las puertas del pueblo. Sobre los tejados ya no graznan los cuervos. Bajo la farola empieza el adoquín: la radio pide seguir hacia la plaza.',
+  /** Destino siguiente de la ruta (almacén → bosque → pueblo → autopista → ciudad). */
+  next: 'Pueblo',
 } as const;
 
 export function isRouteStage(id: unknown): id is RouteStageId {

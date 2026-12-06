@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import type { Emitter, GameEvents } from '../bridge';
 import { FOREMAN_FRAMES } from '../data/foremanFrames';
 import { ENEMY_FRAMES } from '../data/enemyFrames';
+import { FOREST_FRAMES } from '../data/forestFrames';
 
 const V08_POSES = Object.fromEntries(Object.entries(ENEMY_FRAMES).map(([k, v]) => [k, Object.keys(v.poses)]));
 
@@ -42,6 +43,14 @@ export class BootScene extends Phaser.Scene {
       for (const pose of Object.keys(f.poses)) this.load.image(`v10-${kind}-${pose}`, `v10/${kind}-${pose}.png`);
     }
     for (const k of ['foreman-crate', 'tool-wrench', 'tool-hammer', 'tool-socket']) this.load.image(`v10-${k}`, `v10/${k}.png`);
+    // 0.11 · camino forestal: seis fondos, el talud de la cuneta y lobo, oso y cazador por poses.
+    for (let i = 1; i <= 6; i++) {
+      this.load.image(`v11-forest-0${i}`, `v11/forest-0${i}.jpg`);
+      if (i > 1) this.load.image(`v11-forest-0${i}-cover`, `v11/forest-0${i}-cover.png`);
+    }
+    for (const [kind, f] of Object.entries(FOREST_FRAMES)) {
+      for (const pose of Object.keys(f.poses)) this.load.image(`v11-${kind}-${pose}`, `v11/${kind}-${pose}.png`);
+    }
     // Respaldo de la 0.7: figuras fijas (si faltara una pose) y el arma del fusil para recogerlo.
     this.load.image('fog', 'fog.png');
     this.load.image('infected-walker', 'infected-walker.png');
@@ -89,6 +98,11 @@ export class BootScene extends Phaser.Scene {
     g.fillStyle(0xb7f158, 0.85).fillEllipse(20, 18, 23, 15);
     g.fillStyle(0xd5ff81, 0.65).fillCircle(29, 18, 5).fillCircle(12, 23, 4);
     g.generateTexture('acid', 48, 46);
+    g.clear();
+    // Trazo del disparo del cazador (perdigón incandescente, alargado).
+    g.fillStyle(0xffe0a0, 0.35).fillEllipse(24, 6, 48, 12);
+    g.fillStyle(0xfff4d8, 1).fillEllipse(24, 6, 30, 5);
+    g.generateTexture('tracer', 48, 12);
     g.clear();
     g.destroy();
 

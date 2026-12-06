@@ -9,7 +9,7 @@
  * de retirar al enemigo). Sin dependencias de motor.
  */
 
-export type AnimKind = 'walker' | 'runner' | 'brute' | 'thrower' | 'worker' | 'clerk';
+export type AnimKind = 'walker' | 'runner' | 'brute' | 'thrower' | 'worker' | 'clerk' | 'wolf' | 'hunter';
 
 export interface AnimDef {
   /** Ciclo de avance: poses en orden y duración de un ciclo completo (ms). */
@@ -35,6 +35,9 @@ export interface AnimDef {
   /** Lanzador: tras soltar el objeto, pose de lanzamiento (ms) y recogida del siguiente (ms). */
   throwMs?: number;
   pickupMs?: number;
+  /** Lobo: pose del salto en el tramo final de la embestida (desde `leapAt` de la preparación). */
+  leap?: string;
+  leapAt?: number;
 }
 
 /** Empleados zombi del almacén (0.10): dos pasos alternos, embestida y caída (sin pose de impacto). */
@@ -111,6 +114,41 @@ export const ANIMS: Record<AnimKind, AnimDef> = {
   // Empleados del almacén (0.10).
   worker: STAFF,
   clerk: STAFF,
+  // 0.11 · lobo: alterna las dos zancadas; embestida = preparación (agazapado) → salto → aterrizaje.
+  // El daño entra al aterrizar (pose de contacto), una sola vez.
+  wolf: {
+    walk: { poses: ['run1', 'run2'], cycleMs: 380 },
+    ready: 'prep',
+    attack: 'land',
+    attackMs: 260,
+    hit: null,
+    hitMs: 160,
+    fall: 'fall',
+    fallHoldMs: 1100,
+    fadeMs: 450,
+    blendMs: 60,
+    leap: 'jump',
+    leapAt: 0.55,
+  },
+  // 0.11 · cazador: paso y espera al avanzar; se planta, alza el arma (aviso), dispara
+  // (fogonazo: el disparo sale en esta pose) y se recupera.
+  hunter: {
+    walk: { poses: ['step', 'wait'], cycleMs: 1300 },
+    ready: 'wait',
+    attack: 'raise',
+    attackMs: 300,
+    hit: null,
+    hitMs: 180,
+    fall: 'fall',
+    fallHoldMs: 1200,
+    fadeMs: 450,
+    blendMs: 90,
+    pickup: 'recover',
+    windup: 'raise',
+    throw: 'fire',
+    throwMs: 220,
+    pickupMs: 650,
+  },
 };
 
 
@@ -123,5 +161,6 @@ export function walkPose(def: AnimDef, t: number): string {
 
 /** Clave de textura de una pose. */
 export function poseKey(kind: AnimKind, pose: string): string {
-  return `${kind === 'worker' || kind === 'clerk' ? 'v10' : 'v08'}-${kind}-${pose}`;
+  const v = kind === 'worker' || kind === 'clerk' ? 'v10' : kind === 'wolf' || kind === 'hunter' ? 'v11' : 'v08';
+  return `${v}-${kind}-${pose}`;
 }

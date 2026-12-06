@@ -116,11 +116,11 @@ def sec_start(b):
     boot(page)
     start_skip(page)
     s = st(page)
-    check('inicio: entra en el coche abandonado, oleada 1/17, un infectado al fondo', s['stage'] == 'car' and s['globalWave'] == 1 and s['totalGlobalWaves'] == 17 and s['alive'] == 1, s)
+    check('inicio: entra en el coche abandonado, oleada 1/29, un infectado al fondo', s['stage'] == 'car' and s['globalWave'] == 1 and s['totalGlobalWaves'] == 29 and s['alive'] == 1, s)
     check('inicio: sin arma en pantalla ni mirilla', s['weaponView'] is None and s['crosshair'] is False)
     check('inicio: el coche abandonado del fondo es un obstáculo con su recorte (0.9.2)', s['occluder'] and s['occluder']['key'] == 'v09-car-red-occ', s['occluder'])
     hud = page.evaluate('() => document.querySelector(".hud-stage")?.textContent || ""')
-    check('inicio: el HUD muestra la oleada de la fase', 'oleada 1/17' in hud, hud)
+    check('inicio: el HUD muestra la oleada de la fase', 'oleada 1/29' in hud, hud)
     page.screenshot(path=f'{SHOTS}/01_coche.png')
     check('inicio: sin errores de consola', not page.errors, page.errors[:5])
     ctx.close()
@@ -489,6 +489,9 @@ def sec_run(b):
         if page.query_selector('.menu.over'):
             break
         s = st(page)
+        # 0.11: tras T06 se entra al camino forestal (su recorrido lo prueba e2e_v11).
+        if s['stage'] == 'trail' and not s['cinematic']:
+            break
         if s['stage'] not in stages:
             stages.append(s['stage'])
         if s['phase'] == 'spawning':
@@ -508,12 +511,11 @@ def sec_run(b):
             page.wait_for_timeout(100)
     s = st(page) or {}
     check('almacén: oleadas 14–17 jugadas (la 17, El Encargado)', {14, 15, 16, 17} <= waves, sorted(waves))
-    check('almacén: entra por T05 y la fase se cierra con T06', sequences[-2:] == ['T05', 'T06'], sequences)
+    check('almacén: entra por T05 y sale por T06 al bosque', sequences[-2:] == ['T05', 'T06'] and s.get('stage') == 'trail', (sequences, s.get('stage')))
     crow_kills = (s.get('killsByKind') or {}).get('crow', 0)
     check('almacén: aparecen cuervos (vistos o abatidos)', crows_seen >= 1 or crow_kills >= 1, (crows_seen, s.get('killsByKind')))
-    ok = wait_for(page, '!!document.querySelector(".menu.over.won")', 10)
-    page.screenshot(path=f'{SHOTS}/10_fase_completada.png')
-    check('final: tras el almacén, resumen de fase completada', ok)
+    page.screenshot(path=f'{SHOTS}/10_camino_forestal.png')
+    check('final: tras el almacén, Fase 2 · camino forestal (sin resumen todavía)', not page.query_selector('.menu.over') and s.get('globalWave') == 18, s.get('globalWave'))
     check('recorrido: sin errores de consola', not page.errors, page.errors[:5])
     ctx.close()
 

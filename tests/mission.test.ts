@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { GAME_CONFIG } from '../src/game/config.ts';
 import { project, setView, setCameraX, parallaxFactor, avoidLateral, blockerWeight } from '../src/game/systems/perspective.ts';
 import { readFileSync } from 'node:fs';
-import { STAGES, LEGACY_STAGES, FIRST_INFECTED, BOSS_WAVE, TOTAL_WAVES, getStage, globalWave, nextStage } from '../src/game/mission.ts';
+import { STAGES as ALL_STAGES, LEGACY_STAGES, FIRST_INFECTED, BOSS_WAVE, TOTAL_WAVES, getStage, globalWave, nextStage } from '../src/game/mission.ts';
 import { SEQUENCES, COLOSSUS_BEATS, sequenceFrom, sequenceMs } from '../src/game/data/sequences.ts';
 import { ANIMS, walkPose } from '../src/game/data/animations.ts';
 import { FOREMAN_FRAMES } from '../src/game/data/foremanFrames.ts';
 import { ENEMY_FRAMES } from '../src/game/data/enemyFrames.ts';
+import { FOREST_FRAMES } from '../src/game/data/forestFrames.ts';
 import { beginGesture, moveGesture, tickGesture, endGesture } from '../src/game/systems/gesture.ts';
 import { createDirector, requestTurn, releaseTurn, meleeAllowed, noteMelee } from '../src/game/systems/director.ts';
 import { emptySave, loadSave, saveCheckpoint, clearCheckpoint, unlockRifle, recordCompletion, SAVE_KEY, LEGACY_SAVE_KEY, type StorageLike, type Checkpoint } from '../src/game/systems/save.ts';
@@ -15,13 +16,17 @@ import { createRewardTrack, offer, claim, stepBalloon, pendingRetry } from '../s
 import { createArsenal, snapshotArsenal } from '../src/game/systems/weapons.ts';
 
 const G = GAME_CONFIG.gesture;
+/** Fase 1 (carretera y almacén): las pruebas de la 0.8–0.10 siguen valiendo sobre estos puntos. */
+const STAGES = ALL_STAGES.filter((s) => s.phase !== 2);
 
 test('fase 1: cinco puntos en orden coche → barrera → furgón → murete → almacén; El Encargado cierra el almacén', () => {
   assert.deepEqual(STAGES.map((s) => s.id), ['car', 'container', 'van', 'wall', 'warehouse']);
   assert.equal(nextStage('car')?.id, 'container');
   assert.equal(nextStage('wall')?.id, 'warehouse');
-  assert.equal(nextStage('warehouse'), null);
-  assert.equal(TOTAL_WAVES, 17);
+  // 0.11: el almacén ya no cierra el flujo, da paso al bosque (Fase 2, 12 oleadas más).
+  assert.equal(nextStage('warehouse')?.id, 'trail');
+  assert.equal(nextStage('village'), null);
+  assert.equal(TOTAL_WAVES, 17 + 12);
   assert.deepEqual(STAGES.map((s) => s.waves.length), [4, 3, 3, 3, 4]);
   // 0.10: el único jefe es El Encargado, en la última oleada del almacén (punto de control antes).
   assert.equal(BOSS_WAVE, 16);
@@ -53,7 +58,11 @@ test('0.9.1: «Entrar en el almacén» (T05) lleva del umbral al almacén y T06 
   assert.equal(SEQUENCES.T05.manual, true);
   assert.equal(SEQUENCES.T05.to, 'warehouse');
   assert.equal(sequenceFrom('warehouse')?.id, 'T06');
-  assert.equal(SEQUENCES.T06.end, true);
+  // 0.11: T06 sale por la puerta trasera hacia el camino forestal; T12 cierra el recorrido.
+  assert.equal(SEQUENCES.T06.to, 'trail');
+  assert.ok(!SEQUENCES.T06.end);
+  assert.equal(sequenceFrom('village')?.id, 'T12');
+  assert.equal(SEQUENCES.T12.end, true);
   const last = SEQUENCES.T05.shots[SEQUENCES.T05.shots.length - 1];
   const wh = getStage('warehouse');
   assert.equal(last.zoom[1], wh.bgScale, 'el plano de llegada termina en el encuadre de juego (sin salto)');
@@ -184,7 +193,7 @@ test('secuencias: T01–T03 enlazan los puntos, T02 con el Coloso, T04 termina l
 
 test('animación: poses de cada tipo con cajas dentro del lienzo y cabeza encima del cuerpo', () => {
   for (const [kind, def] of Object.entries(ANIMS)) {
-    const fr = { ...ENEMY_FRAMES, ...FOREMAN_FRAMES }[kind as 'walker'];
+    const fr = { ...ENEMY_FRAMES, ...FOREMAN_FRAMES, ...FOREST_FRAMES }[kind as 'walker'];
     const needed = [...def.walk.poses, def.ready, def.attack, def.fall, def.hit, def.pickup, def.windup, def.throw].filter(Boolean) as string[];
     for (const pose of needed) assert.ok(pose in fr.poses, `${kind}: falta ${pose}`);
     for (const [pose, f] of Object.entries(fr.poses)) {
@@ -192,10 +201,11 @@ test('animación: poses de cada tipo con cajas dentro del lienzo y cabeza encima
         assert.ok(b[0] >= 0 && b[1] >= 0 && b[0] + b[2] <= 1.001 && b[1] + b[3] <= 1.001, `${kind}/${pose}: caja fuera`);
         assert.ok(b[2] > 0.02 && b[3] > 0.02, `${kind}/${pose}: caja vacía`);
       }
-      if (pose !== 'fall') assert.ok(f.head[1] < f.body[1] + 0.05, `${kind}/${pose}: la cabeza está arriba`);
+      // Los cuadrúpedos llevan la cabeza delante, no encima.
+      if (pose !== 'fall' && kind !== 'wolf') assert.ok(f.head[1] < f.body[1] + 0.05, `${kind}/${pose}: la cabeza está arriba`);
       assert.ok(f.foot > 0.15 && f.foot < 0.85, `${kind}/${pose}: anclaje de pies`);
     }
-    assert.equal(def.hit === null, ['thrower', 'worker', 'clerk'].includes(kind), 'solo el lanzador y los empleados usan reacción procedural');
+    assert.equal(def.hit === null, ['thrower', 'worker', 'clerk', 'wolf', 'hunter'].includes(kind), 'reacción procedural: lanzador, empleados y bosque');
   }
   // Ciclo de avance por tiempo: igual a cualquier ritmo de fotogramas.
   const w = ANIMS.walker;

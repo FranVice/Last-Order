@@ -271,7 +271,7 @@ with sync_playwright() as p:
         H['wait_game'](page, 100)
     f = fm()
     s = st(page)
-    check('aparece El Encargado tras su cajón, oleada 17/17', f is not None and s['globalWave'] == 17, (f and f['phase'], s['globalWave']))
+    check('aparece El Encargado tras su cajón, oleada 17/29', f is not None and s['globalWave'] == 17 and s['totalGlobalWaves'] == 29, (f and f['phase'], s['globalWave']))
     hud = page.locator('body').inner_text()
     check('barra de jefe con su nombre', 'EL ENCARGADO' in hud.upper(), hud[:200])
     page.screenshot(path='shots/v10_encargado.png')
@@ -364,12 +364,12 @@ with sync_playwright() as p:
     check('derrotado: cae de rodillas, sin empleados ni herramientas', s['killsByKind'].get('foreman') == 1 and not left and len(page.evaluate('window.__lastOrder.projectiles()')['projectiles']) == 0, (s['killsByKind'], len(left)))
     seqs = set()
     end = _t.time() + 25
-    while _t.time() < end and not page.query_selector('.menu.over.won'):
+    while _t.time() < end and not (st(page)['stage'] == 'trail' and not st(page)['cinematic']):
         c = st(page)['cinematic']
         if c:
             seqs.add(c['id'])
         H['wait_game'](page, 150)
-    check('tras la derrota, la secuencia de salida (T06) y el resumen de fase', 'T06' in seqs and page.query_selector('.menu.over.won') is not None, seqs)
+    check('tras la derrota, la secuencia de salida (T06) lleva al camino forestal', 'T06' in seqs and st(page)['stage'] == 'trail' and not page.query_selector('.menu.over'), (seqs, st(page)['stage']))
     check('sin errores (El Encargado)', not page.errors, page.errors[:3])
     ctx.close()
 

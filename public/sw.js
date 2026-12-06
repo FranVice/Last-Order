@@ -1,7 +1,7 @@
 /* Service worker de Last Order: juego disponible sin conexión tras la primera visita.
  * - Recursos estáticos con huella (/_next/static, /assets, /icons): primero caché.
  * - Navegación: primero red; si no hay conexión, la última página guardada. */
-const VERSION = 'lo-v0.10.0';
+const VERSION = 'lo-v0.11.0';
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 // Lo que carga el juego en la 0.8 (Fase 1). Al cambiar VERSION se borran las cachés anteriores.
@@ -31,6 +31,12 @@ const PRECACHE = [
   ...['alert', 'prep', 'release', 'follow', 'crouch', 'peek', 'rise', 'hit', 'kneel'].map((p) => `/assets/v10/foreman-${p}.png`),
   ...['worker', 'clerk'].flatMap((k) => ['idle', 'stepL', 'stepR', 'attack', 'fall'].map((p) => `/assets/v10/${k}-${p}.png`)),
   ...['foreman-crate', 'tool-wrench', 'tool-hammer', 'tool-socket'].map((k) => `/assets/v10/${k}.png`),
+  // 0.11 · camino forestal.
+  ...[1, 2, 3, 4, 5, 6].map((i) => `/assets/v11/forest-0${i}.jpg`),
+  ...[2, 3, 4, 5, 6].map((i) => `/assets/v11/forest-0${i}-cover.png`),
+  ...['idle', 'run1', 'run2', 'prep', 'jump', 'land', 'fall'].map((p) => `/assets/v11/wolf-${p}.png`),
+  ...['idle', 'approach', 'raise', 'swipe', 'support', 'retreat', 'fall'].map((p) => `/assets/v11/bear-${p}.png`),
+  ...['idle', 'wait', 'raise', 'fire', 'recover', 'step', 'fall'].map((p) => `/assets/v11/hunter-${p}.png`),
   ...Object.entries(POSES).flatMap(([k, ps]) => ps.map((p) => `/assets/v08/enemies/${k}-${p}.png`)),
   '/assets/v08/enemies/brick.png',
   '/assets/lunge-prep.jpg',

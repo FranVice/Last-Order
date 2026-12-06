@@ -4,7 +4,7 @@
  * Este módulo no depende de Phaser (lo usan también las pruebas).
  */
 
-export type InfectedKind = 'walker' | 'runner' | 'brute' | 'thrower' | 'spitter' | 'crow' | 'elder' | 'leaper' | 'sleeper' | 'boss' | 'worker' | 'clerk' | 'foreman';
+export type InfectedKind = 'walker' | 'runner' | 'brute' | 'thrower' | 'spitter' | 'crow' | 'elder' | 'leaper' | 'sleeper' | 'boss' | 'worker' | 'clerk' | 'foreman' | 'wolf' | 'hunter' | 'bear';
 
 export interface InfectedStats {
   /** Puntos de vida (un disparo al cuerpo quita 1). */
@@ -395,6 +395,77 @@ export const GAME_CONFIG = {
     crateH: 1.05,
   },
 
+  /**
+   * 0.11 · camino forestal. Lobos en manada (≥ 3), zombi cazador con fallo deliberado y el
+   * oso infectado, solo en la entrada del pueblo.
+   */
+  wolf: {
+    /** Tramo final de la embestida: a partir de esta fracción de la preparación, salto. */
+    leapAt: 0.55,
+    /** Pose de aterrizaje (contacto: el daño entra aquí, una vez). */
+    landMs: 260,
+    /** Mínimo de lobos por manada. */
+    packMin: 3,
+    /** Se agazapa y salta desde aquí (m): de más lejos que un infectado (se le ve venir). */
+    attackDistance: 3.2,
+    /** Hasta dónde llega el salto (m, solo visual): se echa encima de la cámara. */
+    leapTo: 1.7,
+  },
+  hunter: {
+    /** Distancia a la que se planta (m). */
+    holdMin: 11,
+    holdMax: 15,
+    /** Arma alzada (aviso) antes del disparo (ms). */
+    aimMs: 1050,
+    /** Pose de disparo (fogonazo) y de recuperación (ms). */
+    fireMs: 220,
+    recoverMs: 650,
+    /** Pausa entre disparos (ms). */
+    cooldownMs: 2300,
+    /** Vuelo del perdigón hasta el jugador (ms) y daño si no te cubres. */
+    flightMs: 360,
+    damage: 15,
+    /** Un fallo deliberado por cada bloque de tantos disparos. */
+    block: 3,
+  },
+  bear: {
+    name: 'El Oso',
+    /**
+     * Vida: calibrada con el daño real de las armas (pistola 1 cuerpo / 3 cabeza, fusil ráfaga
+     * de 3 × 1,3–3,4, escopeta 8 perdigones de cerca). Con la pistola son ~60 impactos y con
+     * el fusil ~15 ráfagas: varios ciclos de aproximación y retirada.
+     */
+    hp: 110,
+    /** Fracción del daño de la escopeta (los perdigones apenas atraviesan el pelaje). */
+    shotgunFactor: 0.45,
+    /** Daño a la cabeza (el cráneo es duro). */
+    headFactor: 0.8,
+    /** Aparece al fondo (m) y golpea desde aquí. */
+    enterDistance: 17,
+    swipeDistance: 2.6,
+    /** Velocidad de aproximación y de retirada (m/s). */
+    approachSpeed: 2.6,
+    retreatSpeed: 3.2,
+    /** Hasta dónde se retira (m). */
+    retreatTo: 15,
+    introMs: 1500,
+    /** Pata alzada (aviso) antes del zarpazo (ms) y con poca vida. */
+    raiseMs: 1150,
+    raiseEnragedMs: 900,
+    swipeMs: 360,
+    /** Apoyo tras el zarpazo (ms): ventana para castigarle de cerca. */
+    supportMs: 1100,
+    /** Zarpazos por acercamiento antes de retirarse. */
+    swipesPerVisit: 1,
+    /** Fracción de la vida máxima del jugador que quita cada zarpazo conectado. */
+    swipeFraction: 0.5,
+    enrageAt: 0.4,
+    /** Cuervos por bandada al retirarse (y el máximo de cuervos a la vez). */
+    flock: 3,
+    maxCrows: 4,
+    hitMs: 160,
+  },
+
   /** Coloso final de la fase (oleada 13): jefe con barra, mucha más vida que un coloso normal. */
   colossus: {
     name: 'El Coloso',
@@ -433,6 +504,10 @@ export const GAME_CONFIG = {
     worker: { hp: 3, speed: 1.9, damage: 14, prepMs: 800, attackEvery: 1.4, knockback: 0.55, sway: 0.05, height: 1.02, score: 120 },
     clerk: { hp: 3, speed: 2.1, damage: 12, prepMs: 750, attackEvery: 1.3, knockback: 0.6, sway: 0.06, height: 0.97, score: 120 },
     foreman: { hp: 42, speed: 0, damage: 0, prepMs: 850, attackEvery: 0, knockback: 0, sway: 0, height: 1.1, score: 2500 },
+    // 0.11 · bosque: lobo (rápido, embestida muy veloz), cazador (dispara) y el oso (jefe).
+    wolf: { hp: 2.5, speed: 6.2, damage: 12, prepMs: 520, attackEvery: 1.2, knockback: 0.55, sway: 0.12, height: 0.5, score: 140 },
+    hunter: { hp: 4, speed: 1.4, damage: 12, prepMs: 800, attackEvery: 1.4, knockback: 0.35, sway: 0.03, height: 1.0, score: 200 },
+    bear: { hp: 110, speed: 2.6, damage: 50, prepMs: 1150, attackEvery: 0, knockback: 0, sway: 0, height: 1.0, score: 4000 },
   } satisfies Record<InfectedKind, InfectedStats>,
 } as const;
 

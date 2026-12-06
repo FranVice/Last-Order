@@ -1,3 +1,4 @@
+import type { SequenceId } from './data/sequences';
 import * as Phaser from 'phaser';
 import { GAME_CONFIG, type InfectedKind } from './config';
 import { Emitter, type GameController, type GameEvents } from './bridge';
@@ -174,7 +175,7 @@ export function createGame(parent: HTMLElement): GameController {
       holdWaves: (hold = true) => play()?.debugHoldWaves(hold),
       ammo: (mag: number, reserve: number) => play()?.debugAmmo(mag, reserve),
       stage: (id: StageId, wave = 0) => play()?.debugStage(id, wave),
-      sequence: (id: 'T01' | 'T02' | 'T03' | 'T04') => play()?.debugSequence(id),
+      sequence: (id: SequenceId) => play()?.debugSequence(id),
       skip: () => play()?.skipCinematic(),
       hp: (n: number) => play()?.debugHp(n),
       bossHp: (n: number) => play()?.debugBossHp(n),

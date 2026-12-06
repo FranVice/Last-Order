@@ -82,10 +82,12 @@ import {
 import { BOSS_WAVE, MISSION, STAGES, TOTAL_WAVES, getStage, globalWave, isRouteStage, nextStage, stageIndex, type MissionSpawn, type StageDef, type StageId } from '../mission';
 import { SEQUENCES, sequenceFrom, type SequenceDef, type SequenceId } from '../data/sequences';
 import { SequencePlayer } from './SequencePlayer';
+import { Bear } from '../entities/Bear';
+import { bearSwipeDamage } from '../systems/forest';
 import { groundDistanceAt, project, setCameraX, setView } from '../systems/perspective';
 
 type Phase = 'idle' | 'break' | 'spawning' | 'moving' | 'reward' | 'over';
-type Enemy = Infected | Crow | Leaper | Boss | Foreman;
+type Enemy = Infected | Crow | Leaper | Boss | Foreman | Bear;
 
 const BEST_KEY = 'lastorder.best';
 const W = GAME_CONFIG.width;
@@ -117,7 +119,10 @@ const SOURCE: Record<string, string> = {
   walker: 'infectado', runner: 'corredor', brute: 'bruto', thrower: 'lanzador', elder: 'infectado mayor',
   spitter: 'escupidor', leaper: 'saltador', sleeper: 'el de la cama', crow: 'cuervo', boss: 'El Defensa', acid: 'ácido', rock: 'piedra',
   worker: 'operario', clerk: 'empleada', foreman: 'El Encargado', tool: 'herramienta',
+  wolf: 'lobo', hunter: 'cazador', bear: 'El Oso', shot: 'disparo',
 };
+/** Nivel de la tienda en la Fase 2 (camino forestal): se desbloquean las compras de nivel 2. */
+const PHASE_TWO_TIER = 2;
 
 let createCount = 0;
 
@@ -184,6 +189,16 @@ export class PlayScene extends Phaser.Scene {
   private boss: Boss | null = null;
   /** Jefe del almacén (0.10) y empleados que ha llamado. */
   private foreman: Foreman | null = null;
+  /** 0.11 · el oso (jefe de la entrada del pueblo) y las cuentas del bosque. */
+  private bear: Bear | null = null;
+  private hunterShots = 0;
+  private hunterMisses = 0;
+  private hunterHits = 0;
+  private flocks = 0;
+  private bearSwipesLanded = 0;
+  private bearSwipesBlocked = 0;
+  private packsSpawned = 0;
+  private lastPack = 0;
   private staffSummoned = 0;
   private bossDefeated = false;
   private pickup: Pickup | null = null;
@@ -306,6 +321,9 @@ export class PlayScene extends Phaser.Scene {
     this.boss = null;
     this.foreman = null;
     this.staffSummoned = 0;
+    this.bear = null;
+    this.hunterShots = this.hunterMisses = this.hunterHits = this.flocks = 0;
+    this.bearSwipesLanded = this.bearSwipesBlocked = this.packsSpawned = this.lastPack = 0;
     this.bossDefeated = false;
     this.pickup = null;
     this.rifleCollected = false;
@@ -661,7 +679,7 @@ export class PlayScene extends Phaser.Scene {
     const route = isRouteStage(this.stage.id);
     const g = globalWave(this.stage.id, this.waveIdx);
     const title = def.banner ?? (route ? `Oleada ${g}` : this.stage.waves.length > 1 ? `Oleada ${this.waveIdx + 1}` : this.stage.title);
-    const sub = def.boss ? (this.stage.id === 'warehouse' ? 'Jefe del almacén' : 'Primer jefe') : route ? `${this.stage.title} · ${g}/${TOTAL_WAVES}` : this.waveIdx === 0 ? this.stage.title : this.waveIdx === this.stage.waves.length - 1 ? 'Última oleada' : `${this.stage.title} · ${this.waveIdx + 1}/${this.stage.waves.length}`;
+    const sub = def.boss ? (this.stage.id === 'warehouse' ? 'Jefe del almacén' : this.stage.id === 'village' ? 'Jefe del bosque' : 'Primer jefe') : route ? `${this.stage.title} · ${g}/${TOTAL_WAVES}` : this.waveIdx === 0 ? this.stage.title : this.waveIdx === this.stage.waves.length - 1 ? 'Última oleada' : `${this.stage.title} · ${this.waveIdx + 1}/${this.stage.waves.length}`;
     this.events$.emit('wave', { title, sub });
     if (def.grant === 'shotgun' && unlockGun(this.arsenal, 'shotgun', this.elapsed, false)) {
       this.sfx.weaponPickup();
@@ -685,7 +703,8 @@ export class PlayScene extends Phaser.Scene {
 
   private spawnDue(): void {
     const maxAlive = (this.stage.maxAlive ?? GAME_CONFIG.waves.maxAlive) + DIFFICULTY_TUNING[this.difficulty].extraAlive;
-    while (this.queue.length && this.elapsed >= this.nextSpawnAt && this.aliveCount() < maxAlive) {
+    // Una manada entra entera: sus miembros no esperan al límite de vivos una vez empieza.
+    while (this.queue.length && this.elapsed >= this.nextSpawnAt && (this.aliveCount() < maxAlive || (!!this.queue[0].pack && this.queue[0].pack === this.lastPack))) {
       // Con dos lanzadores vivos, el siguiente espera su turno (no se cambia de tipo: la oleada es la diseñada).
       if (this.queue[0].kind === 'thrower' && this.countKind('thrower') >= GAME_CONFIG.waves.maxThrowers) break;
       const order = this.queue.shift()!;
@@ -809,6 +828,21 @@ export class PlayScene extends Phaser.Scene {
         }
         continue;
       }
+      if (e instanceof Bear) {
+        const st = e.update(dt, ctx);
+        if (st.roar) this.sfx.bossRoar();
+        if (st.windup) {
+          // Pata alzada: aviso visible (indicador rojo) y momento de cubrirse.
+          this.onTelegraph('cover', true);
+          this.sfx.bossStomp();
+        }
+        if (st.swipe) {
+          this.bearSwipe(e);
+          if (this.player.hp <= 0) return;
+        }
+        if (st.flock) this.spawnFlock();
+        continue;
+      }
       if (e instanceof Foreman) {
         const st = e.update(dt, ctx);
         if (st.windup) {
@@ -929,7 +963,7 @@ export class PlayScene extends Phaser.Scene {
     if (this.phase === 'over') return;
     this.cover = { held: false, t: 0 };
     if (def.end) {
-      // T06: almacén despejado, fin de la Fase 1.
+      // T12: el oso ha caído y se entra al pueblo: fin del camino forestal (resumen).
       this.exitReady = true;
       this.exitMission();
       return;
@@ -1061,6 +1095,8 @@ export class PlayScene extends Phaser.Scene {
     this.director = createDirector();
     this.foreman = null;
     this.staffSummoned = 0;
+    this.bear = null;
+    this.lastPack = 0;
   }
 
   // ---------- Cobertura y coberturas laterales ----------
@@ -1342,7 +1378,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private get shopTier(): number {
-    return this.testShop ? TEST_TIER : PHASE_ONE_TIER;
+    return this.testShop ? TEST_TIER : this.stage.phase === 2 ? PHASE_TWO_TIER : PHASE_ONE_TIER;
   }
 
   /** Abre o cierra el panel. La pausa la aplica el controlador; al cerrar, el toque no dispara. */
@@ -1447,7 +1483,7 @@ export class PlayScene extends Phaser.Scene {
   private updatePrepOverlay(now: number): void {
     let prep = 0;
     for (const e of this.enemies) {
-      if (e.kind === 'crow') continue;
+      if (e.kind === 'crow' || e.kind === 'wolf') continue;
       const p = e instanceof Boss ? e.chargeProgress(now) : e.meleePrep(now);
       prep = Math.max(prep, p ?? 0);
     }
@@ -1459,6 +1495,10 @@ export class PlayScene extends Phaser.Scene {
 
   /** Golpe completado: daño, sonido, imagen central, marca de quién golpea y su dirección. */
   private meleeStrike(damage: number, attacker: Enemy): void {
+    if (attacker.kind === 'wolf') {
+      this.beastStrike(damage, attacker, 'lobo');
+      return;
+    }
     const applied = this.takeDamage(damage, attacker.kind, true);
     if (!applied) return;
     noteMelee(this.director, this.elapsed);
@@ -1497,6 +1537,71 @@ export class PlayScene extends Phaser.Scene {
     this.debris.explode(16, Phaser.Math.Clamp(x, 80, W - 80), H * 0.45);
     this.hitMarker(x, `−${Math.round(applied)} cuervo`);
     if (this.player.hp <= 0) this.finish('dead');
+  }
+
+  /**
+   * Mordisco o zarpazo de un animal (lobo, oso): arañazos, sacudida y marca de dirección,
+   * sin el fotograma de embestida humano. `fixed` = daño exacto (no lo escala la dificultad).
+   */
+  private beastStrike(damage: number, attacker: Enemy, label: string, fixed = false): number {
+    const applied = this.takeDamage(damage, attacker.kind, true, fixed);
+    if (!applied) return 0;
+    noteMelee(this.director, this.elapsed);
+    this.strikes += 1;
+    this.sfx.meleeStrike();
+    const x = attacker.sprite.x;
+    const big = attacker instanceof Bear;
+    const g = this.add.graphics().setDepth(1810).setScrollFactor(0);
+    g.lineStyle(big ? 22 : 11, 0x9b1a12, 0.88);
+    const n = big ? 4 : 3;
+    for (let i = 0; i < n; i++) {
+      const ox = (big ? -230 : -130) + i * (big ? 120 : 60);
+      g.lineBetween(x + ox, H * 0.26 + i * 22, x + ox + (big ? 170 : 90), H * (big ? 0.7 : 0.56) + i * 22);
+    }
+    this.tweens.add({ targets: g, alpha: 0, duration: big ? 900 : 560, delay: 140, onComplete: () => g.destroy() });
+    this.cameras.main.shake(big ? 520 : 240, big ? 0.03 : 0.014);
+    this.blood.setParticleScale(1.2, 0.2);
+    this.blood.explode(big ? 40 : 14, Phaser.Math.Clamp(x, 100, W - 100), H * 0.5);
+    this.hitMarker(x, `−${Math.round(applied)} ${label}`);
+    if (this.player.hp <= 0) this.finish('dead');
+    return applied;
+  }
+
+  /** Zarpazo del oso: media vida máxima exacta si no estás cubierto; cubierto, se estrella. */
+  private bearSwipe(bear: Bear): void {
+    const covered = isProtected(this.cover);
+    const dmg = bearSwipeDamage(GAME_CONFIG.player.maxHp, covered, GAME_CONFIG.bear.swipeFraction);
+    if (dmg <= 0) {
+      bear.blocks += 1;
+      this.bearSwipesBlocked += 1;
+      this.onBlocked(bear.sprite.x, true, '¡Zarpazo bloqueado!');
+      return;
+    }
+    const applied = this.beastStrike(dmg, bear, 'zarpazo del oso', true);
+    if (applied > 0) {
+      bear.landed += 1;
+      this.bearSwipesLanded += 1;
+    }
+  }
+
+  /** Bandada de cuervos que acompaña la retirada del oso (con un máximo a la vez). */
+  private spawnFlock(): void {
+    const BE = GAME_CONFIG.bear;
+    const crows = this.enemies.filter((e) => e.alive && e.kind === 'crow').length;
+    const room = Math.max(0, BE.maxCrows - crows);
+    const n = Math.min(BE.flock, room);
+    if (n <= 0) return;
+    this.flocks += 1;
+    const speed = DIFFICULTY_TUNING[this.difficulty].speed;
+    for (let i = 0; i < n; i++) {
+      this.time.delayedCall(i * 380, () => {
+        if (this.phase === 'over' || !this.bear?.alive) return;
+        this.enemies.push(new Crow(this, (this.flocks + i) % 2 === 0 ? -1 : 1, speed));
+        this.spawnedTotal += 1;
+      });
+    }
+    this.sfx.caw(0, true);
+    this.events$.emit('subtitle', { text: 'Se retira… y llegan los cuervos.', ms: 1800 });
   }
 
   /** Marca roja en el borde por el que llega el golpe y etiqueta de quién lo da. */
@@ -1583,7 +1688,7 @@ export class PlayScene extends Phaser.Scene {
     if (boss && this.boss?.learning) this.teachingCover = true;
   }
 
-  private onWindup(e: Infected, kind: 'rock' | 'spit' | 'lob' | 'leap' | 'charge'): void {
+  private onWindup(e: Infected, kind: 'rock' | 'spit' | 'lob' | 'shot' | 'leap' | 'charge'): void {
     if (kind === 'lob') {
       this.windups += 1;
       this.sfx.acidWindup(this.panFor(e.sprite.x));
@@ -1591,10 +1696,22 @@ export class PlayScene extends Phaser.Scene {
     }
     this.onTelegraph('cover');
     if (kind === 'spit') this.sfx.acidWindup(this.panFor(e.sprite.x));
+    else if (kind === 'shot') this.sfx.reload();
     else this.sfx.windup(this.panFor(e.sprite.x));
   }
 
-  private launch(e: Infected | Foreman, r: { x: number; y: number; distance: number; lane: number; kind: 'rock' | 'spit' | 'lob' }, tool?: ForemanTool): void {
+  private launch(e: Infected | Foreman, r: { x: number; y: number; distance: number; lane: number; kind: 'rock' | 'spit' | 'lob' | 'shot'; miss?: boolean }, tool?: ForemanTool): void {
+    if (r.kind === 'shot') {
+      // Disparo del cazador: fogonazo en la boca del cañón y proyectil rápido. El fallo
+      // deliberado se abre a un lado y no puede dañar.
+      this.hunterShots += 1;
+      if (r.miss) this.hunterMisses += 1;
+      this.projectiles.push(new Projectile(this, r.distance, r.lane, 'shot', undefined, undefined, !!r.miss));
+      const fl = this.add.image(r.x, r.y, 'flash').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffd27a).setScale(0.35).setDepth(1452);
+      this.tweens.add({ targets: fl, alpha: 0, scale: 0.6, duration: 160, onComplete: () => fl.destroy() });
+      this.sfx.shot(this.panFor(e.sprite.x) * 0.8);
+      return;
+    }
     this.throws += 1;
     if (r.kind === 'lob') {
       // Cae en la cobertura que ocupas ahora: hay que deslizarse a otra.
@@ -1614,6 +1731,20 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private arrive(p: Projectile): void {
+    if (p.kind === 'shot') {
+      if (p.miss) {
+        // Fallo deliberado: silba al pasar, nunca daña.
+        this.dodged += 1;
+        this.floatText(W / 2, H * 0.4, '¡Ha fallado!', '#d8e4ff', 32);
+      } else if (projectileDamage(this.cover, GAME_CONFIG.hunter.damage) === 0) {
+        this.onBlocked(W / 2, false, '¡Bloqueado!');
+      } else {
+        this.hunterHits += 1;
+        this.takeDamage(GAME_CONFIG.hunter.damage, 'shot');
+      }
+      p.destroy();
+      return;
+    }
     const dmg = projectileDamage(this.cover, p.kind === 'acid' ? SP.spitDamage : undefined);
     if (dmg === 0) {
       this.onBlocked(p.x, false);
@@ -1723,7 +1854,8 @@ export class PlayScene extends Phaser.Scene {
   /** Objeto en el aire bajo el punto (está delante de todo). */
   private projectileAt(x: number, y: number): Projectile | undefined {
     if (!GAME_CONFIG.projectile.shootable) return undefined;
-    return this.projectiles.find((p) => !p.done && p.progress > 0.08 && Phaser.Math.Distance.Between(p.x, p.y, x, y) <= p.radius + 18);
+    // El disparo del cazador no se puede derribar (solo cubrirse).
+    return this.projectiles.find((p) => !p.done && p.kind !== 'shot' && p.progress > 0.08 && Phaser.Math.Distance.Between(p.x, p.y, x, y) <= p.radius + 18);
   }
 
   private shatter(proj: Projectile, pan: number): void {
@@ -1736,7 +1868,8 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /** Daño real contra un enemigo (el jefe lleva casco y recibe más aturdido). */
-  private damageFor(enemy: Enemy, damage: number, head: boolean): number {
+  private damageFor(enemy: Enemy, damage: number, head: boolean, shotgun = false): number {
+    if (enemy instanceof Bear) return enemy.adjustDamage(damage, head, shotgun);
     return enemy instanceof Boss ? enemy.adjustDamage(damage, head) : damage;
   }
 
@@ -1777,7 +1910,7 @@ export class PlayScene extends Phaser.Scene {
     this.bloodFx(x, y, result.headshot || ammo === 'hollow', enemy.sprite.displayHeight * (ammo === 'hollow' ? 1.5 : 1));
     this.impactFx(x, y, result.headshot ? 'head' : 'hit');
     if (ammo !== 'normal') this.specialImpactFx(x, y, ammo);
-    if (enemy instanceof Boss) this.bossHitText(x, y, dmg, result.headshot);
+    if (enemy instanceof Boss || enemy instanceof Bear) this.bossHitText(x, y, dmg, result.headshot);
     if (explosive || rifleBlast) this.explode(x, y, enemy.distance, enemy, pan, rifleBlast ? 'rifle' : 'pistol');
     if (ammo === 'piercing') this.pierce(x, y, enemy, base, pan);
     if (died) this.onKill(enemy, result.headshot, pan);
@@ -1871,7 +2004,7 @@ export class PlayScene extends Phaser.Scene {
       }
       anyHit = true;
       const enemy = this.enemies.find((e) => e.id === r.targetId)!;
-      const dmg = this.damageFor(enemy, r.damage * shotgunFalloff(enemy.distance), r.headshot);
+      const dmg = this.damageFor(enemy, r.damage * shotgunFalloff(enemy.distance), r.headshot, true);
       const acc = damageBy.get(r.targetId) ?? { dmg: 0, head: false, pellets: 0 };
       acc.dmg += dmg;
       acc.head ||= r.headshot;
@@ -1894,7 +2027,7 @@ export class PlayScene extends Phaser.Scene {
       // Muchos perdigones = más retroceso (la escopeta frena de cerca).
       const died = enemy.hit(d.dmg, this.elapsed, enemy.stats.knockback * Math.min(2.2, 0.6 + d.pellets * 0.3));
       this.sfx.hit(d.head, pan);
-      if (enemy instanceof Boss) this.bossHitText(x, y, d.dmg, d.head);
+      if (enemy instanceof Boss || enemy instanceof Bear) this.bossHitText(x, y, d.dmg, d.head);
       if (died) this.onKill(enemy, d.head, pan);
     }
   }
@@ -1908,6 +2041,7 @@ export class PlayScene extends Phaser.Scene {
     this.time.delayedCall(60, () => this.sfx.kill(pan));
     if (enemy instanceof Boss) this.onBossDefeated(enemy);
     if (enemy instanceof Foreman) this.onForemanDefeated();
+    if (enemy instanceof Bear) this.onBearDefeated();
   }
 
   /** Cuerpo a cuerpo (cuchillo o hacha): prioriza la embestida más avanzada. */
@@ -2150,8 +2284,9 @@ export class PlayScene extends Phaser.Scene {
 
   // ---------- Daño y fin ----------
 
-  private takeDamage(damage: number, source: string, melee = false): number {
-    const scaled = source === 'debug' ? damage : damage * DIFFICULTY_TUNING[this.difficulty].damage;
+  private takeDamage(damage: number, source: string, melee = false, exact = false): number {
+    // `exact`: daño definido como fracción de la vida (zarpazo del oso), igual en toda dificultad.
+    const scaled = source === 'debug' || exact ? damage : damage * DIFFICULTY_TUNING[this.difficulty].damage;
     const applied = hurtPlayer(this.player, scaled, this.elapsed);
     if (!applied) return 0;
     if (!melee) this.sfx.hurt();
@@ -2257,6 +2392,12 @@ export class PlayScene extends Phaser.Scene {
     } else if (order.kind === 'boss') {
       this.boss = new Boss(this, distance);
       this.enemies.push(this.boss);
+    } else if (order.kind === 'bear') {
+      if (this.bear?.alive) return;
+      this.bear = new Bear(this, order.distance ?? GAME_CONFIG.bear.enterDistance, speed);
+      this.enemies.push(this.bear);
+      this.floatText(W / 2, H * 0.3, GAME_CONFIG.bear.name.toUpperCase(), '#ffd27a', 52);
+      this.cameras.main.shake(700, 0.012);
     } else if (order.kind === 'foreman') {
       if (this.foreman?.alive) return;
       this.foreman = new Foreman(this, order.distance ?? GAME_CONFIG.foreman.distance);
@@ -2265,7 +2406,14 @@ export class PlayScene extends Phaser.Scene {
       this.announceForeman();
     } else {
       const inf = new Infected(this, order.kind, order.lane, speed, distance, order.elite === true);
+      inf.pack = order.pack ?? 0;
       this.enemies.push(inf);
+      if (order.pack && order.pack !== this.lastPack) {
+        // Primer lobo de una manada: aullido.
+        this.lastPack = order.pack;
+        this.packsSpawned += 1;
+        this.sfx.groan(0.2, this.panFor(inf.sprite.x), 1.6);
+      }
       if (inf.elite) this.announceColossus();
     }
     this.spawnedTotal += 1;
@@ -2302,6 +2450,22 @@ export class PlayScene extends Phaser.Scene {
     this.events$.emit('wave', { title: 'El Encargado cae', sub: 'Jefe del almacén derrotado' });
     this.events$.emit('subtitle', { text: 'Se acabó el turno. Por detrás del almacén empieza el bosque.', ms: 3200 });
     this.foreman = null;
+    this.emitHud(true);
+  }
+
+  /** El oso cae: sin más bandadas ni apariciones; la oleada se cierra y se entra al pueblo. */
+  private onBearDefeated(): void {
+    this.queue = [];
+    for (const p of this.projectiles) p.destroy();
+    this.projectiles = [];
+    for (const e of this.enemies) if (e.alive && e !== this.bear) e.hit(999, this.elapsed, 0);
+    this.director = createDirector();
+    this.bossDefeated = true;
+    this.sfx.bossRoar();
+    this.cameras.main.shake(700, 0.014);
+    this.events$.emit('wave', { title: 'El Oso cae', sub: 'Jefe del bosque derrotado' });
+    this.events$.emit('subtitle', { text: 'Se desploma en el barro. El camino al pueblo queda libre.', ms: 3200 });
+    this.bear = null;
     this.emitHud(true);
   }
 
@@ -2421,7 +2585,7 @@ export class PlayScene extends Phaser.Scene {
       (e instanceof Infected && e.windingUp && e.windup !== 'lob') ||
       (e instanceof Infected && e.elite && (e.meleePrep(this.elapsed) ?? 0) > 0.2) ||
       (e instanceof Crow && e.attacking) ||
-      ((e instanceof Leaper || e instanceof Boss) && e.threatening)
+      ((e instanceof Leaper || e instanceof Boss || e instanceof Bear) && e.threatening)
     ));
     return cover ? 'cover' : null;
   }
@@ -2447,7 +2611,8 @@ export class PlayScene extends Phaser.Scene {
     const rb = this.rewards.balloon;
     const boss = this.boss;
     const fm = this.foreman?.alive ? this.foreman : null;
-    const elite = boss || fm ? null : this.eliteAlive();
+    const br = this.bear?.alive ? this.bear : null;
+    const elite = boss || fm || br ? null : this.eliteAlive();
     const ammo = (id: GunId) => ({ ...a.guns[id], magazine: magazineOf(a, id) });
     const hud: HudState = {
       stageId: this.stage.id,
@@ -2478,7 +2643,7 @@ export class PlayScene extends Phaser.Scene {
       hasAxe: a.hasAxe,
       meleeReady: canMelee(a, now),
       meleeInRange: this.enemies.some((e) => e.inKnifeRange),
-      meleeThreat: this.enemies.some((e) => e.inKnifeRange && (e.meleePrep(now) !== null || (e instanceof Leaper && e.stunned) || (e instanceof Boss && e.stunned))),
+      meleeThreat: this.enemies.some((e) => e.inKnifeRange && (e.meleePrep(now) !== null || (e instanceof Leaper && e.stunned) || (e instanceof Boss && e.stunned) || (e instanceof Bear && e.threatening))),
       covered: this.cover.held,
       threat,
       prompt: this.promptNow(threat),
@@ -2489,6 +2654,8 @@ export class PlayScene extends Phaser.Scene {
         ? { name: GAME_CONFIG.boss.name, hp: Math.ceil(boss.hp), max: boss.maxHp, state: boss.state, enraged: boss.enraged }
         : fm
           ? { name: GAME_CONFIG.foreman.name, hp: Math.ceil(fm.hp), max: fm.maxHp, state: fm.phase, enraged: fm.enraged }
+        : br
+          ? { name: GAME_CONFIG.bear.name, hp: Math.ceil(br.hp), max: br.maxHp, state: br.phase, enraged: br.enraged }
         : elite
           ? { name: GAME_CONFIG.colossus.name, hp: Math.ceil(elite.hp), max: elite.maxHp, state: now < elite.stunUntil ? 'stunned' : elite.state, enraged: elite.hp < elite.maxHp / 3 }
           : null,
@@ -2582,6 +2749,7 @@ export class PlayScene extends Phaser.Scene {
   debugBossHp(hp: number): void {
     if (this.boss) this.boss.hp = hp;
     if (this.foreman?.alive) this.foreman.hp = hp;
+    if (this.bear?.alive) this.bear.hp = hp;
     this.emitHud(true);
   }
 
@@ -2642,6 +2810,18 @@ export class PlayScene extends Phaser.Scene {
       rewardsClaimed: [...this.rewards.claimed],
       boss: this.boss ? { hp: this.boss.hp, state: this.boss.state, charges: this.boss.charges, blocks: this.boss.blocks, learning: this.boss.learning, distance: this.boss.distance } : null,
       bossDefeated: this.bossDefeated,
+      /** 0.11 · bosque: disparos del cazador (y sus fallos), zarpazos del oso, bandadas y manadas. */
+      forest: {
+        hunterShots: this.hunterShots,
+        hunterMisses: this.hunterMisses,
+        hunterHits: this.hunterHits,
+        flocks: this.flocks,
+        bearSwipesLanded: this.bearSwipesLanded,
+        bearSwipesBlocked: this.bearSwipesBlocked,
+        packs: this.packsSpawned,
+        bear: this.bear ? { hp: this.bear.hp, max: this.bear.maxHp, phase: this.bear.phase, distance: this.bear.distance, retreats: this.bear.retreats, swipes: this.bear.swipes } : null,
+      },
+      shopTier: this.shopTier,
       elite: (() => {
         const el = this.eliteAlive();
         return el ? { hp: el.hp, max: el.maxHp, state: el.state, distance: el.distance, stunned: this.elapsed < el.stunUntil, blocks: el.blocks, prep: el.meleePrep(this.elapsed), headX: el.target().head.x + el.target().head.w / 2 } : null;
@@ -2696,8 +2876,13 @@ export class PlayScene extends Phaser.Scene {
         windup: e instanceof Infected ? e.windup : null,
         prep: e.meleePrep(now),
         inKnife: e.inKnifeRange,
-        threatening: e instanceof Leaper || e instanceof Boss ? e.threatening : false,
-        phase: e instanceof Foreman ? e.phase : null,
+        threatening: e instanceof Leaper || e instanceof Boss || e instanceof Bear ? e.threatening : false,
+        phase: e instanceof Foreman || e instanceof Bear ? e.phase : null,
+        distance: e.distance,
+        lane: e.lane,
+        pack: e instanceof Infected ? e.pack : 0,
+        missPlan: e instanceof Infected && e.missPlan ? { ...e.missPlan } : null,
+        bear: e instanceof Bear ? { swipes: e.swipes, landed: e.landed, blocks: e.blocks, retreats: e.retreats, maxHp: e.maxHp } : null,
         exposed: e instanceof Foreman ? e.exposed : null,
         hidden: this.hiddenByCover(e.target(), e.distance),
       }));
@@ -2705,7 +2890,7 @@ export class PlayScene extends Phaser.Scene {
 
   projectilesInfo() {
     return {
-      projectiles: this.projectiles.map((p) => ({ id: p.id, kind: p.kind, x: p.x, y: p.y, r: p.radius, progress: p.progress })),
+      projectiles: this.projectiles.map((p) => ({ id: p.id, kind: p.kind, x: p.x, y: p.y, r: p.radius, progress: p.progress, miss: p.miss })),
       lobs: this.lobs.map((l) => ({ lane: l.lane, progress: l.progress })),
       puddles: this.puddles.map((p) => ({ lane: p.lane })),
     };

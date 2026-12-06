@@ -196,7 +196,7 @@ export function ShopPanel({ state, result, onClose, onBuy, onEquip, onAmmo }: Pr
           {later.length ? (
             <>
               <h3>Más adelante</h3>
-              <p className="shop-note">Se compran en puntos seguros posteriores. Con lo que se gana en la Fase 1 no se llega a ninguna: guárdalas como objetivo.</p>
+              <p className="shop-note">Se desbloquean en fases posteriores (el nivel 2 en el camino forestal): guárdalas como objetivo.</p>
               <ul>{later.map(row)}</ul>
             </>
           ) : null}

@@ -11,7 +11,7 @@
  */
 import type { RouteStageId } from '../mission.ts';
 
-export type SequenceId = 'T01' | 'T02' | 'T03' | 'T04' | 'T05' | 'T06';
+export type SequenceId = 'T01' | 'T02' | 'T03' | 'T04' | 'T05' | 'T06' | 'T07' | 'T08' | 'T09' | 'T10' | 'T11' | 'T12';
 
 export interface RunShot {
   /** Fondo que se ve en este plano (clave de textura). */
@@ -41,13 +41,13 @@ export interface RunShot {
 export interface SequenceDef {
   id: SequenceId;
   from: RouteStageId;
-  /** Punto de llegada; `null` = fin de fase (umbral del almacén). */
+  /** Punto de llegada; `null` = fin de fase (umbral del almacén, entrada del pueblo). */
   to: RouteStageId | null;
   /** Escena del Coloso antes de la carrera (solo T02). */
   colossus?: boolean;
   /** No sale sola al despejar el punto: la lanza el jugador (T05, «Entrar en el almacén»). */
   manual?: boolean;
-  /** Cierra la fase: al terminar, resumen final (T06). */
+  /** Cierra la misión: al terminar, resumen final (T12, entrada del pueblo). */
   end?: boolean;
   shots: RunShot[];
 }
@@ -111,15 +111,72 @@ export const SEQUENCES: Record<SequenceId, SequenceDef> = {
       { bg: 'v08-warehouse', toward: { x: 346, y: 792 }, zoom: [1.45, 1.55], ms: 1700, bob: 0.1, tint: 0xbcd0ff, cue: 'crows', caption: 'Algo aletea entre las vigas…' },
     ],
   },
-  // T06 (0.9.1): almacén despejado; la cámara retrocede hacia la luz del portón. Fin de la Fase 1.
+  // T06 (0.11): almacén despejado; por la puerta de atrás, al exterior. Empieza la Fase 2 (camino forestal).
   T06: {
     id: 'T06',
     from: 'warehouse',
+    to: 'trail',
+    shots: [
+      { bg: 'v08-warehouse', toward: { x: 346, y: 792 }, zoom: [1.55, 1.25], ms: 1500, bob: 0.15, tint: 0xbcd0ff, cue: 'breath', caption: 'Silencio. Por la puerta de atrás, el bosque.' },
+      { bg: 'v08-warehouse', toward: { x: 346, y: 792 }, zoom: [1.25, 1.9], ms: 1300, bob: 0.8, tint: 0xa8bce8, cue: 'door' },
+      { bg: 'v11-forest-01', toward: { x: 425, y: 470 }, zoom: [1.5, 1.08], ms: 2000, bob: 0.3, rain: true, caption: 'Fase 2 · Camino forestal' },
+    ],
+  },
+  // T07–T11 (0.11): carreras por la pista entre los seis puntos del bosque.
+  T07: {
+    id: 'T07',
+    from: 'trail',
+    to: 'pines',
+    shots: [
+      { bg: 'v11-forest-01', toward: { x: 425, y: 520 }, zoom: [1.08, 1.75], ms: 1300, bob: 1, rain: true, cue: 'breath', caption: 'Pista arriba, ¡corre!' },
+      { bg: 'v11-forest-02', toward: { x: 420, y: 505 }, zoom: [1.6, 1.08], ms: 1100, bob: 0.6, rain: true },
+    ],
+  },
+  T08: {
+    id: 'T08',
+    from: 'pines',
+    to: 'stream',
+    shots: [
+      { bg: 'v11-forest-02', toward: { x: 430, y: 560 }, zoom: [1.08, 1.75], ms: 1300, bob: 1, rain: true, cue: 'breath', caption: 'Se oye agua. El arroyo.' },
+      { bg: 'v11-forest-03', toward: { x: 470, y: 476 }, zoom: [1.6, 1.08], ms: 1100, bob: 0.6, rain: true, cue: 'crows' },
+    ],
+  },
+  T09: {
+    id: 'T09',
+    from: 'stream',
+    to: 'pass',
+    shots: [
+      { bg: 'v11-forest-03', toward: { x: 520, y: 540 }, zoom: [1.08, 1.75], ms: 1300, bob: 1, rain: true, cue: 'breath', caption: 'Cruza el pontón. Hacia el collado.' },
+      { bg: 'v11-forest-04', toward: { x: 310, y: 430 }, zoom: [1.6, 1.08], ms: 1100, bob: 0.6, rain: true },
+    ],
+  },
+  T10: {
+    id: 'T10',
+    from: 'pass',
+    to: 'descent',
+    shots: [
+      { bg: 'v11-forest-04', toward: { x: 320, y: 500 }, zoom: [1.08, 1.75], ms: 1300, bob: 1, rain: true, cue: 'breath', caption: 'Arriba del todo… luces abajo.' },
+      { bg: 'v11-forest-05', toward: { x: 380, y: 556 }, zoom: [1.6, 1.08], ms: 1300, bob: 0.5, rain: true },
+    ],
+  },
+  T11: {
+    id: 'T11',
+    from: 'descent',
+    to: 'village',
+    shots: [
+      { bg: 'v11-forest-05', toward: { x: 385, y: 640 }, zoom: [1.08, 1.75], ms: 1300, bob: 1, rain: true, cue: 'breath', caption: 'Cuesta abajo, hasta las primeras casas.' },
+      { bg: 'v11-forest-06', toward: { x: 350, y: 506 }, zoom: [1.6, 1.08], ms: 1200, bob: 0.6, rain: true, cue: 'roar' },
+    ],
+  },
+  // T12 (0.11): el oso cae; la cámara entra por la calle empedrada. Fin del camino forestal.
+  T12: {
+    id: 'T12',
+    from: 'village',
     to: null,
     end: true,
     shots: [
-      { bg: 'v08-warehouse', toward: { x: 346, y: 792 }, zoom: [1.55, 1.25], ms: 1800, bob: 0.15, tint: 0xbcd0ff, cue: 'breath', caption: 'Silencio. Por la puerta de atrás, el bosque.' },
-      { bg: 'v08-warehouse', toward: { x: 360, y: 640 }, zoom: [1.25, 1.0], ms: 2400, bob: 0, tint: 0xffe2c0, caption: 'Fin de la Fase 1' },
+      { bg: 'v11-forest-06', toward: { x: 345, y: 600 }, zoom: [1.08, 1.5], ms: 1900, bob: 0.5, rain: true, cue: 'breath', caption: 'Adoquines bajo la farola. El pueblo.' },
+      { bg: 'v11-forest-06', toward: { x: 345, y: 580 }, zoom: [1.5, 2.1], ms: 2200, bob: 0.2, rain: true, tint: 0xffe2c0, caption: 'Fin del camino forestal' },
     ],
   },
 };

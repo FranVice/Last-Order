@@ -1,4 +1,4 @@
-# Last Order — v0.8 · Fase 1 (de la carretera al almacén)
+# Last Order — v0.11 · Fases 1 y 2 (de la carretera a la entrada del pueblo)
 
 Shooter de supervivencia vertical para móvil, pensado para jugarse con un pulgar.
 Un helicóptero te deja en una carretera de montaña bajo la lluvia. La radio calla.
@@ -51,6 +51,48 @@ ataque anunciado cada vez. Las cantidades por oleada son las de
 «Reintentar» restablece el punto; el menú ofrece «Continuar» tras recargar.
 Un punto de control de la 0.7 (salón, patio…) se descarta al migrar; el fusil
 desbloqueado y las estadísticas se conservan.
+
+## Cambios de la 0.11 · Fase 2 · Camino forestal
+
+**Recorrido.** Tras derrotar a El Encargado, T06 sale por la puerta trasera del almacén (no hay patio) y empieza la Fase 2: seis puntos en el orden de `design/v0.11/bosque` y 12 oleadas más (29 en total).
+
+| # | Punto | Fondo | Encuentro |
+|---|---|---|---|
+| 1 | `trail` · Salida del almacén | `forest-01` | zombis conocidos (A/B/D) |
+| 2 | `pines` · Curva del pinar | `forest-02` | primera manada de lobos (+ zombis) |
+| 3 | `stream` · Cruce del arroyo | `forest-03` | zombis y cuervos |
+| 4 | `pass` · Subida al collado | `forest-04` | presentación del cazador; manada |
+| 5 | `descent` · Descenso al pueblo | `forest-05` | manadas de 4 y 3, cazador y zombis |
+| 6 | `village` · Entrada del pueblo | `forest-06` | cuervos y zombis; **El Oso** (jefe, punto de control antes) |
+
+- Fondos ajustados al móvil sin estirar (los 2:3 se recortan a 9:16; los 9:16 solo se escalan) a 720×1280. Cada encuadre lleva su punto de fuga y horizonte medidos sobre la pista: los enemigos nacen donde empieza el camino y su escala sale de esa perspectiva.
+- Coberturas bajas: el talud de la cuneta (hecho con el propio primer plano de cada fondo) o la barrera del muelle en la salida; a cubierto tapan ≤ 25 % de la pantalla. Lluvia, niebla fría y luces cálidas (farola del almacén y del pueblo). Sin mirilla.
+- Secuencias: **T06** almacén → salida, **T07–T11** carreras entre puntos (cada una acaba en el encuadre de juego del siguiente), **T12** el pueblo y resumen.
+- Armamento: en la Fase 2 se desbloquea el nivel 2 de la tienda.
+
+**Lobos.** Manadas de al menos tres en el mismo encuentro (un aullido al entrar; la manada entra entera aunque haya otros vivos). Muy rápidos (6,2 m/s). Se agazapan a 3,2 m, saltan hacia la cámara y el daño entra en el aterrizaje; los turnos escalonan los mordiscos. Golpe con zarpazos rojos (no la embestida humana).
+
+**Cazador.** Se planta a 11–15 m, alza la escopeta (aviso), dispara con fogonazo en la boca del cañón y se recupera. En cada bloque de tres disparos de un mismo cazador, uno (al azar) es un **fallo deliberado**: el trazo se abre a un lado y no puede hacer daño. Los otros dos se bloquean a cubierto. La cuenta es por instancia: un cazador nuevo o un reintento empiezan de cero.
+
+**El Oso** (solo en la entrada del pueblo). Ciclo: aproximación → pata alzada (indicador rojo, momento de cubrirse) → zarpazo → apoyo → retirada (de espaldas, con una **bandada** de cuervos, máx. 4 a la vez) → regreso. Cada zarpazo conectado quita **exactamente la mitad de la vida máxima** (igual en toda dificultad; dos matan desde vida completa); una vez por zarpazo; cubierto, se estrella. Vida 110, sin regeneración entre retiradas; la escopeta le hace un 45 % y la cabeza un 80 %:
+
+| Arma | Impactos para abatirlo |
+|---|---|
+| Pistola al cuerpo / cabeza | 110 / 46 |
+| Escopeta a quemarropa (8 perdigones) | 31 cartuchos |
+| Fusil al cuerpo | 85 balas (más de un cargador de 50) |
+
+Al caer se cancelan las apariciones, desaparecen los cuervos y T12 lleva al pueblo y al resumen.
+
+**Fotogramas seleccionados** (`tools/v11_prepare_forest.py` → `public/assets/v11`, alfa limpio, sin halos, mismo lienzo y pies por grupo):
+
+| Enemigo | Poses | Secuencias |
+|---|---|---|
+| Lobo | `run1` carrera extendida, `run2` recogida, `prep`, `jump`, `land`, `fall` | carrera `run1↔run2` (380 ms); ataque `prep → jump → land` (daño en `land`); muerte `fall` |
+| Oso | `approach`, `raise` pata alzada, `swipe`, `support`, `retreat`, `fall` | avance `approach↔support`; `raise` (aviso) → `swipe` (daño) → `support` → `retreat` → `approach` |
+| Cazador | `wait`, `raise` arma alzada, `fire`, `recover`, `step`, `fall` | paso `step↔wait`; `raise` (aviso) → `fire` (sale el disparo) → `recover` |
+
+**Pruebas.** `pnpm test` (incluye `tests/forest.test.ts`: recorrido, secuencias, manadas ≥ 3, fallo 1 de cada 3, oso solo en el pueblo, dos zarpazos matan, calibración de vida) y `python scripts/e2e_v11.py <url>` (seis escenas en móvil, velocidad y escalonado de los lobos, cazador con nueve disparos y cobertura, resistencia del oso, daño conservado en las retiradas, bandadas, derrota, reintento, pueblo y recorrido completo desde el almacén).
 
 ## Cambios de la 0.10 · El Encargado del almacén
 
@@ -265,4 +307,4 @@ Origen: `design/v0.8/` (bocetos de láminas: no se publican tal cual).
 
 ## Siguiente
 
-Ruta general: carretera → **almacén** → bosque → pueblo → carretera/autopista → ciudad.
+Ruta general: carretera → almacén → **bosque** → pueblo → carretera/autopista → ciudad.
