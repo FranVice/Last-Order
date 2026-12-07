@@ -72,6 +72,8 @@ def new_page(b, mobile=False, vw=412, vh=915):
         ctx = b.new_context(viewport={'width': vw, 'height': vh})
     page = ctx.new_page()
     page.errors = []
+    # Vercel Analytics solo existe desplegado: en local se responde vacío (sin 404 en consola).
+    page.route('**/_vercel/**', lambda r: r.fulfill(status=200, body='', content_type='application/javascript'))
     page.on('console', lambda m: page.errors.append(m.text) if m.type == 'error' else None)
     page.on('pageerror', lambda e: page.errors.append(str(e)))
     return ctx, page

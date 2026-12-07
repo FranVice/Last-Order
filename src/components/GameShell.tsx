@@ -35,6 +35,7 @@ export function GameShell() {
   const [shopResult, setShopResult] = useState<(ShopResult & { key: number }) | null>(null);
   const buyNonce = useRef(0);
   const sellNonce = useRef(0);
+  const ammoNonce = useRef(0);
   const shopOpenRef = useRef(false);
   const [subtitle, setSubtitle] = useState<{ text: string; key: number } | null>(null);
   const [introFrame, setIntroFrame] = useState<IntroFrame | null>(null);
@@ -342,6 +343,10 @@ export function GameShell() {
               onClose={() => toggleShop(false)}
               onBuy={buy}
               onEquip={(mod, on) => ctrlRef.current?.equipMod(mod, on)}
+              onBuyAmmo={(id, n) => {
+                ammoNonce.current += 1;
+                ctrlRef.current?.buyAmmo(id, n, ammoNonce.current);
+              }}
               onSell={(kind, n) => {
                 sellNonce.current += 1;
                 ctrlRef.current?.sell(kind, n, sellNonce.current);

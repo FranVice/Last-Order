@@ -276,3 +276,32 @@ test('venta: atómica, no vende más de lo que hay ni lotes sin recompensa, y qu
   assert.equal(sell(w, a, 'hollow', 1).ok, false);
   assert.equal(sellStatus(a, 'hollow', -3).kind, 'invalid');
 });
+
+test('0.13.1 · munición normal: lotes, tope de la reserva, saldo y sin venta', async () => {
+  const { ammoQuote, ammoStatus, buyAmmo, AMMO_PRICE_PER_10 } = await import('../src/game/systems/economy.ts');
+  const { createArsenal, unlockGun, gunSpec } = await import('../src/game/systems/weapons.ts');
+  assert.equal(ammoQuote('pistol', 10), AMMO_PRICE_PER_10.pistol);
+  assert.equal(ammoQuote('pistol', 1), 1, 'el lote se redondea hacia arriba');
+  const a = createArsenal();
+  const w = { ...emptyWallet(), coins: 100 };
+  // Pistola: 45 de 90 → caben 45 aunque se pidan 100.
+  const st = ammoStatus(w, a, 'pistol', 100);
+  assert.equal(st.kind, 'buy');
+  if (st.kind === 'buy') assert.equal(st.n, gunSpec('pistol').maxReserve - gunSpec('pistol').reserve);
+  const r = buyAmmo(w, a, 'pistol', 100);
+  assert.ok(r.ok);
+  assert.equal(a.guns.pistol.reserve, gunSpec('pistol').maxReserve);
+  assert.equal(w.coins, 100 - (r.ok ? r.price : 0));
+  assert.equal(ammoStatus(w, a, 'pistol', 10).kind, 'full');
+  // Arma sin desbloquear.
+  assert.equal(ammoStatus(w, a, 'rifle', 10).kind, 'locked');
+  unlockGun(a, 'rifle', 0, false);
+  // Sin saldo: no cambia nada.
+  const poor = { ...emptyWallet(), coins: 0 };
+  const before = a.guns.rifle.reserve;
+  const r2 = buyAmmo(poor, a, 'rifle', 50);
+  assert.equal(r2.ok, false);
+  assert.equal(a.guns.rifle.reserve, before);
+  assert.equal(poor.coins, 0);
+  assert.equal(ammoStatus(w, a, 'pistol', 0).kind, 'invalid');
+});

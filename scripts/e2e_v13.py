@@ -413,6 +413,20 @@ with sync_playwright() as p:
     result = page.locator('.shop-result').text_content()
     check('aviso de la venta', 'Vendidas 1 bala' in (result or ''), result)
     page.screenshot(path=f'{SHOTS}/v13_vender.png')
+    # 0.13.1 · Comprar munición normal por lotes.
+    page.get_by_role('tab', name='Comprar').click()
+    page.wait_for_timeout(200)
+    s = st(page)
+    c0 = s['bonus']['coins']
+    btn = page.get_by_role('button', name='Comprar 10 balas de fusil por 3 monedas')
+    check('munición: lote de 10 balas de fusil por 3 monedas', btn.count() == 1)
+    if btn.count():
+        btn.click()
+        page.get_by_role('button', name='Confirmar compra').click()
+        page.wait_for_timeout(500)
+    res = page.locator('.shop-result').text_content() or ''
+    check('munición comprada: +10 balas, −3 monedas', '+10 balas de fusil' in res and st(page)['bonus']['coins'] == c0 - 3, (res, c0, st(page)['bonus']['coins']))
+    page.screenshot(path=f'{SHOTS}/v13_municion.png')
     page.locator('.shop-close').click()
     page.wait_for_timeout(300)
     # Disparar con el fusil: se descuenta la punta hueca.

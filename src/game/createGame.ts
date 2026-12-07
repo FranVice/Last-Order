@@ -148,6 +148,9 @@ export function createGame(parent: HTMLElement): GameController {
     equipMod(mod, on) {
       play()?.equipMod(mod, on);
     },
+    buyAmmo(id, n, nonce) {
+      play()?.buyAmmo(id, n, nonce);
+    },
     sell(kind, n, nonce) {
       play()?.sell(kind, n, nonce);
     },

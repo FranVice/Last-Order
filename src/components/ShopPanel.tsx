@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { AmmoType, ItemId, RifleMod, ShopResult, ShopState, SpecialAmmo } from '@/game/bridge';
-import { CATALOG, itemStatus, SELL_FRACTION, SELL_LOTS, sellStatus, type ItemStatus, type ShopItem } from '@/game/systems/economy';
+import type { AmmoType, GunId, ItemId, RifleMod, ShopResult, ShopState, SpecialAmmo } from '@/game/bridge';
+import { AMMO_LOTS, ammoStatus, CATALOG, itemStatus, SELL_FRACTION, SELL_LOTS, sellStatus, type ItemStatus, type ShopItem } from '@/game/systems/economy';
 import { MOD_SLOTS, SPECIAL_AMMO } from '@/game/systems/weapons';
 import { CoinGlyph, ItemGlyph } from './ShopIcons';
 
 const AMMO_LABEL: Record<AmmoType, string> = { normal: 'Normal', hollow: 'Punta hueca', explosive: 'Explosiva', piercing: 'Perforante' };
+const GUN_LABEL: Record<GunId, string> = { pistol: 'Pistola', shotgun: 'Escopeta', rifle: 'Fusil', mg: 'Ametralladora' };
+const GUN_ORDER: GunId[] = ['pistol', 'shotgun', 'rifle', 'mg'];
 const MOD_OF_ITEM: Partial<Record<ItemId, RifleMod>> = { extMag: 'extMag', compensator: 'compensator', reloadKit: 'reloadKit' };
 
 interface Props {
@@ -17,6 +19,7 @@ interface Props {
   onEquip: (mod: RifleMod, on: boolean) => void;
   onAmmo: (kind: AmmoType) => void;
   onSell: (kind: SpecialAmmo, n: number) => void;
+  onBuyAmmo: (id: GunId, n: number) => void;
 }
 
 /** Venta elegida y pendiente de confirmar. */
@@ -47,10 +50,12 @@ function statusText(st: ItemStatus): string {
  * pausa y el panel captura sus propios toques (nada pasa al escenario). Comprar pide
  * confirmación; la compra la valida el juego (saldo, límites, doble toque).
  */
-export function ShopPanel({ state, result, onClose, onBuy, onEquip, onAmmo, onSell }: Props) {
+export function ShopPanel({ state, result, onClose, onBuy, onEquip, onAmmo, onSell, onBuyAmmo }: Props) {
   const [tab, setTab] = useState<'buy' | 'sell'>('buy');
   const [pick, setPick] = useState<SellPick | null>(null);
   const [selling, setSelling] = useState(false);
+  const [ammoPick, setAmmoPick] = useState<{ id: GunId; n: number } | null>(null);
+  const [ammoBusy, setAmmoBusy] = useState(false);
   const [confirm, setConfirm] = useState<ItemId | null>(null);
   const [busy, setBusy] = useState<ItemId | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -66,6 +71,8 @@ export function ShopPanel({ state, result, onClose, onBuy, onEquip, onAmmo, onSe
       setConfirm(null);
       setSelling(false);
       setPick(null);
+      setAmmoBusy(false);
+      setAmmoPick(null);
     });
   }, [result]);
 
@@ -152,6 +159,87 @@ export function ShopPanel({ state, result, onClose, onBuy, onEquip, onAmmo, onSe
     );
   };
 
+  const ammoSection = () => {
+    const guns = owned?.guns;
+    if (!state || !guns) return null;
+    const list = GUN_ORDER.filter((g) => guns[g]?.unlocked);
+    if (!list.length) return null;
+    const like = { unlocked: Object.fromEntries(GUN_ORDER.map((g) => [g, !!guns[g]?.unlocked])) as Record<GunId, boolean>, guns };
+    return (
+      <>
+        <h3>Munición</h3>
+        <ul>
+          {list.map((id) => {
+            const g = guns[id];
+            const room = Math.max(0, g.max - g.reserve);
+            const lots = [...AMMO_LOTS.filter((n) => n < room), ...(room > 0 ? [room] : [])];
+            const asking = ammoPick?.id === id;
+            const quote = asking ? ammoStatus(state.wallet, like, id, ammoPick!.n) : null;
+            return (
+              <li key={id} className={`shop-item sell${room ? '' : ' owned'}`}>
+                <span className="shop-info">
+                  <strong>Balas de {GUN_LABEL[id].toLowerCase()}</strong>
+                  <span className="shop-text">
+                    Reserva {g.reserve} / {g.max}
+                    {room ? '' : ' · llena'}
+                  </span>
+                  {room ? (
+                    <span className="sell-lots" role="group" aria-label={`Comprar balas de ${GUN_LABEL[id].toLowerCase()}`}>
+                      {lots.map((n) => {
+                        const st = ammoStatus(state.wallet, like, id, n);
+                        const fill = n === room;
+                        const price = st.kind === 'buy' || st.kind === 'short' ? st.price : 0;
+                        return (
+                          <button
+                            key={`${id}-${n}`}
+                            type="button"
+                            className={`chip${asking && ammoPick?.n === n ? ' on' : ''}`}
+                            disabled={st.kind !== 'buy' || ammoBusy}
+                            onClick={() => setAmmoPick({ id, n })}
+                            aria-label={st.kind === 'buy' ? `Comprar ${n} balas de ${GUN_LABEL[id].toLowerCase()} por ${price} monedas` : `Lote de ${n}: no disponible`}
+                          >
+                            {fill ? `Llenar (${n})` : n}
+                            {price ? <em>−{price}</em> : null}
+                          </button>
+                        );
+                      })}
+                    </span>
+                  ) : null}
+                  {asking && quote ? (
+                    quote.kind === 'buy' ? (
+                      <span className="sell-confirm">
+                        <span>
+                          {quote.n} balas → <b>−{quote.price}</b> · saldo {coins} → {coins - quote.price}
+                        </span>
+                        <button
+                          type="button"
+                          className="shop-btn confirm"
+                          disabled={ammoBusy}
+                          onClick={() => {
+                            if (ammoBusy) return;
+                            setAmmoBusy(true);
+                            onBuyAmmo(id, quote.n);
+                          }}
+                        >
+                          Confirmar compra
+                        </button>
+                        <button type="button" className="shop-btn ghost" onClick={() => setAmmoPick(null)} disabled={ammoBusy}>
+                          No
+                        </button>
+                      </span>
+                    ) : (
+                      <span className="shop-state">{quote.kind === 'short' ? `Faltan ${quote.missing} monedas.` : 'La reserva ya está llena.'}</span>
+                    )
+                  ) : null}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </>
+    );
+  };
+
   const now = CATALOG.filter((i) => state && i.tier <= state.tier);
   const later = CATALOG.filter((i) => !state || i.tier > state.tier);
 
@@ -210,6 +298,7 @@ export function ShopPanel({ state, result, onClose, onBuy, onEquip, onAmmo, onSe
             onClick={() => {
               setTab('sell');
               setConfirm(null);
+              setAmmoPick(null);
             }}
           >
             Vender
@@ -286,6 +375,7 @@ export function ShopPanel({ state, result, onClose, onBuy, onEquip, onAmmo, onSe
           </div>
         ) : (
         <div className="shop-scroll">
+          {ammoSection()}
           {now.length ? (
             <>
               <h3>Disponible ahora</h3>

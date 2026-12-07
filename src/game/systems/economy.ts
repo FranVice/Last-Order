@@ -20,8 +20,11 @@ import {
   addSpecial,
   equipMod,
   GRENADE_MAX,
+  addReserve,
+  gunSpec,
   unlockGun,
   type Arsenal,
+  type GunId,
   type RifleMod,
   type SpecialAmmo,
 } from './weapons.ts';
@@ -262,4 +265,55 @@ export function sell(wallet: Wallet, a: Arsenal, kind: SpecialAmmo, n: number): 
   if (a.special[kind] <= 0 && a.ammoType === kind) a.ammoType = 'normal';
   wallet.coins += status.price;
   return { ok: true, kind, n, price: status.price };
+}
+
+/**
+ * 0.13.1 · Munición normal (reserva) por lotes. Precio por cada 10 balas; el lote se cobra
+ * redondeado hacia arriba. Barata frente a los kits especiales (la punta hueca sale a ~8,3 por
+ * bala) y frente a lo que da una baja (1 moneda): reponer no debe comerse el ahorro para armas.
+ * Se compra solo lo que cabe en la reserva (hasta su máximo); la munición normal no se vende.
+ */
+export const AMMO_PRICE_PER_10: Record<GunId, number> = { pistol: 2, shotgun: 5, rifle: 3, mg: 3 };
+export const AMMO_LOTS = [10, 50, 100] as const;
+
+export function ammoQuote(id: GunId, n: number): number {
+  if (!Number.isInteger(n) || n <= 0) return 0;
+  return Math.ceil((n * AMMO_PRICE_PER_10[id]) / 10 - 1e-9);
+}
+
+type AmmoLike = { unlocked: Record<GunId, boolean>; guns: Record<GunId, { reserve: number }> };
+
+/** Hueco que queda en la reserva de un arma. */
+export function reserveRoom(a: AmmoLike, id: GunId): number {
+  return Math.max(0, gunSpec(id).maxReserve - (a.guns[id]?.reserve ?? 0));
+}
+
+export type AmmoStatus =
+  | { kind: 'buy'; n: number; price: number }
+  | { kind: 'locked' }
+  | { kind: 'full' }
+  | { kind: 'short'; missing: number; n: number; price: number }
+  | { kind: 'invalid' };
+
+/** ¿Se puede comprar un lote de `n` balas de `id`? Si no cabe entero, se ajusta al hueco. */
+export function ammoStatus(wallet: Wallet, a: AmmoLike, id: GunId, n: number): AmmoStatus {
+  if (!(id in AMMO_PRICE_PER_10) || !Number.isInteger(n) || n <= 0) return { kind: 'invalid' };
+  if (!a.unlocked[id]) return { kind: 'locked' };
+  const fit = Math.min(n, reserveRoom(a, id));
+  if (fit <= 0) return { kind: 'full' };
+  const price = ammoQuote(id, fit);
+  if (wallet.coins < price) return { kind: 'short', missing: price - wallet.coins, n: fit, price };
+  return { kind: 'buy', n: fit, price };
+}
+
+export type AmmoResult = { ok: true; id: GunId; n: number; price: number } | { ok: false; status: AmmoStatus };
+
+/** Compra atómica de munición: valida, cobra y añade a la reserva en el mismo paso. */
+export function buyAmmo(wallet: Wallet, a: Arsenal, id: GunId, n: number): AmmoResult {
+  const status = ammoStatus(wallet, a, id, n);
+  if (status.kind !== 'buy') return { ok: false, status };
+  const added = addReserve(a, id, status.n);
+  const price = ammoQuote(id, added);
+  wallet.coins -= price;
+  return { ok: true, id, n: added, price };
 }

@@ -100,10 +100,12 @@ export interface ShopState {
     special: Record<SpecialAmmo, number>;
     ammoType: AmmoType;
     grenades: number;
+    /** 0.13.1 · reserva de cada arma (para comprar munición). */
+    guns: Record<GunId, { unlocked: boolean; reserve: number; max: number }>;
   };
 }
 
-export type ShopResult = { ok: true; id: ItemId | 'sell'; text: string } | { ok: false; id: ItemId | 'sell'; text: string };
+export type ShopResult = { ok: true; id: ItemId | 'sell' | 'ammo'; text: string } | { ok: false; id: ItemId | 'sell' | 'ammo'; text: string };
 
 export interface RunSummary {
   missionTitle: string;
@@ -227,6 +229,8 @@ export interface GameController {
   equipMod(mod: RifleMod, on: boolean): void;
   /** Selecciona la munición del fusil (o la siguiente si no se indica). */
   selectAmmo(kind?: AmmoType): void;
+  /** 0.13.1 · compra de munición normal por lotes (atómica, `nonce` contra doble toque). */
+  buyAmmo(id: GunId, n: number, nonce: number): void;
   /** Botón de granada: prepara (el siguiente toque elige la zona) o cancela sin gastar. */
   grenade(): void;
   destroy(): void;

@@ -1,4 +1,4 @@
-# Last Order — v0.13 · Fases 1 y 2 + Bonus Track «Dead Man's Carnival»
+# Last Order — v0.13.1 · Fases 1 y 2 + Bonus Track «Dead Man's Carnival»
 
 Shooter de supervivencia vertical para móvil, pensado para jugarse con un pulgar.
 Un helicóptero te deja en una carretera de montaña bajo la lluvia. La radio calla.
@@ -53,6 +53,16 @@ ataque anunciado cada vez. Las cantidades por oleada son las de
 «Reintentar» restablece el punto; el menú ofrece «Continuar» tras recargar.
 Un punto de control de la 0.7 (salón, patio…) se descarta al migrar; el fusil
 desbloqueado y las estadísticas se conservan.
+
+## Cambios de la 0.13.1 · Comprar munición y Vercel Analytics
+
+- **Armería · Comprar → Munición**: balas de reserva de cada arma desbloqueada en lotes de 10,
+  50, 100 o «Llenar» (hasta el máximo de la reserva). Precio por 10 balas: pistola 2,
+  escopeta 5, fusil 3, ametralladora 3 (el lote se redondea hacia arriba). Confirmación con
+  saldo resultante; compra atómica (`nonce`) y se conserva en el punto de control. La munición
+  normal sigue sin poder venderse (evita convertir munición recogida en monedas).
+- **Vercel Analytics** (`@vercel/analytics`, `<Analytics />` en `app/layout.tsx`). Hay que
+  activarlo en el panel del proyecto (Analytics → Enable) para que recoja datos.
 
 ## Cambios de la 0.13 · Combate y Bonus Track «Dead Man's Carnival»
 

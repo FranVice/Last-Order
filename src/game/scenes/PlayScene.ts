@@ -31,6 +31,8 @@ import {
   type SpecialAmmo,
   type GunId,
   type RifleMod,
+  GUNS,
+  gunSpec,
   canMelee,
   canReload,
   createArsenal,
@@ -79,6 +81,7 @@ import {
   type ItemId,
   type Wallet,
   sell as sellAmmo,
+  buyAmmo as buyGunAmmo,
 } from '../systems/economy';
 import { BOSS_WAVE, MISSION, STAGES, TOTAL_WAVES, getStage, globalWave, isRouteStage, nextStage, stageIndex, type MissionSpawn, type StageDef, type StageId } from '../mission';
 import { SEQUENCES, sequenceFrom, type SequenceDef, type SequenceId } from '../data/sequences';
@@ -223,6 +226,7 @@ export class PlayScene extends Phaser.Scene {
   private shopOpen = false;
   private lastBuyNonce = -1;
   private lastSellNonce = -1;
+  private lastAmmoNonce = -1;
   private testShop = false;
   private grenadeArmed = false;
   private grenadeThrows = 0;
@@ -276,6 +280,7 @@ export class PlayScene extends Phaser.Scene {
     this.shopOpen = false;
     this.lastBuyNonce = -1;
     this.lastSellNonce = -1;
+    this.lastAmmoNonce = -1;
     this.bonusSeen = new Set();
     this.bonusThen = null;
     this.bonusLog = [];
@@ -1483,6 +1488,7 @@ export class PlayScene extends Phaser.Scene {
         special: { ...a.special },
         ammoType: a.ammoType,
         grenades: a.grenades,
+        guns: Object.fromEntries(GUNS.map((g) => [g, { unlocked: a.unlocked[g], reserve: a.guns[g].reserve, max: gunSpec(g).maxReserve }])) as ShopState['owned']['guns'],
       },
     };
     this.events$.emit('shop', state);
@@ -1517,6 +1523,32 @@ export class PlayScene extends Phaser.Scene {
    * se tenga). Valida existencias y precio; el `nonce` repetido (doble toque) se ignora. La
    * venta se conserva en el punto de control igual que una compra.
    */
+  /** 0.13.1 · compra atómica de munición normal; se conserva en el punto de control. */
+  buyAmmo(id: GunId, n: number, nonce: number): void {
+    if (nonce === this.lastAmmoNonce) return;
+    this.lastAmmoNonce = nonce;
+    const r = buyGunAmmo(this.wallet, this.arsenal, id, n);
+    if (!r.ok) {
+      const st = r.status;
+      const text = st.kind === 'short' ? `Faltan ${st.missing} monedas.` : st.kind === 'full' ? 'La reserva ya está llena.' : st.kind === 'locked' ? 'Aún no tienes esa arma.' : 'No se puede comprar eso.';
+      this.events$.emit('shopResult', { ok: false, id: 'ammo', text });
+      this.emitShop();
+      return;
+    }
+    this.sfx.reload();
+    const cp = this.checkpoint;
+    if (cp) {
+      cp.wallet = restoreWallet(cp.wallet);
+      cp.wallet.coins = Math.max(0, cp.wallet.coins - r.price);
+      const g = cp.arsenal.unlocked?.[id] ? cp.arsenal.guns?.[id] : undefined;
+      if (g) g.reserve = Math.min(gunSpec(id).maxReserve, g.reserve + r.n);
+      saveCheckpoint(cp);
+    }
+    this.events$.emit('shopResult', { ok: true, id: 'ammo', text: `+${r.n} balas de ${gunSpec(id).label.toLowerCase()}: −${r.price} monedas.` });
+    this.emitShop();
+    this.emitHud(true);
+  }
+
   sell(kind: SpecialAmmo, n: number, nonce: number): void {
     if (nonce === this.lastSellNonce) return;
     this.lastSellNonce = nonce;
