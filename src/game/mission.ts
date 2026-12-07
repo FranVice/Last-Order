@@ -1,26 +1,26 @@
 /**
- * Misión 1 «Last Order» · Fase 1 (0.8): de la carretera al umbral del almacén.
- *   helicóptero (intro) → coche abandonado → contenedor → furgón volcado →
- *   murete frente a la tienda → escaparate → tienda → umbral del almacén.
+ * Misión 1 «Last Order», organizada por fases:
+ *   Fase 1 · carretera y almacén: helicóptero (intro) → carretera de servicio → curva de
+ *            acceso → explanada → muelle → almacén (El Encargado).
+ *   Fase 2 · camino forestal: de la puerta trasera del almacén a la entrada del pueblo (el oso).
  *
  * Tipos y consultas de la misión. Los datos viven separados:
- *   - data/route.ts        puntos de cobertura y sus 13 oleadas (flujo activo);
- *   - data/sequences.ts    carreras y secuencias cinematográficas entre puntos;
- *   - data/animations.ts   poses y tiempos de animación de los enemigos;
- *   - data/legacyStages.ts escenas de la 0.7 (casa rural), fuera del flujo activo.
+ *   - data/fase1/          puntos y oleadas de la carretera y el almacén, poses de El Encargado;
+ *   - data/fase2/          puntos y oleadas del bosque, poses de lobo, cazador y oso;
+ *   - data/comun/          poses y animación de los enemigos A/B/C/D;
+ *   - data/sequences.ts    carreras y secuencias entre puntos (las dos fases).
+ * Los recursos gráficos siguen la misma división: public/assets/{comun,fase1,fase2}.
  * Sin dependencias de motor.
  */
 import type { InfectedKind } from './config.ts';
-import { FIRST_INFECTED, ROUTE } from './data/route.ts';
-import { FOREST, type ForestStageId } from './data/forest.ts';
-import { LEGACY_STAGES } from './data/legacyStages.ts';
+import { FIRST_INFECTED, FASE1, type Fase1StageId } from './data/fase1/etapas.ts';
+import { FASE2, type Fase2StageId } from './data/fase2/etapas.ts';
 import type { ViewOverride } from './systems/perspective.ts';
 
-/** Puntos activos: Fase 1 (carretera y almacén) y Fase 2 (camino forestal, 0.11). */
-export type RouteStageId = 'car' | 'container' | 'van' | 'wall' | 'warehouse' | ForestStageId;
-/** Escenas de la 0.7, archivadas (se conservan para reutilizarlas). */
-export type LegacyStageId = 'road' | 'salon' | 'bedroom' | 'patio';
-export type StageId = RouteStageId | LegacyStageId;
+/** Puntos activos: Fase 1 (carretera y almacén) y Fase 2 (camino forestal). */
+export type RouteStageId = Fase1StageId | Fase2StageId;
+export type { Fase1StageId, Fase2StageId };
+export type StageId = RouteStageId;
 export type RewardId = 'capacity' | 'explosive' | 'supply';
 
 export interface MissionSpawn {
@@ -99,10 +99,19 @@ export interface StageDef {
 export { FIRST_INFECTED };
 
 /** Flujo activo: Fase 1 (cuatro puntos en la carretera y el almacén) y Fase 2 (seis en el bosque). */
-export const STAGES: StageDef[] = [...ROUTE, ...FOREST];
-export { FOREST };
-/** Escenas archivadas de la 0.7 (no se usan en el flujo activo). */
-export { LEGACY_STAGES };
+export const STAGES: StageDef[] = [...FASE1, ...FASE2];
+export { FASE1, FASE2 };
+
+/** Las fases de la misión, en orden, con sus puntos. */
+export const PHASES = [
+  { id: 1, title: 'Fase 1 · Carretera y almacén', stages: FASE1 },
+  { id: 2, title: 'Fase 2 · Camino forestal', stages: FASE2 },
+] as const;
+
+/** Fase a la que pertenece un punto (1 si no se conoce). */
+export function phaseOf(id: StageId): 1 | 2 {
+  return FASE2.some((s) => s.id === id) ? 2 : 1;
+}
 
 export const MISSION = {
   id: 'm1',
@@ -121,7 +130,7 @@ export function stageIndex(id: StageId): number {
 }
 
 export function getStage(id: StageId): StageDef {
-  return STAGES.find((s) => s.id === id) ?? LEGACY_STAGES.find((s) => s.id === id) ?? STAGES[0];
+  return STAGES.find((s) => s.id === id) ?? STAGES[0];
 }
 
 export function nextStage(id: StageId): StageDef | null {

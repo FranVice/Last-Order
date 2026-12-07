@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { GAME_CONFIG } from '../src/game/config.ts';
 import { HEAD_MARGIN_PX, keepHeadInView, project, setCameraX, setView } from '../src/game/systems/perspective.ts';
 import { STAGES } from '../src/game/mission.ts';
-import { ENEMY_FRAMES } from '../src/game/data/enemyFrames.ts';
+import { ENEMY_FRAMES } from '../src/game/data/comun/enemyFrames.ts';
 
 const W = GAME_CONFIG.width;
 const E = GAME_CONFIG.colossus;

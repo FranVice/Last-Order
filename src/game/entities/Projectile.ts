@@ -34,7 +34,7 @@ export class Projectile {
     scene: Phaser.Scene,
     private readonly d0: number,
     private readonly lane0: number,
-    readonly kind: 'rock' | 'acid' | 'shot' = 'rock',
+    readonly kind: 'rock' | 'shot' = 'rock',
     /** Textura propia (herramientas de El Encargado) y su tamaño real (m). */
     readonly texture?: string,
     private readonly sizeM: number = SIZE_M,
@@ -70,7 +70,7 @@ export class Projectile {
   /** Avanza el vuelo. Devuelve true cuando llega. */
   update(dtMs: number): boolean {
     if (this.done) return false;
-    this.t = Math.min(1, this.t + dtMs / (this.kind === 'acid' ? 950 : this.kind === 'shot' ? HU.flightMs : P.flightMs));
+    this.t = Math.min(1, this.t + dtMs / (this.kind === 'shot' ? HU.flightMs : P.flightMs));
     this.layout();
     return this.t >= 1;
   }

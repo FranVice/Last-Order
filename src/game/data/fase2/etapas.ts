@@ -1,5 +1,5 @@
 /**
- * 0.11 · Fase 2 · camino forestal: de la puerta trasera del almacén a la entrada del pueblo.
+ * Fase 2 · camino forestal (0.11): de la puerta trasera del almacén a la entrada del pueblo.
  * Seis fondos en orden (design/v0.11/bosque). Cada encuadre lleva su punto de fuga y su
  * horizonte medidos sobre el camino: los enemigos salen donde nace la pista y bajan por ella.
  *
@@ -12,7 +12,7 @@
  *
  * Tipos: A caminante, B corredor, D lanzador, K cuervo, W lobo (en manada, ≥ 3), H cazador.
  */
-import type { MissionSpawn, StageDef } from '../mission.ts';
+import type { MissionSpawn, StageDef } from '../../mission.ts';
 
 type S = MissionSpawn;
 const A = (lane: number, delayMs: number): S => ({ kind: 'walker', lane, delayMs });
@@ -43,7 +43,7 @@ const bank = (n: number) => ({ cover: `v11-forest-0${n}-cover`, coverName: 'Talu
 
 const RAIN_FOG = { fog: 0x4a5866, fogAlpha: 0.45, rain: 3 } as const;
 
-export const FOREST: StageDef[] = [
+export const FASE2: StageDef[] = [
   {
     id: 'trail',
     phase: 2,
@@ -209,4 +209,4 @@ export const FOREST: StageDef[] = [
 ];
 
 /** Puntos del bosque (Fase 2). */
-export type ForestStageId = 'trail' | 'pines' | 'stream' | 'pass' | 'descent' | 'village';
+export type Fase2StageId = 'trail' | 'pines' | 'stream' | 'pass' | 'descent' | 'village';

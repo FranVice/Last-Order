@@ -14,7 +14,7 @@ Origen (design/v0.11/bosque/):
 Las láminas ya traen alfa, con un resplandor de fondo casi transparente y motas rojizas en
 el pelo: umbral del alfa propio, se descarta lo saturado rojo/naranja suelto, figura
 principal y trozos pegados (cola, garras, fogonazo). Cada grupo comparte la escala de su
-lámina y un lienzo uniforme con los pies abajo y centrados → src/game/data/forestFrames.ts.
+lámina y un lienzo uniforme con los pies abajo y centrados → src/game/data/fase2/forestFrames.ts.
 
 Uso:  python tools/v11_prepare_forest.py   (requiere scipy, pillow, numpy)
 """
@@ -26,8 +26,8 @@ from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / 'design/v0.11/bosque'
-OUT = ROOT / 'public/assets/v11'
-TS = ROOT / 'src/game/data/forestFrames.ts'
+OUT = ROOT / 'public/assets/fase2/bosque'
+TS = ROOT / 'src/game/data/fase2/forestFrames.ts'
 OUT.mkdir(parents=True, exist_ok=True)
 W, H = 720, 1280
 
@@ -239,7 +239,7 @@ lines = [
     ' * pose (generado por tools/v11_prepare_forest.py: no editar a mano). Cajas normalizadas',
     ' * [x, y, w, h] sobre el lienzo de cada pose; centro de apoyo = `foot`, al pie del lienzo.',
     ' */',
-    "import type { EnemyFrames } from './enemyFrames';",
+    "import type { EnemyFrames } from '../comun/enemyFrames';",
     '',
     f'export const FOREST_FRAMES = {json.dumps(frames, indent=2)} as const satisfies Record<string, EnemyFrames>;',
     '',

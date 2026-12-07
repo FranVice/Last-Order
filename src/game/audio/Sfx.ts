@@ -418,19 +418,6 @@ export class Sfx {
     this.noiseBurst({ at: at + 0.36, dur: 0.42, gain: 0.09, type: 'bandpass', freq: 1300, freqEnd: 600, q: 1.2 });
   }
 
-  /** Escaparate que revienta: estallido, cascada de cristales y tintineo. */
-  glass(): void {
-    this.noiseBurst({ dur: 0.18, gain: 0.8, type: 'highpass', freq: 1400 });
-    this.noiseBurst({ at: 0.03, dur: 0.9, gain: 0.35, type: 'highpass', freq: 3200, freqEnd: 5200 });
-    for (let i = 0; i < 7; i++) this.tone({ at: 0.08 + i * 0.07 + Math.random() * 0.05, dur: 0.18, gain: 0.08, type: 'triangle', freq: 2400 + Math.random() * 2400, freqEnd: 1800 });
-  }
-
-  /** Metal arrastrado: el Coloso desplaza el contenedor. */
-  metalScrape(): void {
-    this.noiseBurst({ dur: 1.1, gain: 0.45, type: 'bandpass', freq: 380, freqEnd: 160, q: 2.2 });
-    this.tone({ dur: 1.0, gain: 0.16, type: 'sawtooth', freq: 70, freqEnd: 48, lowpass: 400 });
-    this.noiseBurst({ at: 0.9, dur: 0.5, gain: 0.5, type: 'lowpass', freq: 300, freqEnd: 60 });
-  }
 
   /** Suministros recogidos. */
   pickup(): void {
@@ -451,17 +438,6 @@ export class Sfx {
   /** Picado del cuervo: silbido que crece hacia el jugador. */
   dive(pan = 0): void {
     this.noiseBurst({ dur: 0.8, gain: 0.16, type: 'bandpass', freq: 600, freqEnd: 2600, q: 4, pan });
-  }
-
-  /** Arcada del saltador antes de escupir ácido. */
-  acidWindup(pan = 0): void {
-    this.tone({ dur: 0.5, gain: 0.16, type: 'sawtooth', freq: 110, freqEnd: 70, pan, lowpass: 700 });
-    this.noiseBurst({ at: 0.1, dur: 0.4, gain: 0.14, type: 'bandpass', freq: 500, freqEnd: 1100, q: 2, pan });
-  }
-
-  /** Escupitajo de ácido. */
-  spit(pan = 0): void {
-    this.noiseBurst({ dur: 0.22, gain: 0.3, type: 'bandpass', freq: 1800, freqEnd: 700, q: 1.5, pan });
   }
 
   /** Globo reventado: chasquido y cascabeleo del suministro. */
@@ -514,31 +490,8 @@ export class Sfx {
     this.noiseBurst({ dur: 0.28, gain: 0.07, type: 'bandpass', freq: 1800, q: 0.8 });
   }
 
-  /** El saltador se agacha: chillido que sube. */
-  leapWarn(pan = 0): void {
-    this.tone({ dur: 0.7, gain: 0.2, type: 'sawtooth', freq: 260, freqEnd: 620, pan, lowpass: 1800 });
-    this.noiseBurst({ dur: 0.6, gain: 0.12, type: 'bandpass', freq: 1400, q: 3, pan });
-  }
 
-  /** Salto en el aire. */
-  leap(pan = 0): void {
-    this.noiseBurst({ dur: 0.45, gain: 0.22, type: 'bandpass', freq: 500, freqEnd: 2000, q: 2, pan });
-    this.tone({ dur: 0.35, gain: 0.18, type: 'sawtooth', freq: 400, freqEnd: 220, pan, lowpass: 1500 });
-  }
-
-  /** Bola de ácido en arco: borboteo y silbido. */
-  lob(pan = 0): void {
-    this.noiseBurst({ dur: 1.0, gain: 0.14, type: 'bandpass', freq: 900, freqEnd: 300, q: 3, pan });
-    this.tone({ dur: 0.3, gain: 0.12, type: 'sine', freq: 300, freqEnd: 150, pan });
-  }
-
-  /** Salpicadura de ácido. */
-  splash(): void {
-    this.noiseBurst({ dur: 0.4, gain: 0.45, type: 'bandpass', freq: 1500, freqEnd: 500, q: 0.9 });
-    this.noiseBurst({ at: 0.05, dur: 0.6, gain: 0.12, type: 'highpass', freq: 3000 });
-  }
-
-  /** El jefe pisa fuerte y baja el hombro. */
+  /** Pisotón grave (el oso al alzar la pata). */
   bossStomp(): void {
     this.tone({ dur: 0.35, gain: 0.75, type: 'sine', freq: 55, freqEnd: 30 });
     this.noiseBurst({ dur: 0.25, gain: 0.35, type: 'lowpass', freq: 500, freqEnd: 90 });

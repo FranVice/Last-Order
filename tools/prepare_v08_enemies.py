@@ -9,7 +9,7 @@ Para cada tipo:
   uniforme por tipo, con los pies (borde inferior de la figura) anclados al pie
   del lienzo y centrados en horizontal;
 - se calcula una caja de cuerpo y otra de cabeza por pose (normalizadas 0..1)
-  a partir de la máscara alfa → src/game/data/enemyFrames.ts;
+  a partir de la máscara alfa → src/game/data/comun/enemyFrames.ts;
 - el lanzador: el ladrillo de «lanzar» se separa como proyectil propio.
 
 Ampliar no añade detalle: se amplía ×2 (Lanczos + enfoque suave) solo para que
@@ -24,8 +24,8 @@ from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / 'design/v0.8/referencias/enemigos_24_poses.png'
-OUT = ROOT / 'public/assets/v08/enemies'
-TS = ROOT / 'src/game/data/enemyFrames.ts'
+OUT = ROOT / 'public/assets/comun/enemigos'
+TS = ROOT / 'src/game/data/comun/enemyFrames.ts'
 UP = 2  # ampliación de trabajo
 CELL_W, CELL_H = 256, 256
 TYPES = [

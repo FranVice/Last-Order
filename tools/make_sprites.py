@@ -7,7 +7,7 @@ import numpy as np
 from rembg import remove, new_session
 
 SRC = 'Imagenes/Supervivencia en la carretera neblinosa.png'
-OUT = 'public/assets'
+OUT = 'public/assets/comun'
 NAMES = ['walker', 'runner', 'brute']   # de izquierda a derecha en la lámina
 TARGET_H = 520
 

@@ -1,7 +1,7 @@
 """0.11.1 · Fondos nuevos de la carretera (Fase 1).
 
 Fuente: design/v0.11.1/carretera/*.png (941×1672, vertical 9:16).
-Salida (public/assets/v111):
+Salida (public/assets/fase1/carretera):
   road-01.jpg       carretera de servicio (punto «car»)
   road-02.jpg       curva de acceso (punto «container»)
   road-03.jpg       explanada frente al almacén (punto «van», encuadre abierto)
@@ -16,7 +16,7 @@ from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'design', 'v0.11.1', 'carretera')
-OUT = os.path.join(ROOT, 'public', 'assets', 'v111')
+OUT = os.path.join(ROOT, 'public', 'assets', 'fase1', 'carretera')
 W, H = 720, 1280
 # Punto de fuga y horizonte del fondo 03 (medidos sobre la puerta: 5 m de alto ≈ 203 px a 28 m).
 VX3, VY3 = 360, 603
@@ -50,8 +50,8 @@ def main():
     near = src3.crop((round(left * k), round(top * k), round((left + cw) * k), round((top + ch) * k))).resize((W, H), Image.LANCZOS)
     near.save(os.path.join(OUT, 'road-03-near.jpg'), quality=86, optimize=True)
 
-    # Coche rojo: misma silueta que la capa de la 0.9.2, con el color del fondo nuevo.
-    old = Image.open(os.path.join(ROOT, 'public', 'assets', 'v09', 'car-red-occ.png')).convert('RGBA')
+    # Coche rojo: silueta de la capa de la 0.9.2 (design/v0.11.1/carretera/car-mask.png), con el color del fondo nuevo.
+    old = Image.open(os.path.join(SRC, 'car-mask.png')).convert('RGBA')
     ox, oy = 535, 530
     a = np.asarray(old, float)
     mask = a[..., 3] > 128

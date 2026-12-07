@@ -6,7 +6,7 @@ from PIL import Image, ImageFilter, ImageEnhance
 import numpy as np, json, sys
 
 SRC = 'Imagenes/Aterrizaje en la carretera de niebla.png'
-OUT = 'public/assets'
+OUT = 'public/assets/comun'
 sheet = Image.open(SRC).convert('RGB')
 PANELS = {                         # caja del panel y centro horizontal del encuadre 9:16
     'approach': ((2, 1, 541, 721), 300),

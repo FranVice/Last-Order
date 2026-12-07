@@ -1,9 +1,10 @@
-# Last Order — v0.11 · Fases 1 y 2 (de la carretera a la entrada del pueblo)
+# Last Order — v0.12 · Fases 1 y 2 (de la carretera a la entrada del pueblo)
 
 Shooter de supervivencia vertical para móvil, pensado para jugarse con un pulgar.
 Un helicóptero te deja en una carretera de montaña bajo la lluvia. La radio calla.
-Hay que avanzar de cobertura en cobertura hasta una tienda y, a través de su
-escaparate roto, llegar al umbral de un almacén grande y oscuro.
+Hay que avanzar de cobertura en cobertura por la carretera hasta la puerta de un
+almacén grande y oscuro (Fase 1) y salir por detrás al camino forestal que baja al
+pueblo (Fase 2).
 
 Next.js 16 · TypeScript · Phaser 4 · PWA desplegada en Vercel (cada push a `main`).
 
@@ -51,6 +52,24 @@ ataque anunciado cada vez. Las cantidades por oleada son las de
 «Reintentar» restablece el punto; el menú ofrece «Continuar» tras recargar.
 Un punto de control de la 0.7 (salón, patio…) se descarta al migrar; el fusil
 desbloqueado y las estadísticas se conservan.
+
+## Cambios de la 0.12 · Limpieza y estructura por fases
+
+- **Fase 1 = carretera + almacén; Fase 2 = bosque**, también en el código y en los recursos:
+  `src/game/data/fase1/` (puntos y oleadas, poses de El Encargado), `src/game/data/fase2/`
+  (puntos y oleadas del bosque, poses de lobo, cazador y oso) y `src/game/data/comun/`
+  (poses y animación de A/B/C/D). `mission.ts` expone `FASE1`, `FASE2`, `PHASES` y `phaseOf()`.
+- **Recursos** en `public/assets/comun/` (enemigos A/B/C/D, coberturas compartidas, intro,
+  golpe, niebla, globos), `public/assets/fase1/{carretera,almacen}/` y `public/assets/fase2/bosque/`.
+  Las claves de textura no cambian. El service worker (`lo-v0.12.0`) precarga los 107 recursos.
+- **Fuera el código de la 0.7**: escenas de la casa rural (salón, dormitorio, patio), el jefe
+  «El Defensa», saltador, escupidor (bola de ácido y charcos), infectado mayor y el de la cama,
+  con su configuración, sonidos y textura de ácido. También los restos de la escena del Coloso
+  y del cristal en el reproductor de secuencias y `sceneLayers.ts`.
+- **Fuera las imágenes viejas**: fondos y coberturas de la 0.7, armas en primera persona,
+  escenas de la 0.8 (coche, contenedor, furgón, murete, tienda) y fondos despejados de la 0.9.
+  La silueta del coche rojo queda como máscara de origen en `design/v0.11.1/carretera/car-mask.png`.
+- Herramientas obsoletas retiradas; las que siguen escriben en las carpetas nuevas.
 
 ## Cambios de la 0.11.1 · Carretera nueva, refuerzos, colosos y manadas
 
@@ -255,28 +274,31 @@ ataque (el daño se aplica una vez, al entrar en la pose), impacto y caída (vis
 lanza (el ladrillo vuela separado de su cuerpo) y recoge otro; su impacto es
 procedural (retroceso y destello) porque la lámina no trae esa pose. Las cajas de
 impacto (cuerpo y cabeza) se miden **por pose** sobre la silueta
-(`src/game/data/enemyFrames.ts`). Las figuras fijas de la 0.7 quedan como respaldo.
+(`src/game/data/comun/enemyFrames.ts`). Las figuras fijas de la 0.7 quedan como respaldo.
 
 ## Estructura
 
 ```
 src/game/
-  mission.ts                Tipos y consultas de la misión (flujo activo: 4 puntos, 13 oleadas)
-  data/route.ts             Puntos de cobertura y oleadas de la Fase 1
-  data/sequences.ts         Carreras T01–T04 y escena del Coloso (planos, tiempos, sonidos)
-  data/animations.ts        Poses y tiempos por estado de A/B/C/D
-  data/enemyFrames.ts       Lienzos y cajas de impacto por pose (generado)
-  data/sceneLayers.ts       Posición de las capas de oclusión (generado)
-  data/legacyStages.ts      Escenas de la 0.7 (casa rural, patio, jefe): archivadas, fuera del flujo
+  mission.ts                Tipos y consultas de la misión (FASE1, FASE2, PHASES, phaseOf)
+  data/fase1/etapas.ts      Fase 1: carretera y almacén (5 puntos, 17 oleadas)
+  data/fase1/foremanFrames.ts  Poses de El Encargado y los empleados (generado)
+  data/fase2/etapas.ts      Fase 2: camino forestal (6 puntos)
+  data/fase2/forestFrames.ts   Poses de lobo, cazador y oso (generado)
+  data/comun/animations.ts  Poses y tiempos por estado de A/B/C/D
+  data/comun/enemyFrames.ts Lienzos y cajas de impacto por pose (generado)
+  data/sequences.ts         Carreras entre puntos de las dos fases (planos, tiempos, sonidos)
   scenes/SequencePlayer.ts  Reproduce las secuencias (cámara, balanceo, fundidos con movimiento)
   scenes/PlayScene.ts       La partida
-  entities/Infected.ts      Infectado con animación por poses (y respaldo 0.7)
+  entities/                 Infectado por poses, cuervo, El Encargado, oso, proyectiles…
   systems/                  Lógica pura y probada: armas, gestos, turnos, guardado v2, perspectiva…
-design/v0.8/                Paquete de diseño de la 0.8 (instrucciones, láminas, recortes, oleadas)
-public/assets/v08/          Recursos preparados de la 0.8 (fondos, oclusión, coberturas, poses)
-tools/prepare_v08_*.py      Preparación reproducible de esos recursos
+public/assets/comun/        Enemigos A/B/C/D, coberturas compartidas, intro, golpe, respaldos
+public/assets/fase1/        carretera/ (fondos y coche) y almacen/ (interior, El Encargado, empleados)
+public/assets/fase2/        bosque/ (fondos, taludes, lobo, cazador y oso)
+design/                     Paquetes de diseño por versión (origen de los recursos)
+tools/                      Preparación reproducible de los recursos
 tests/                      Pruebas unitarias (node --test)
-scripts/e2e_v08.py          Partidas automatizadas con Playwright
+scripts/e2e_v*.py           Partidas automatizadas con Playwright
 ```
 
 ## Recursos de la 0.8
@@ -286,10 +308,6 @@ Origen: `design/v0.8/` (bocetos de láminas: no se publican tal cual).
 - `tools/prepare_v08_enemies.py` segmenta la lámina de 24 poses completa con rembg
   (los recortes de 256 px cortan manos y caídas), limpia el halo gris, ancla los pies,
   amplía ×2 con enfoque suave, separa el ladrillo del lanzador y mide las cajas por pose.
-- `tools/prepare_v08_scenes.py` encuadra cada escenario en 720×1280 sin estirar,
-  recorta el objeto de cobertura con máscara (rembg para el contenedor; polígonos
-  para coche, furgón y murete) como **capa de oclusión** en su sitio y como cobertura
-  en primer plano, y genera el fondo sin contenedor para la escena del Coloso.
 
 ## Limitaciones conocidas (0.8)
 

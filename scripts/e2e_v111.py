@@ -60,7 +60,7 @@ with sync_playwright() as p:
     print('— Fondos nuevos de la carretera (móvil)')
     ctx, page = fresh(b)
     bad = []
-    page.on('response', lambda r: bad.append((r.status, r.url)) if '/assets/v111/' in r.url and r.status >= 400 else None)
+    page.on('response', lambda r: bad.append((r.status, r.url)) if '/assets/' in r.url and r.status >= 400 else None)
     for sid, bg in ROAD:
         at_stage(page, sid)
         for k, d, l in (('walker', 20, -0.3), ('runner', 12, 0.3)):

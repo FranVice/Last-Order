@@ -14,7 +14,7 @@
  * - Una compra valida nivel, requisitos, límite y saldo, y aplica todo de una vez.
  */
 import type { InfectedKind } from '../config.ts';
-import { ROUTE } from '../data/route.ts';
+import { FASE1 } from '../data/fase1/etapas.ts';
 import {
   addGrenade,
   addSpecial,
@@ -41,8 +41,8 @@ export const DIFFICULTY_TUNING: Record<Difficulty, { speed: number; damage: numb
 
 /** Monedas por baja. «elite» = Coloso jefe. */
 export const COIN_REWARDS: Record<Difficulty, Partial<Record<InfectedKind | 'elite', number>>> = {
-  normal: { walker: 1, runner: 1, thrower: 2, brute: 3, elite: 6, spitter: 2, elder: 2, leaper: 2, sleeper: 3, crow: 1, boss: 6, worker: 1, clerk: 1, foreman: 8, wolf: 1, hunter: 2, bear: 10 },
-  hard: { walker: 1, runner: 1, thrower: 3, brute: 5, elite: 10, spitter: 3, elder: 3, leaper: 3, sleeper: 4, crow: 1, boss: 10, worker: 1, clerk: 1, foreman: 12, wolf: 1, hunter: 3, bear: 15 },
+  normal: { walker: 1, runner: 1, thrower: 2, brute: 3, elite: 6, crow: 1, worker: 1, clerk: 1, foreman: 8, wolf: 1, hunter: 2, bear: 10 },
+  hard: { walker: 1, runner: 1, thrower: 3, brute: 5, elite: 10, crow: 1, worker: 1, clerk: 1, foreman: 12, wolf: 1, hunter: 3, bear: 15 },
 };
 
 export function coinsFor(kind: InfectedKind, elite: boolean, difficulty: Difficulty): number {
@@ -51,7 +51,7 @@ export function coinsFor(kind: InfectedKind, elite: boolean, difficulty: Difficu
 }
 
 /** Máximo de monedas de unos puntos de la ruta (todas las bajas) en una dificultad. */
-function maxCoins(stages: typeof ROUTE, difficulty: Difficulty): number {
+function maxCoins(stages: typeof FASE1, difficulty: Difficulty): number {
   let total = 0;
   for (const stage of stages) for (const wave of stage.waves) for (const s of wave.spawns) total += coinsFor(s.kind, !!s.elite, difficulty);
   return total;
@@ -59,12 +59,12 @@ function maxCoins(stages: typeof ROUTE, difficulty: Difficulty): number {
 
 /** Máximo de la carretera (las 13 oleadas de la propuesta 0.8, sin el almacén). */
 export function phaseOneMaxCoins(difficulty: Difficulty): number {
-  return maxCoins(ROUTE.filter((s) => s.id !== 'warehouse'), difficulty);
+  return maxCoins(FASE1.filter((s) => s.id !== 'warehouse'), difficulty);
 }
 
 /** Máximo de toda la Fase 1 con el almacén (0.9.1). Lo de nivel 2 sigue bloqueado hasta la Fase 2. */
 export function phaseOneFullMaxCoins(difficulty: Difficulty): number {
-  return maxCoins(ROUTE, difficulty);
+  return maxCoins(FASE1, difficulty);
 }
 
 /** Máximo en la dificultad más rentable: lo que nunca debe alcanzar una compra de nivel 2. */

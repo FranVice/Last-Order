@@ -22,8 +22,6 @@ export interface SequenceHost {
   setRain(on: boolean): void;
   /** Cobertura en primer plano: 0 = escondida, 1 = en su sitio. */
   setCoverShown(v: number): void;
-  /** La cobertura en primer plano se parte y cae (golpe del Coloso en T02). */
-  smashCover(): void;
 }
 
 interface Layer {
@@ -37,7 +35,7 @@ interface Layer {
 /**
  * Reproduce una secuencia de data/sequences.ts: planos de carrera compuestos con
  * los fondos (avance de cámara hacia el destino, balanceo, pasos y respiración),
- * fundidos con desplazamiento entre planos y, en T02, la escena del Coloso.
+ * fundidos con desplazamiento entre planos y sonidos de apoyo (puerta, rugido, cuervos).
  *
  * Mientras dura, la escena de juego está en fase 'moving' (sin apariciones ni
  * daño, la entrada no dispara). `skip()` termina al instante y llama igualmente a
@@ -47,9 +45,6 @@ export class SequencePlayer {
   private layers: Layer[] = [];
   private timers: Phaser.Time.TimerEvent[] = [];
   private tweens: Phaser.Tweens.Tween[] = [];
-  private actors: Phaser.GameObjects.GameObject[] = [];
-  private shards: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
-  private whiteout: Phaser.GameObjects.Rectangle | null = null;
   private onDone: (() => void) | null = null;
   private startedAt = 0;
   private bobT = 0;
@@ -89,21 +84,6 @@ export class SequencePlayer {
     this.log.length = 0;
     this.log.push(`start:${def.id}`);
     this.host.subtitle(null);
-    this.shards = scene.add
-      .particles(0, 0, 'dot', {
-        lifespan: { min: 500, max: 1100 },
-        speed: { min: 240, max: 900 },
-        angle: { min: 200, max: 340 },
-        gravityY: 1400,
-        scale: { start: 0.9, end: 0.2 },
-        alpha: { start: 0.95, end: 0 },
-        tint: [0xe8f4ff, 0xbcd6ea, 0xffffff],
-        blendMode: Phaser.BlendModes.ADD,
-        emitting: false,
-      })
-      .setDepth(LAYER_DEPTH + 20)
-      .setScrollFactor(0);
-    this.whiteout = scene.add.rectangle(W / 2, H / 2, W, H, 0xffffff, 0).setDepth(LAYER_DEPTH + 25).setScrollFactor(0);
     scene.events.on(Phaser.Scenes.Events.UPDATE, this.tick, this);
     this.runShots(def, 0);
   }
@@ -201,7 +181,6 @@ export class SequencePlayer {
 
   private cue(shot: RunShot): void {
     const sfx = this.host.sfx;
-    const scene = this.host.scene;
     if (shot.cue === 'breath') {
       sfx.breath();
       this.at(900, () => sfx.breath(), 0);
@@ -211,16 +190,6 @@ export class SequencePlayer {
       sfx.caw(-0.6);
       this.at(500, () => sfx.caw(0.5), 0);
       this.at(1100, () => sfx.caw(-0.2, true), 0);
-    }
-    else if (shot.cue === 'glass') {
-      // El cristal revienta al atravesarlo: destello, esquirlas y sacudida.
-      sfx.glass();
-      scene.cameras.main.shake(260, 0.012);
-      this.whiteout?.setFillStyle(0xffffff, 0.55);
-      if (this.whiteout) this.track(scene.tweens.add({ targets: this.whiteout, fillAlpha: 0, duration: 380, ease: 'Quad.Out' }));
-      this.shards?.explode(70, W / 2, H * 0.45);
-      this.at(120, () => this.shards?.explode(40, W * 0.3, H * 0.55), 0);
-      this.at(200, () => this.shards?.explode(40, W * 0.7, H * 0.5), 0);
     }
   }
 
@@ -265,12 +234,6 @@ export class SequencePlayer {
     const layers = this.layers;
     this.layers = [];
     for (const l of layers) scene.tweens.add({ targets: l.c, alpha: 0, duration: 220, onComplete: () => l.c.destroy() });
-    for (const a of this.actors) a.destroy();
-    this.actors = [];
-    this.shards?.destroy();
-    this.shards = null;
-    this.whiteout?.destroy();
-    this.whiteout = null;
     this.bobAmp = 0;
     done?.();
   }

@@ -35,7 +35,7 @@ export interface RunShot {
   /** Rótulo breve que acompaña al plano (subtítulo). */
   caption?: string;
   /** Suceso al empezar el plano. */
-  cue?: 'glass' | 'door' | 'roar' | 'breath' | 'crows';
+  cue?: 'door' | 'roar' | 'breath' | 'crows';
 }
 
 export interface SequenceDef {

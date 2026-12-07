@@ -8,5 +8,5 @@ for name, (x0, y0, x1) in boxes.items():
     cw = round(p.height * 9 / 16)
     cx = p.width // 2
     p = p.crop((max(0, cx - cw // 2), 0, max(0, cx - cw // 2) + cw, p.height)).resize((540, 960), Image.LANCZOS)
-    ImageEnhance.Contrast(p).enhance(1.06).save(f'public/assets/lunge-{name}.jpg', quality=76, optimize=True, progressive=True)
+    ImageEnhance.Contrast(p).enhance(1.06).save(f'public/assets/comun/lunge-{name}.jpg', quality=76, optimize=True, progressive=True)
     print(name, p.size)

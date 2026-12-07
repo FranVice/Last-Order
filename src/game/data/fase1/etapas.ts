@@ -1,5 +1,5 @@
 /**
- * Fase 1 (0.8): cuatro puntos de cobertura y 13 oleadas.
+ * Fase 1 · carretera y almacén: cinco puntos de cobertura y 17 oleadas.
  * Punto de partida: design/v0.8/OLEADAS_PROPUESTA.json. Mismo número de enemigos
  * por tipo y oleada; ritmo, carriles, distancias y concurrencia ajustados tras las
  * pruebas (como mucho 4–5 vivos a la vez, uno ataca cada vez).
@@ -13,7 +13,7 @@
  *
  * Tipos: A caminante (walker), B corredor (runner), C coloso (brute), D lanzador (thrower).
  */
-import type { MissionSpawn, StageDef } from '../mission.ts';
+import type { MissionSpawn, StageDef } from '../../mission.ts';
 
 type S = MissionSpawn;
 const A = (lane: number, delayMs: number, distance?: number): S => ({ kind: 'walker', lane, delayMs, distance });
@@ -29,7 +29,10 @@ const K = (lane: number, delayMs: number): S => ({ kind: 'crow', lane, delayMs }
  */
 export const FIRST_INFECTED: MissionSpawn = { kind: 'walker', lane: -0.6, delayMs: 0, distance: 25 };
 
-export const ROUTE: StageDef[] = [
+/** Puntos de la Fase 1, en orden. */
+export type Fase1StageId = 'car' | 'container' | 'van' | 'wall' | 'warehouse';
+
+export const FASE1: StageDef[] = [
   {
     id: 'car',
     title: 'Carretera de servicio',

@@ -35,5 +35,5 @@ bbox = img.split()[-1].point(lambda v: 255 if v > 30 else 0).getbbox()
 img = img.crop((0, bbox[1], w, h))
 out = img.resize((720, round(img.height * 720 / img.width)), Image.LANCZOS)
 arr = np.asarray(out).astype(np.float32); arr[..., :3] *= 0.8
-Image.fromarray(arr.astype(np.uint8), 'RGBA').save('public/assets/cover-barrier.png', optimize=True)
+Image.fromarray(arr.astype(np.uint8), 'RGBA').save('public/assets/comun/cover-barrier.png', optimize=True)
 print(out.size, 'borde', round(top.min()), round(top.max()))

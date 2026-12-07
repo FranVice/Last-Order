@@ -1,8 +1,8 @@
 """Iconos PWA a partir del fondo y del sprite del caminante."""
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
-bg = Image.open('public/assets/bg-mountain-road.jpg').convert('RGB')
-walker = Image.open('public/assets/infected-walker.png').convert('RGBA')
+bg = Image.open('design/iconos/bg-mountain-road.jpg').convert('RGB')
+walker = Image.open('public/assets/comun/infected-walker.png').convert('RGBA')
 
 def icon(size, maskable=False):
     base = bg.crop((60, 380, 560, 880)).resize((size, size), Image.LANCZOS)

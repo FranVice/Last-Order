@@ -3,7 +3,7 @@
  * pose (generado por tools/v11_prepare_forest.py: no editar a mano). Cajas normalizadas
  * [x, y, w, h] sobre el lienzo de cada pose; centro de apoyo = `foot`, al pie del lienzo.
  */
-import type { EnemyFrames } from './enemyFrames';
+import type { EnemyFrames } from '../comun/enemyFrames';
 
 export const FOREST_FRAMES = {
   "wolf": {

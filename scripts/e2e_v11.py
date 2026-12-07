@@ -71,7 +71,7 @@ with sync_playwright() as p:
     print('— Seis escenas del bosque en móvil')
     ctx, page = fresh(b)
     bad = []
-    page.on('response', lambda r: bad.append((r.status, r.url)) if '/assets/v11/' in r.url and r.status >= 400 else None)
+    page.on('response', lambda r: bad.append((r.status, r.url)) if '/assets/' in r.url and r.status >= 400 else None)
     for i, sid in enumerate(FOREST):
         at_stage(page, sid)
         s = st(page)

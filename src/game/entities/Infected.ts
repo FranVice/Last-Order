@@ -4,10 +4,10 @@ import { appearAlpha } from '../systems/appear';
 import { keepHeadInView, project } from '../systems/perspective';
 import type { Box, Target } from '../systems/combat';
 import type { EnemyCtx, EnemyStep } from './types';
-import { ANIMS, poseKey, walkPose, type AnimDef, type AnimKind } from '../data/animations';
-import { ENEMY_FRAMES as V08_FRAMES, type FrameBox } from '../data/enemyFrames';
-import { FOREMAN_FRAMES } from '../data/foremanFrames';
-import { FOREST_FRAMES } from '../data/forestFrames';
+import { ANIMS, poseKey, walkPose, type AnimDef, type AnimKind } from '../data/comun/animations';
+import { ENEMY_FRAMES as V08_FRAMES, type FrameBox } from '../data/comun/enemyFrames';
+import { FOREMAN_FRAMES } from '../data/fase1/foremanFrames';
+import { FOREST_FRAMES } from '../data/fase2/forestFrames';
 import { createMissPlan, nextShotMisses, type MissPlan } from '../systems/forest';
 
 /** Poses de la 0.8, empleados del almacén (0.10) y bosque (0.11). */
@@ -15,15 +15,13 @@ const ENEMY_FRAMES = { ...V08_FRAMES, worker: FOREMAN_FRAMES.worker, clerk: FORE
 
 export type { EnemyStep as InfectedStep } from './types';
 
-type GroundKind = 'walker' | 'runner' | 'brute' | 'thrower' | 'elder' | 'spitter' | 'worker' | 'clerk' | 'wolf' | 'hunter';
+type GroundKind = 'walker' | 'runner' | 'brute' | 'thrower' | 'worker' | 'clerk' | 'wolf' | 'hunter';
 
 /** Cajas de impacto normalizadas sobre cada sprite (0..1 desde la esquina superior izquierda). */
-const HITBOXES: Record<'walker' | 'runner' | 'brute' | 'elder' | 'spitter', { body: Box; head: Box }> = {
+const HITBOXES: Record<'walker' | 'runner' | 'brute', { body: Box; head: Box }> = {
   // Medidas sobre la silueta recortada de las láminas (tools/make_*.py).
-  elder: { body: { x: 0.1, y: 0.1, w: 0.8, h: 0.9 }, head: { x: 0.52, y: 0.0, w: 0.32, h: 0.13 } },
   walker: { body: { x: 0.12, y: 0.13, w: 0.78, h: 0.87 }, head: { x: 0.46, y: 0.0, w: 0.33, h: 0.15 } },
   runner: { body: { x: 0.08, y: 0.14, w: 0.82, h: 0.86 }, head: { x: 0.6, y: 0.0, w: 0.27, h: 0.17 } },
-  spitter: { body: { x: 0.08, y: 0.14, w: 0.82, h: 0.86 }, head: { x: 0.6, y: 0.0, w: 0.27, h: 0.17 } },
   brute: { body: { x: 0.12, y: 0.12, w: 0.8, h: 0.88 }, head: { x: 0.66, y: 0.0, w: 0.32, h: 0.15 } },
 };
 
@@ -32,8 +30,6 @@ const HITBOXES: Record<'walker' | 'runner' | 'brute' | 'elder' | 'spitter', { bo
  * con un tono frío y un objeto en la mano: se distingue por silueta y por lo que hace.
  */
 const LOOK: Record<GroundKind, { texture: string; box: keyof typeof HITBOXES; flip: boolean; color: [number, number, number] }> = {
-  elder: { texture: 'infected-elder', box: 'elder', flip: false, color: [236, 226, 214] },
-  spitter: { texture: 'infected-spitter', box: 'spitter', flip: true, color: [226, 236, 214] },
   walker: { texture: 'infected-walker', box: 'walker', flip: false, color: [232, 228, 222] },
   runner: { texture: 'infected-runner', box: 'runner', flip: false, color: [232, 228, 222] },
   brute: { texture: 'infected-brute', box: 'brute', flip: false, color: [232, 228, 222] },
@@ -47,8 +43,6 @@ const LOOK: Record<GroundKind, { texture: string; box: keyof typeof HITBOXES; fl
 /** Altura real aproximada de una persona (m). */
 const BODY_METERS = 1.74;
 const P = GAME_CONFIG.projectile;
-const SP = GAME_CONFIG.spitter;
-const EL = GAME_CONFIG.elder;
 const HU = GAME_CONFIG.hunter;
 const WO = GAME_CONFIG.wolf;
 /** Boca del cañón en la pose «disparo» del cazador (normalizado sobre el lienzo). */
@@ -109,7 +103,7 @@ export class Infected {
   private lunge = 0;
   private holdDistance: number;
   private windupStart: number | null = null;
-  private windupKind: 'rock' | 'spit' | 'lob' | 'shot' = 'rock';
+  private windupKind: 'rock' | 'shot' = 'rock';
   /** Cazador: cuenta de disparos y fallo deliberado por bloque (por instancia). */
   readonly missPlan: MissPlan | null = null;
   private windupMs: number = P.windupMs;
@@ -117,7 +111,6 @@ export class Infected {
   private nextThrowAt = 0;
   private handEmptyUntil = 0;
   /** Infectado mayor: retrocede tras un impacto (o tras golpear) hasta este instante. */
-  private retreatUntil = 0;
   private attacks = 0;
   /** Golpes del Coloso jefe detenidos con la cobertura. */
   blocks = 0;
@@ -154,9 +147,7 @@ export class Infected {
     this.distance = spawnDistance;
     this.speed = this.stats.speed * speedMultiplier * (0.9 + Math.random() * 0.2);
     // Se planta a media distancia, siempre por delante de donde aparece.
-    this.holdDistance = this.kind === 'spitter'
-      ? Math.min(spawnDistance * 0.75, SP.holdMin + Math.random() * (SP.holdMax - SP.holdMin))
-      : this.kind === 'hunter'
+    this.holdDistance = this.kind === 'hunter'
         ? Math.min(spawnDistance * 0.8, HU.holdMin + Math.random() * (HU.holdMax - HU.holdMin))
       : Math.min(spawnDistance * 0.55, P.holdMin + Math.random() * (P.holdMax - P.holdMin));
     const look = LOOK[this.kind];
@@ -185,7 +176,7 @@ export class Infected {
   }
 
   /** Tipo del ataque a distancia en preparación. */
-  get windup(): 'rock' | 'spit' | 'lob' | 'shot' | null {
+  get windup(): 'rock' | 'shot' | null {
     return this.windupStart === null ? null : this.windupKind;
   }
 
@@ -233,7 +224,7 @@ export class Infected {
       this.holdsTurn = false;
       ctx.done(this.id);
     }
-    this.phase += dtMs * 0.001 * (this.kind === 'runner' || this.kind === 'wolf' ? 9 : this.kind === 'worker' || this.kind === 'clerk' ? 5.4 : this.kind === 'brute' ? 3.4 : this.kind === 'elder' ? 3.0 : 4.6);
+    this.phase += dtMs * 0.001 * (this.kind === 'runner' || this.kind === 'wolf' ? 9 : this.kind === 'worker' || this.kind === 'clerk' ? 5.4 : this.kind === 'brute' ? 3.4 : 4.6);
     const atk = this.kind === 'wolf' ? WO.attackDistance : GAME_CONFIG.spawn.attackDistance;
 
     if (this.kind === 'brute' && this.bornAt !== null) {
@@ -251,15 +242,12 @@ export class Infected {
     if (this.state === 'walking') {
       if (this.rage === 'tell') {
         // Se planta a rugir: el aviso de que viene más rápido.
-      } else if (now < this.retreatUntil) {
-        // Infectado mayor: retrocede tambaleándose y vuelve a presionar.
-        this.distance = Math.min(Infected.fogFar, this.distance + (EL.retreatSpeed * dtMs) / 1000);
       } else if (now >= this.staggerUntil) {
         // La animación de paso acelera a la par que el avance (los pies no patinan).
         this.distance -= (this.speed * pace * dtMs) / 1000;
         this.walkT += dtMs * pace;
       }
-      if ((this.kind === 'thrower' || this.kind === 'spitter' || this.kind === 'hunter') && this.distance <= this.holdDistance && !ctx.hidden?.(this.target(), this.distance)) {
+      if ((this.kind === 'thrower' || this.kind === 'hunter') && this.distance <= this.holdDistance && !ctx.hidden?.(this.target(), this.distance)) {
         // El lanzador se planta a media distancia y lanza desde ahí, nunca tapado por la cobertura.
         this.state = 'holding';
         this.nextThrowAt = Math.max(this.nextThrowAt, now + 450);
@@ -294,11 +282,6 @@ export class Infected {
           this.recoverUntil = now + this.stats.attackEvery * 1000;
           this.lunge = 1;
           this.attacks += 1;
-          if (this.kind === 'elder') {
-            // El mayor se aparta tras golpear y vuelve: ritmo legible con dos a la vez.
-            this.state = 'walking';
-            this.retreatUntil = now + EL.backoffMs;
-          }
         } else {
           // Otro golpe acaba de caer: espera en tensión (aviso lleno) un instante. El lobo
           // espera agazapado, antes del salto (el contacto de la manada queda escalonado).
@@ -315,11 +298,7 @@ export class Infected {
       if (this.windupStart === null && now >= this.nextThrowAt && now >= this.staggerUntil && ctx.turn(this.id)) {
         this.holdsTurn = true;
         this.windupStart = now;
-        if (this.kind === 'spitter') {
-          // Alterna escupitajo directo (cubrirse) y bola en arco (cambiar de posición).
-          this.windupKind = ctx.lanes > 1 && this.attacks % 2 === 1 ? 'lob' : 'spit';
-          this.windupMs = this.windupKind === 'lob' ? SP.lobWindupMs : SP.spitWindupMs;
-        } else if (this.kind === 'hunter') {
+        if (this.kind === 'hunter') {
           // Alza el arma y apunta: el aviso para cubrirse.
           this.windupKind = 'shot';
           this.windupMs = HU.aimMs;
@@ -332,10 +311,10 @@ export class Infected {
         const kind = this.windupKind;
         this.windupStart = null;
         this.holdsTurn = false;
-        const flight = kind === 'lob' ? SP.lobFlightMs : kind === 'spit' ? SP.spitFlightMs : kind === 'shot' ? HU.flightMs : P.flightMs;
+        const flight = kind === 'shot' ? HU.flightMs : P.flightMs;
         ctx.done(this.id, flight * 0.6 + GAME_CONFIG.director.gapMs);
         this.attacks += 1;
-        this.nextThrowAt = now + (this.kind === 'spitter' ? SP.cooldownMs : this.kind === 'hunter' ? HU.cooldownMs : P.cooldownMs);
+        this.nextThrowAt = now + (this.kind === 'hunter' ? HU.cooldownMs : P.cooldownMs);
         this.handEmptyUntil = now + 700;
         this.lunge = this.kind === 'hunter' ? 0.3 : 0.7;
         if (this.anim) {
@@ -347,7 +326,7 @@ export class Infected {
         }
         // La posición de salida se toma con la pose que corresponde (boca del cañón al disparar).
         if (this.anim) this.setPose(this.currentPose(now), now);
-        const hand = this.kind === 'spitter' ? this.mouthPoint() : this.kind === 'hunter' ? this.muzzle() : this.anim ? this.throwHand() : this.handPoint(1);
+        const hand = this.kind === 'hunter' ? this.muzzle() : this.anim ? this.throwHand() : this.handPoint(1);
         step.release = { x: hand.x, y: hand.y, distance: this.distance, lane: this.lane, kind };
         // Un fallo deliberado por cada bloque de tres disparos del mismo cazador.
         if (kind === 'shot' && this.missPlan) step.release.miss = nextShotMisses(this.missPlan, HU.block);
@@ -405,10 +384,6 @@ export class Infected {
       this.die();
       return true;
     }
-    if (this.kind === 'elder') {
-      this.retreatUntil = now + EL.retreatMs;
-      if (this.state === 'holding' || this.state === 'attacking') this.state = 'walking';
-    }
     this.layout(now);
     return false;
   }
@@ -431,11 +406,6 @@ export class Infected {
     const left = s.x - s.displayWidth * s.originX;
     const top = s.y - s.displayHeight;
     return { x: left + MUZZLE.x * s.displayWidth, y: top + MUZZLE.y * s.displayHeight };
-  }
-
-  private mouthPoint(): { x: number; y: number } {
-    const t = this.target().head;
-    return { x: t.x + t.w / 2, y: t.y + t.h * 0.75 };
   }
 
   private die(): void {
@@ -509,7 +479,7 @@ export class Infected {
       if (a.leap && prep !== null && prep >= (a.leapAt ?? 1)) return a.leap;
       return a.ready;
     }
-    if (now < this.staggerUntil || now < this.retreatUntil || this.rage === 'tell') return a.ready;
+    if (now < this.staggerUntil || this.rage === 'tell') return a.ready;
     return walkPose(a, this.walkT);
   }
 
@@ -572,7 +542,7 @@ export class Infected {
     const shake = this.rage === 'tell' ? Math.sin(now / 18) * h * 0.012 : 0;
     s.setPosition(px + shake + this.recoil * h * 0.04 * (this.lane >= 0 ? 1 : -1), p.y - bob - lift);
     // Anticipación: se echa atrás; impacto procedural del lanzador: sacudida.
-    s.setAngle((this.kind === 'wolf' ? 0 : (prep ?? 0) * -4) + this.recoil * 7 + (now < this.retreatUntil ? -6 : 0));
+    s.setAngle((this.kind === 'wolf' ? 0 : (prep ?? 0) * -4) + this.recoil * 7);
     s.setDepth(1000 - this.distance * 10);
     this.ground.setDepth(s.depth - 0.5);
     if (this.ghost) {
@@ -603,13 +573,9 @@ export class Infected {
     const bob = Math.abs(Math.sin(this.phase)) * h * (holding ? 0.004 : 0.012);
     const prep = this.meleePrep(now);
     const lungeScale = 1 + this.lunge * 0.09 + (prep ?? 0) * 0.07;
-    // Escupidor: hincha el pecho y echa la cabeza atrás durante el aviso.
-    const wind = this.windupStart === null ? 0 : Math.min(1, (now - this.windupStart) / this.windupMs);
-    const swell = this.kind === 'spitter' ? 1 + wind * 0.08 : 1;
-    s.setScale(scale * lungeScale * swell * (1 + Math.sin(this.phase * 2) * 0.008), scale * lungeScale);
+    s.setScale(scale * lungeScale * (1 + Math.sin(this.phase * 2) * 0.008), scale * lungeScale);
     s.setPosition(p.x, p.y - bob + this.lunge * h * 0.04);
-    const retreating = now < this.retreatUntil;
-    s.setAngle(Math.sin(this.phase) * (this.kind === 'runner' ? 4 : this.kind === 'elder' ? 3.5 : holding ? 1.2 : 2.5) + (this.windingUp ? (this.kind === 'spitter' ? 6 * wind : -4) : 0) + (prep ?? 0) * 5 + (retreating ? -9 : 0));
+    s.setAngle(Math.sin(this.phase) * (this.kind === 'runner' ? 4 : holding ? 1.2 : 2.5) + (this.windingUp ? -4 : 0) + (prep ?? 0) * 5);
     s.setDepth(1000 - this.distance * 10);
     this.ground.setDepth(s.depth - 0.5);
 
@@ -649,9 +615,9 @@ export class Infected {
         b = 80;
       }
       if (this.windupStart !== null) {
-        // Preparando un lanzamiento: la figura se tiñe y late (ámbar piedra, verde ácido).
+        // Preparando un lanzamiento: la figura se tiñe de ámbar y late.
         const k = 0.5 + 0.5 * Math.sin(now / 70);
-        const [tr, tg, tb] = this.kind === 'spitter' ? (this.windupKind === 'lob' ? [230, 255, 60] : [150, 255, 90]) : [255, 190, 90];
+        const [tr, tg, tb] = [255, 190, 90];
         r = Phaser.Math.Linear(r, tr, 0.55 * k);
         g = Phaser.Math.Linear(g, tg, 0.45 * k);
         b = Phaser.Math.Linear(b, tb, 0.6 * k);
@@ -696,23 +662,14 @@ export class Infected {
       // Indicador sobre la cabeza que se llena: cuando se cierra, el objeto sale.
       gr.lineStyle(Math.max(4, r * 0.22), 0x0d0a04, 0.75);
       gr.strokeCircle(cx, cy, r);
-      const warn = this.kind === 'spitter' ? (this.windupKind === 'lob' ? 0xe6ff3a : 0x9be84f) : 0xf2a33a;
+      const warn = 0xf2a33a;
       gr.lineStyle(Math.max(4, r * 0.22), warn, pulse);
       gr.beginPath();
       gr.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k, false);
       gr.strokePath();
-      if (this.windupKind === 'lob') {
-        // Bola en arco: flecha curva hacia abajo (va a caer en tu posición).
-        gr.lineStyle(Math.max(3, r * 0.16), warn, pulse);
-        gr.beginPath();
-        gr.arc(cx, cy + r * 0.2, r * 0.45, Math.PI * 1.1, Math.PI * 1.9, false);
-        gr.strokePath();
-        gr.fillStyle(warn, pulse).fillTriangle(cx + r * 0.38, cy + r * 0.05, cx + r * 0.58, cy + r * 0.45, cx + r * 0.18, cy + r * 0.38);
-      } else {
-        gr.fillStyle(warn, pulse);
-        gr.fillRect(cx - r * 0.12, cy - r * 0.55, r * 0.24, r * 0.7);
-        gr.fillCircle(cx, cy + r * 0.42, r * 0.13);
-      }
+      gr.fillStyle(warn, pulse);
+      gr.fillRect(cx - r * 0.12, cy - r * 0.55, r * 0.24, r * 0.7);
+      gr.fillCircle(cx, cy + r * 0.42, r * 0.13);
     }
   }
 

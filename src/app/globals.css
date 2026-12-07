@@ -48,7 +48,7 @@ button {
 .backdrop {
   position: fixed;
   inset: -40px;
-  background: url('/assets/bg-mission.jpg') center / cover no-repeat;
+  background: url('/assets/comun/bg-mission.jpg') center / cover no-repeat;
   filter: blur(24px) brightness(0.32) saturate(0.7);
   transform: scale(1.1);
 }

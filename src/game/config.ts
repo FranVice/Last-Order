@@ -4,7 +4,7 @@
  * Este módulo no depende de Phaser (lo usan también las pruebas).
  */
 
-export type InfectedKind = 'walker' | 'runner' | 'brute' | 'thrower' | 'spitter' | 'crow' | 'elder' | 'leaper' | 'sleeper' | 'boss' | 'worker' | 'clerk' | 'foreman' | 'wolf' | 'hunter' | 'bear';
+export type InfectedKind = 'walker' | 'runner' | 'brute' | 'thrower' | 'crow' | 'worker' | 'clerk' | 'foreman' | 'wolf' | 'hunter' | 'bear';
 
 export interface InfectedStats {
   /** Puntos de vida (un disparo al cuerpo quita 1). */
@@ -263,40 +263,6 @@ export const GAME_CONFIG = {
     supplyShells: 4,
   },
 
-  /** Saltador (patio) y el cadáver de la cama (dormitorio). */
-  leaper: {
-    /** Postura agachada antes del salto (ms): el aviso. */
-    crouchMs: 900,
-    /** Duración del salto hasta el jugador (ms). */
-    leapMs: 480,
-    /** Aturdido tras estrellarse contra la cobertura (ms): ventana para castigarlo. */
-    stunMs: 1300,
-    /** Carrera lateral entre saltos (ms). */
-    scuttleMinMs: 1300,
-    scuttleMaxMs: 2200,
-    /** Distancia desde la que salta (m). */
-    leapFrom: 6,
-  },
-
-  /** Infectado que escupe ácido. */
-  spitter: {
-    /** Escupitajo directo: lo detiene la cobertura. */
-    spitDamage: 16,
-    spitWindupMs: 950,
-    spitFlightMs: 900,
-    /** Bola en arco: cae en tu posición; la cobertura no protege, hay que cambiar de posición. */
-    lobDamage: 24,
-    lobWindupMs: 1050,
-    lobFlightMs: 1350,
-    /** Charco que deja la bola (ms) y daño por segundo si te quedas en él. */
-    puddleMs: 2600,
-    puddleDps: 12,
-    cooldownMs: 2300,
-    /** Distancia a la que se planta (m). */
-    holdMin: 11,
-    holdMax: 15,
-  },
-
   /** Cuervos: aviso y picado (de uno en uno). */
   crow: {
     announceMs: 820,
@@ -304,42 +270,6 @@ export const GAME_CONFIG = {
     circleMinMs: 1800,
     circleMaxMs: 3000,
     height: 3.4,
-  },
-
-  /** Infectado mayor: retrocede tras un impacto y después de cada golpe, y vuelve a presionar. */
-  elder: {
-    retreatMs: 620,
-    retreatSpeed: 1.6,
-    /** Tras golpear se aparta este tiempo antes de volver. */
-    backoffMs: 900,
-  },
-
-  /** Primer jefe: jugador de fútbol americano infectado. */
-  boss: {
-    name: 'El Defensa',
-    hp: 64,
-    /** Distancia desde la que prepara la embestida (m). */
-    chargeFrom: 11,
-    /** Aviso con el hombro bajado (ms): primeras embestidas, normal y con poca vida. */
-    prepLearnMs: 1650,
-    prepMs: 1150,
-    prepEnragedMs: 900,
-    /** Embestidas «de aprendizaje» con aviso largo. */
-    learnCharges: 2,
-    /** Duración de la carrera hasta el jugador (ms). */
-    chargeMs: 560,
-    damage: 30,
-    /** Aturdido tras chocar contra la cobertura (ms) y daño extra mientras dura. */
-    stunMs: 1500,
-    stunBonus: 1.5,
-    /** Retirada para tomar distancia (ms): la ventana para disparar o recargar. */
-    retreatMs: 2900,
-    retreatEnragedMs: 2300,
-    retreatTo: 14,
-    /** Por debajo de esta fracción de vida acelera. */
-    enrageAt: 0.5,
-    /** El casco reduce el daño a la cabeza (multiplica el daño de cabeza). */
-    helmet: 0.75,
   },
 
   /** Objetos lanzados por el infectado lanzador. */
@@ -511,12 +441,7 @@ export const GAME_CONFIG = {
     runner: { hp: 2, speed: 3.4, damage: 9, prepMs: 600, attackEvery: 1.0, knockback: 0.9, sway: 0.22, height: 0.86, score: 150 },
     brute: { hp: 12, speed: 1.0, damage: 24, prepMs: 1100, attackEvery: 1.9, knockback: 0.2, sway: 0.03, height: 1.08, score: 300 },
     thrower: { hp: 3, speed: 1.6, damage: 12, prepMs: 800, attackEvery: 1.4, knockback: 0.5, sway: 0.04, height: 1.02, score: 250 },
-    elder: { hp: 8, speed: 1.25, damage: 18, prepMs: 1050, attackEvery: 2.1, knockback: 0.45, sway: 0.06, height: 1.04, score: 260 },
-    spitter: { hp: 4, speed: 1.5, damage: 12, prepMs: 850, attackEvery: 1.5, knockback: 0.6, sway: 0.05, height: 0.98, score: 240 },
-    leaper: { hp: 5, speed: 2.6, damage: 20, prepMs: 900, attackEvery: 1.6, knockback: 0.7, sway: 0.1, height: 0.92, score: 260 },
-    sleeper: { hp: 9, speed: 2.4, damage: 22, prepMs: 900, attackEvery: 1.6, knockback: 0.5, sway: 0.1, height: 0.94, score: 400 },
     crow: { hp: 2, speed: 3.2, damage: 9, prepMs: 820, attackEvery: 1.2, knockback: 0.8, sway: 0.15, height: 0.62, score: 160 },
-    boss: { hp: 64, speed: 2.2, damage: 30, prepMs: 1150, attackEvery: 2.5, knockback: 0.1, sway: 0.02, height: 1.16, score: 3000 },
     // 0.10 · almacén: empleados zombi (operario y empleada) y El Encargado.
     worker: { hp: 3, speed: 1.9, damage: 14, prepMs: 800, attackEvery: 1.4, knockback: 0.55, sway: 0.05, height: 1.02, score: 120 },
     clerk: { hp: 3, speed: 2.1, damage: 12, prepMs: 750, attackEvery: 1.3, knockback: 0.6, sway: 0.06, height: 0.97, score: 120 },

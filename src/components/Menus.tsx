@@ -46,7 +46,7 @@ export function TitleScreen(props: {
         <h1 className="logo">
           Last <span>Order</span>
         </h1>
-        <p className="version-tag">v0.11.1 · Carretera nueva y Fase 2</p>
+        <p className="version-tag">v0.12.0 · Fase 1 y Fase 2</p>
       </div>
       <div className="menu-actions">
         <p className="hint">

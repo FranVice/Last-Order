@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { GAME_CONFIG } from '../src/game/config.ts';
 import { project, setView, setCameraX, parallaxFactor, avoidLateral, blockerWeight } from '../src/game/systems/perspective.ts';
 import { readFileSync } from 'node:fs';
-import { STAGES as ALL_STAGES, LEGACY_STAGES, FIRST_INFECTED, BOSS_WAVE, TOTAL_WAVES, getStage, globalWave, nextStage } from '../src/game/mission.ts';
+import { STAGES as ALL_STAGES, FIRST_INFECTED, BOSS_WAVE, TOTAL_WAVES, getStage, globalWave, nextStage } from '../src/game/mission.ts';
 import { SEQUENCES, sequenceFrom, sequenceMs } from '../src/game/data/sequences.ts';
-import { ANIMS, walkPose } from '../src/game/data/animations.ts';
-import { FOREMAN_FRAMES } from '../src/game/data/foremanFrames.ts';
-import { ENEMY_FRAMES } from '../src/game/data/enemyFrames.ts';
-import { FOREST_FRAMES } from '../src/game/data/forestFrames.ts';
+import { ANIMS, walkPose } from '../src/game/data/comun/animations.ts';
+import { FOREMAN_FRAMES } from '../src/game/data/fase1/foremanFrames.ts';
+import { ENEMY_FRAMES } from '../src/game/data/comun/enemyFrames.ts';
+import { FOREST_FRAMES } from '../src/game/data/fase2/forestFrames.ts';
 import { beginGesture, moveGesture, tickGesture, endGesture } from '../src/game/systems/gesture.ts';
 import { createDirector, requestTurn, releaseTurn, meleeAllowed, noteMelee } from '../src/game/systems/director.ts';
 import { emptySave, loadSave, saveCheckpoint, clearCheckpoint, unlockRifle, recordCompletion, SAVE_KEY, LEGACY_SAVE_KEY, type StorageLike, type Checkpoint } from '../src/game/systems/save.ts';
@@ -127,13 +127,12 @@ test('fase 1: cantidades por oleada y tipo idénticas a OLEADAS_PROPUESTA.json',
   assert.ok(flat[6].w.spawns.some((sp) => sp.kind === 'brute' && sp.elite), 'el Coloso jefe cierra la 7');
 });
 
-test('fase 1: sin saltadores, escupidores ni jefe; los cuervos solo en el almacén; las escenas antiguas se conservan', () => {
+test('fase 1: solo A/B/C/D en la carretera; los cuervos y El Encargado solo en el almacén', () => {
   const kindsOf = (ss: typeof STAGES) => new Set(ss.flatMap((s) => s.waves.flatMap((w) => w.spawns.map((sp) => sp.kind))));
   assert.deepEqual([...kindsOf(STAGES.filter((s) => s.id !== 'warehouse'))].sort(), ['brute', 'runner', 'thrower', 'walker']);
   assert.deepEqual([...kindsOf(STAGES.filter((s) => s.id === 'warehouse'))].sort(), ['brute', 'crow', 'foreman', 'runner', 'thrower', 'walker']);
   const crows = getStage('warehouse').waves.slice(0, 3).map((w) => w.spawns.filter((sp) => sp.kind === 'crow').length);
   assert.ok(crows[0] < crows[2], 'cada vez más cuervos');
-  assert.deepEqual(LEGACY_STAGES.map((s) => s.id), ['road', 'salon', 'bedroom', 'patio']);
   assert.ok(STAGES.every((s) => !['road', 'salon', 'bedroom', 'patio'].includes(s.id)));
 });
 
@@ -366,4 +365,19 @@ test('0.10 El Encargado: ciclo asomarse → preparar → soltar → completar �
   // Poses y objetos del arte.
   const poses = Object.keys(FOREMAN_FRAMES.foreman.poses).sort();
   assert.deepEqual(poses, ['alert', 'crouch', 'follow', 'hit', 'kneel', 'peek', 'prep', 'release', 'rise']);
+});
+
+test('0.12 fases: carretera y almacén = Fase 1, bosque = Fase 2; recursos en public/assets/{comun,fase1,fase2}', async () => {
+  const { PHASES, phaseOf, FASE1, FASE2 } = await import('../src/game/mission.ts');
+  assert.deepEqual(PHASES.map((p) => p.id), [1, 2]);
+  assert.deepEqual(FASE1.map((s) => s.id), ['car', 'container', 'van', 'wall', 'warehouse']);
+  assert.deepEqual(FASE2.map((s) => s.id), ['trail', 'pines', 'stream', 'pass', 'descent', 'village']);
+  assert.deepEqual(ALL_STAGES.map((s) => s.id), [...FASE1, ...FASE2].map((s) => s.id));
+  for (const s of FASE1) assert.equal(phaseOf(s.id), 1);
+  for (const s of FASE2) assert.equal(phaseOf(s.id), 2);
+  const fs = await import('node:fs');
+  const boot = fs.readFileSync('src/game/scenes/BootScene.ts', 'utf8');
+  const paths = [...boot.matchAll(/this\.load\.image\([^,]+,\s*[`'"]([^`'"]+)[`'"]/g)].map((m) => m[1]);
+  assert.ok(paths.length > 10 && paths.every((p) => /^(comun|fase1|fase2)\//.test(p)), paths.filter((p) => !/^(comun|fase1|fase2)\//.test(p)).join(', '));
+  assert.ok(!fs.existsSync('src/game/data/legacyStages.ts') && !fs.existsSync('src/game/entities/Boss.ts'), 'sin código de la 0.7');
 });

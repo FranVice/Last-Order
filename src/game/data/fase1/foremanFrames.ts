@@ -3,7 +3,7 @@
  * pose (generado por tools/v10_prepare_foreman.py: no editar a mano). Cajas normalizadas
  * [x, y, w, h] sobre el lienzo de cada pose; centro de los pies = `foot`, al pie del lienzo.
  */
-import type { EnemyFrames } from './enemyFrames';
+import type { EnemyFrames } from '../comun/enemyFrames';
 
 export const FOREMAN_FRAMES = {
   "foreman": {

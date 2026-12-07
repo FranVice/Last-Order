@@ -14,7 +14,7 @@ del alfa propio (los halos son casi transparentes) y se descarta lo saturado roj
 
 Cada grupo comparte la escala de su lámina y un lienzo uniforme, con los pies anclados
 al pie del lienzo (centro de los pies = `foot`). Se generan cajas de cuerpo y cabeza por
-pose → src/game/data/foremanFrames.ts. Objetos: recorte ajustado con su alfa.
+pose → src/game/data/fase1/foremanFrames.ts. Objetos: recorte ajustado con su alfa.
 
 Uso:  python tools/v10_prepare_foreman.py   (requiere rembg, scipy, pillow, numpy)
 """
@@ -27,8 +27,8 @@ from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / 'design/v0.10/encargado'
-OUT = ROOT / 'public/assets/v10'
-TS = ROOT / 'src/game/data/foremanFrames.ts'
+OUT = ROOT / 'public/assets/fase1/almacen'
+TS = ROOT / 'src/game/data/fase1/foremanFrames.ts'
 OUT.mkdir(parents=True, exist_ok=True)
 session = new_session('isnet-general-use')
 
@@ -207,7 +207,7 @@ lines = [
     ' * pose (generado por tools/v10_prepare_foreman.py: no editar a mano). Cajas normalizadas',
     ' * [x, y, w, h] sobre el lienzo de cada pose; centro de los pies = `foot`, al pie del lienzo.',
     ' */',
-    "import type { EnemyFrames } from './enemyFrames';",
+    "import type { EnemyFrames } from '../comun/enemyFrames';",
     '',
     f'export const FOREMAN_FRAMES = {json.dumps(frames, indent=2)} as const satisfies Record<string, EnemyFrames>;',
     '',

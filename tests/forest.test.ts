@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME_CONFIG } from '../src/game/config.ts';
-import { STAGES, FOREST, getStage, nextStage } from '../src/game/mission.ts';
+import { STAGES, FASE2 as FOREST, getStage, nextStage } from '../src/game/mission.ts';
 import { SEQUENCES, sequenceFrom } from '../src/game/data/sequences.ts';
-import { ANIMS } from '../src/game/data/animations.ts';
-import { FOREST_FRAMES } from '../src/game/data/forestFrames.ts';
+import { ANIMS } from '../src/game/data/comun/animations.ts';
+import { FOREST_FRAMES } from '../src/game/data/fase2/forestFrames.ts';
 import { createMissPlan, nextShotMisses, bearNext, bearSwipeDamage, bearDamageTaken, shotsToKill, type BearPhase } from '../src/game/systems/forest.ts';
 
 const BE = GAME_CONFIG.bear;
@@ -152,7 +152,7 @@ test('0.11 oso: aguanta muchos impactos con las armas iniciales y bastantes con 
   assert.ok(rifle > W.rifle.magazine, `fusil: ${rifle} balas (más de un cargador)`);
   // La vida se conserva entre retiradas: no hay regeneración en la configuración.
   assert.ok(!('regen' in BE));
-  assert.ok(BE.hp >= GAME_CONFIG.infected.boss.hp, 'más resistente que el Coloso jefe');
+  assert.ok(BE.hp >= GAME_CONFIG.infected.brute.hp * GAME_CONFIG.colossus.hpMult, 'más resistente que el Coloso jefe');
 });
 
 test('0.11 oso: bandadas de cuervos con cada retirada, con un máximo a la vez', () => {
