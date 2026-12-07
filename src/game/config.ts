@@ -48,6 +48,15 @@ export const GAME_CONFIG = {
     laneHalfWidth: 4,
   },
 
+  /**
+   * 0.13 · franja superior reservada al HUD (salud, monedas y barra del jefe), en px del lienzo.
+   * Nada que haya que ver o tocar (cuervos, sus avisos, el aviso del oso) se dibuja por encima
+   * de esta línea; la barra del jefe vive dentro de la franja y nunca tapa el escenario.
+   */
+  hud: {
+    reserveTop: 280,
+  },
+
   player: {
     maxHp: 100,
     /** Holgura del área de impacto en píxeles (ayuda en pantallas táctiles). */
@@ -394,8 +403,13 @@ export const GAME_CONFIG = {
     swipeMs: 360,
     /** Apoyo tras el zarpazo (ms): ventana para castigarle de cerca. */
     supportMs: 1100,
-    /** Zarpazos por acercamiento antes de retirarse. */
-    swipesPerVisit: 1,
+    /**
+     * 0.13 · dos zarpazos independientes por acercamiento: aviso → zarpazo 1 → apoyo corto
+     * (`betweenSwipesMs`) → aviso completo → zarpazo 2 → apoyo → retirada → recuperación.
+     * Cada uno se esquiva por separado (cubrirse) y aplica daño una sola vez.
+     */
+    swipesPerVisit: 2,
+    betweenSwipesMs: 700,
     /** Fracción de la vida máxima del jugador que quita cada zarpazo conectado. */
     swipeFraction: 0.5,
     enrageAt: 0.4,
@@ -411,7 +425,19 @@ export const GAME_CONFIG = {
     /** Vida ×2,5 la de un coloso normal (12 → 30): diez veces la de un caminante. */
     hpMult: 2.5,
     sizeMult: 1.18,
-    damageMult: 1.25,
+    /**
+     * 0.13 · golpe del Coloso jefe ×2 el de un coloso normal (24 → 48; antes ×1,25 = 30: 1,6
+     * veces el daño anterior). Dos golpes seguidos dejan al jugador al borde; tres matan.
+     */
+    damageMult: 2,
+    /** Golpes contra la barrera de hormigón hasta romperla (intacta → agrietada → destruida). */
+    barrierHits: 3,
+    /**
+     * Tramo final: con esta fracción de vida o menos avanza más rápido. El aviso del golpe
+     * (preparación) no se acorta: ningún ataque es inevitable.
+     */
+    finalStretchAt: 0.35,
+    finalSpeedMult: 1.35,
     /**
      * 0.11.1 · Furia de los colosos (normales y jefe): tras `rageAfterMs` de encuentro activo
      * (desde que aparece; se congela con la pausa) se detiene, ruge y se tiñe (`rageTellMs`) y

@@ -44,6 +44,19 @@ def at_stage(page, stage, wave=0, clear=True):
     wait_game(page, 100)
 
 
+def pass_bonus(page):
+    """0.13: si aparece el puesto de feria (Bonus Track) en la transición, se omite y se sigue."""
+    c = page.evaluate('window.__lastOrder.carnival()')
+    if not c or not c['armed']:
+        return False
+    if not c['attempt']['done']:
+        click_canvas(page, 360, 1160)  # «Omitir»
+        page.wait_for_timeout(500)
+    click_canvas(page, 360, 1160)  # «Seguir el camino»
+    page.wait_for_timeout(700)
+    return True
+
+
 def bear(page):
     return next((t for t in tg(page) if t['kind'] == 'bear'), None)
 
@@ -295,6 +308,8 @@ with sync_playwright() as p:
     seqs = set()
     end = time.time() + 30
     while time.time() < end and not page.query_selector('.menu.over.won'):
+        if pass_bonus(page):
+            continue
         c = st(page)['cinematic']
         if c:
             seqs.add(c['id'])
@@ -316,6 +331,8 @@ with sync_playwright() as p:
     end = time.time() + 1200
     last_seq = None
     while time.time() < end and not page.query_selector('.menu.over'):
+        if pass_bonus(page):
+            continue
         s = st(page)
         if s['stage'] not in stages:
             stages.append(s['stage'])

@@ -369,6 +369,8 @@ with sync_playwright() as p:
     seqs = set()
     end = _t.time() + 25
     while _t.time() < end and not (st(page)['stage'] == 'trail' and not st(page)['cinematic']):
+        if H['pass_bonus'](page):
+            continue
         c = st(page)['cinematic']
         if c:
             seqs.add(c['id'])

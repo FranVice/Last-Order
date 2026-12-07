@@ -23,6 +23,7 @@ import {
   unlockGun,
   type Arsenal,
   type RifleMod,
+  type SpecialAmmo,
 } from './weapons.ts';
 
 export type Difficulty = 'normal' | 'hard';
@@ -203,3 +204,62 @@ export const PHASE_ONE_TIER = 1;
 /** Modo de prueba local: todo el catálogo disponible y saldo de sobra (solo con ?debug=1&tienda=prueba). */
 export const TEST_TIER = 9;
 export const TEST_COINS = 5000;
+
+// ---------- Venta (0.13): balas especiales de reserva ----------
+
+/**
+ * Armería · Vender. Solo se vende munición que tiene precio de compra (los kits del fusil);
+ * la munición normal y la del Bonus Track no tienen precio y no se venden. Se vende de la
+ * reserva de balas especiales (no hay cargador aparte para ellas: la etiqueta especial va
+ * por bala). Precio = 30 % del precio unitario de compra, calculado sobre el lote entero y
+ * redondeado hacia abajo: nunca compensa comprar para vender (sin arbitraje).
+ */
+export const SELL_FRACTION = 0.3;
+export const SELL_LOTS = [1, 10, 50, 100] as const;
+
+/** Artículo del que sale cada munición especial (precio y balas por kit). */
+const KIT_OF: Record<SpecialAmmo, { item: ItemId; rounds: number }> = {
+  hollow: { item: 'hollow', rounds: 9 },
+  explosive: { item: 'explosiveKit', rounds: 6 },
+  piercing: { item: 'piercingKit', rounds: 6 },
+};
+
+/** Precio unitario de compra de una bala especial (precio del kit / balas del kit). */
+export function unitBuyPrice(kind: SpecialAmmo): number {
+  const k = KIT_OF[kind];
+  return itemById(k.item).price / k.rounds;
+}
+
+/** Lo que se cobra por vender `n` balas (lote entero, hacia abajo). */
+export function sellQuote(kind: SpecialAmmo, n: number): number {
+  if (!Number.isInteger(n) || n <= 0) return 0;
+  return Math.floor(n * unitBuyPrice(kind) * SELL_FRACTION + 1e-9);
+}
+
+export type SellStatus =
+  | { kind: 'sell'; price: number }
+  | { kind: 'short'; have: number }
+  | { kind: 'zero' }
+  | { kind: 'invalid' };
+
+/** ¿Se pueden vender `n` balas de `kind` ahora? (lo muestra la interfaz y lo valida la venta). */
+export function sellStatus(a: Pick<Arsenal, 'special'>, kind: SpecialAmmo, n: number): SellStatus {
+  if (!(kind in KIT_OF) || !Number.isInteger(n) || n <= 0) return { kind: 'invalid' };
+  const have = a.special[kind] ?? 0;
+  if (n > have) return { kind: 'short', have };
+  const price = sellQuote(kind, n);
+  if (price <= 0) return { kind: 'zero' };
+  return { kind: 'sell', price };
+}
+
+export type SaleResult = { ok: true; kind: SpecialAmmo; n: number; price: number } | { ok: false; status: SellStatus };
+
+/** Venta atómica: valida y, si procede, quita las balas y suma el saldo en el mismo paso. */
+export function sell(wallet: Wallet, a: Arsenal, kind: SpecialAmmo, n: number): SaleResult {
+  const status = sellStatus(a, kind, n);
+  if (status.kind !== 'sell') return { ok: false, status };
+  a.special[kind] -= n;
+  if (a.special[kind] <= 0 && a.ammoType === kind) a.ammoType = 'normal';
+  wallet.coins += status.price;
+  return { ok: true, kind, n, price: status.price };
+}

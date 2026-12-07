@@ -1,0 +1,1 @@
+Abrir PROMPT_CLAUDE.md y entregar a Claude junto con la carpeta arte. Esta versión sustituye la anterior. Los recortes son referencias, requieren limpieza y ajuste. No se ha modificado el repositorio. Los valores son propuestas de equilibrio.

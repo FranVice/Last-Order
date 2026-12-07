@@ -378,6 +378,7 @@ test('0.12 fases: carretera y almacén = Fase 1, bosque = Fase 2; recursos en pu
   const fs = await import('node:fs');
   const boot = fs.readFileSync('src/game/scenes/BootScene.ts', 'utf8');
   const paths = [...boot.matchAll(/this\.load\.image\([^,]+,\s*[`'"]([^`'"]+)[`'"]/g)].map((m) => m[1]);
-  assert.ok(paths.length > 10 && paths.every((p) => /^(comun|fase1|fase2)\//.test(p)), paths.filter((p) => !/^(comun|fase1|fase2)\//.test(p)).join(', '));
+  // 0.13: el Bonus Track (puesto de feria) es común a todas las transiciones: public/assets/bonus.
+  assert.ok(paths.length > 10 && paths.every((p) => /^(comun|fase1|fase2|bonus)\//.test(p)), paths.filter((p) => !/^(comun|fase1|fase2|bonus)\//.test(p)).join(', '));
   assert.ok(!fs.existsSync('src/game/data/legacyStages.ts') && !fs.existsSync('src/game/entities/Boss.ts'), 'sin código de la 0.7');
 });

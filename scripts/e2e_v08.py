@@ -488,6 +488,8 @@ def sec_run(b):
     while time.time() < end:
         if page.query_selector('.menu.over'):
             break
+        if pass_bonus(page):
+            continue
         s = st(page)
         # 0.11: tras T06 se entra al camino forestal (su recorrido lo prueba e2e_v11).
         if s['stage'] == 'trail' and not s['cinematic']:
@@ -575,6 +577,19 @@ def sec_pwa(b):
     check('PWA: manifiesto disponible', man)
     ctx.close()
 
+
+
+def pass_bonus(page):
+    """0.13: si aparece el puesto de feria (Bonus Track) en una transición, se omite y se sigue."""
+    c = page.evaluate('window.__lastOrder.carnival ? window.__lastOrder.carnival() : null')
+    if not c or not c['armed']:
+        return False
+    if not c['attempt']['done']:
+        click_canvas(page, 360, 1160)  # «Omitir»
+        page.wait_for_timeout(500)
+    click_canvas(page, 360, 1160)  # «Seguir el camino»
+    page.wait_for_timeout(700)
+    return True
 
 with sync_playwright() as p:
     b = p.chromium.launch(channel=os.environ.get('PW_CHANNEL', 'chrome'), headless=True, args=['--autoplay-policy=no-user-gesture-required'])

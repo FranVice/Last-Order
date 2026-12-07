@@ -237,7 +237,10 @@ export class Infected {
         this.rage = 'fast';
       }
     }
-    const pace = this.rage === 'fast' ? GAME_CONFIG.colossus.rageSpeedMult : 1;
+    const CO = GAME_CONFIG.colossus;
+    // Tramo final del Coloso jefe: más rápido al acercarse (el aviso del golpe no cambia).
+    const final = this.elite && this.hp <= this.maxHp * CO.finalStretchAt ? CO.finalSpeedMult : 1;
+    const pace = (this.rage === 'fast' ? CO.rageSpeedMult : 1) * final;
 
     if (this.state === 'walking') {
       if (this.rage === 'tell') {

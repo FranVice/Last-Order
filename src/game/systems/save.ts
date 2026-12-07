@@ -21,6 +21,7 @@
 import type { ArsenalSnapshot } from './weapons.ts';
 import { DIFFICULTIES, restoreWallet, type Difficulty, type Wallet } from './economy.ts';
 import { isRouteStage, type RewardId, type StageId } from '../mission.ts';
+import { BONUS_SLOTS, restoreAttempt, type BonusAttempt, type BonusSlot } from './carnival.ts';
 
 export const SAVE_KEY = 'lastorder.save.v2';
 /** Guardado de la 0.7 (se lee una vez para migrarlo; nunca se escribe). */
@@ -50,6 +51,16 @@ export interface Carry {
   difficulty: Difficulty;
 }
 
+/**
+ * 0.13 · Bonus Track: intentos de la partida en curso (`run`). Una partida nueva (empezar
+ * sin «Continuar») estrena `run` y vuelve a haber puesto de feria en cada transición; un
+ * reintento o «Continuar» conserva la misma partida, así que un intento terminado no se repite.
+ */
+export interface BonusLog {
+  run: string;
+  attempts: Partial<Record<BonusSlot, BonusAttempt>>;
+}
+
 export interface SaveData {
   version: 2;
   checkpoint: Checkpoint | null;
@@ -58,6 +69,7 @@ export interface SaveData {
   bossDefeats: number;
   completions: number;
   carry: Carry | null;
+  bonus: BonusLog;
 }
 
 export interface StorageLike {
@@ -66,7 +78,17 @@ export interface StorageLike {
 }
 
 export function emptySave(): SaveData {
-  return { version: 2, checkpoint: null, unlocks: { rifle: false }, bossDefeats: 0, completions: 0, carry: null };
+  return { version: 2, checkpoint: null, unlocks: { rifle: false }, bossDefeats: 0, completions: 0, carry: null, bonus: { run: '', attempts: {} } };
+}
+
+function restoreBonus(raw: unknown): BonusLog {
+  const b = (raw && typeof raw === 'object' ? raw : {}) as Partial<BonusLog>;
+  const attempts: BonusLog['attempts'] = {};
+  for (const slot of BONUS_SLOTS) {
+    const at = restoreAttempt(b.attempts?.[slot], slot);
+    if (at) attempts[slot] = at;
+  }
+  return { run: typeof b.run === 'string' ? b.run : '', attempts };
 }
 
 function storage(): StorageLike | null {
@@ -94,6 +116,7 @@ export function loadSave(store: StorageLike | null = storage()): SaveData {
       unlocks: { rifle: !!d.unlocks?.rifle },
       bossDefeats: Number(d.bossDefeats) || base.bossDefeats,
       completions: Number(d.completions) || base.completions,
+      bonus: restoreBonus(d.bonus),
     };
   } catch {
     return emptySave();
@@ -153,4 +176,35 @@ export function recordCompletion(store: StorageLike | null = storage(), carry: C
   if (carry) d.carry = carry;
   d.checkpoint = null;
   writeSave(d, store);
+}
+
+// ---------- 0.13 · Bonus Track ----------
+
+/** Estrena partida: los puestos de feria vuelven a estar disponibles. Devuelve el identificador. */
+export function startRun(store: StorageLike | null = storage(), id: string = Date.now().toString(36) + Math.random().toString(36).slice(2, 7)): string {
+  const d = loadSave(store);
+  d.bonus = { run: id, attempts: {} };
+  writeSave(d, store);
+  return id;
+}
+
+/** Intento guardado de un puesto en la partida en curso (o null si aún no se ha jugado). */
+export function loadBonusAttempt(slot: BonusSlot, store: StorageLike | null = storage()): BonusAttempt | null {
+  return loadSave(store).bonus.attempts[slot] ?? null;
+}
+
+/**
+ * Guarda el intento (tiro a tiro) en una sola escritura. Con `checkpoint`, en esa misma
+ * escritura queda también el punto de control (el premio cobrado y el intento cerrado van
+ * juntos: no se puede cobrar dos veces ni perder el premio al recargar).
+ */
+export function storeBonusAttempt(at: BonusAttempt, store: StorageLike | null = storage(), checkpoint?: Checkpoint | null): SaveData {
+  const d = loadSave(store);
+  const prev = d.bonus.attempts[at.slot];
+  // Un intento cobrado no se reescribe nunca con otro sin cobrar.
+  if (prev?.settled && !at.settled) return d;
+  d.bonus.attempts[at.slot] = { ...at, hits: [...at.hits] };
+  if (checkpoint !== undefined) d.checkpoint = checkpoint;
+  writeSave(d, store);
+  return d;
 }

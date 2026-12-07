@@ -2059,3 +2059,94 @@ button {
   text-transform: none;
   letter-spacing: 0.04em;
 }
+
+/*
+ * 0.13 · barra del jefe en la franja reservada del HUD (debajo de la salud, a todo el ancho y
+ * de altura fija). El juego no dibuja cuervos ni avisos dentro de esa franja (config.hud).
+ */
+.boss-bar {
+  top: calc(var(--safe-top) + 4.7em);
+  left: var(--safe-left);
+  right: var(--safe-right);
+  padding: 0.25em 0.55em 0.35em;
+  pointer-events: none;
+}
+
+.boss-name {
+  gap: 0.6em;
+  font-size: 0.8em;
+}
+
+.boss-name span {
+  flex: 0 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.boss-name em {
+  margin-left: auto;
+}
+
+.boss-track {
+  margin-top: 0.2em;
+  height: 0.6em;
+}
+
+.boss-state {
+  margin-top: 0;
+  font-style: normal;
+  font-size: 0.78em;
+  white-space: nowrap;
+}
+
+/* 0.13 · Armería: pestañas Comprar / Vender y lotes de venta. */
+.shop-tabs {
+  display: flex;
+  gap: 0.4em;
+  padding: 0 0.9em 0.5em;
+}
+
+.shop-tabs .chip {
+  flex: 1;
+  justify-content: center;
+}
+
+.sell-lots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em;
+  margin-top: 0.45em;
+}
+
+.sell-lots .chip em {
+  margin-left: 0.35em;
+  font-style: normal;
+  color: var(--amber);
+}
+
+.sell-lots .chip:disabled {
+  opacity: 0.35;
+}
+
+.sell-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45em;
+  margin-top: 0.5em;
+  font-size: 0.86em;
+}
+
+.sell-confirm b {
+  color: var(--amber);
+}
+
+.shop-item.sell {
+  grid-template-columns: 1fr;
+}
+
+/* 0.13 · Bonus Track: solo la pausa, arriba a la derecha. */
+.hud-top.bonus-only {
+  justify-content: flex-end;
+}

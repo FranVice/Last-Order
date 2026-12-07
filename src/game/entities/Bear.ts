@@ -6,7 +6,7 @@ import { FOREST_FRAMES } from '../data/fase2/forestFrames';
 import type { FrameBox } from '../data/comun/enemyFrames';
 import type { EnemyCtx, EnemyStep } from './types';
 import { Infected } from './Infected';
-import { bearDamageTaken, bearNext, type BearPhase } from '../systems/forest';
+import { bearAfterSupport, bearDamageTaken, bearNext, type BearPhase } from '../systems/forest';
 
 const BE = GAME_CONFIG.bear;
 const FR = FOREST_FRAMES.bear;
@@ -23,9 +23,10 @@ export interface BearStep extends EnemyStep {
 }
 
 /**
- * Oso infectado (0.11): jefe de la entrada del pueblo. Enorme y muy resistente. Ciclo:
- * aproximación → pata alzada (aviso visible) → zarpazo (contacto: media vida si no estás
- * cubierto, una sola vez) → apoyo → retirada (llegan los cuervos) → giro y vuelta. La
+ * Oso infectado (0.11): jefe de la entrada del pueblo. Enorme y muy resistente. Ciclo (0.13):
+ * aproximación → pata alzada (aviso) → zarpazo 1 → apoyo corto → pata alzada (aviso) →
+ * zarpazo 2 → apoyo → retirada (llegan los cuervos) → giro (recuperación) y vuelta. Cada
+ * zarpazo: media vida si no estás cubierto, una sola vez; cubierto, se estrella. La
  * vida no se recupera entre retiradas: el progreso se mantiene. Todo por tiempo de juego.
  */
 export class Bear {
@@ -55,6 +56,8 @@ export class Bear {
   landed = 0;
   blocks = 0;
   retreats = 0;
+  /** Zarpazos lanzados en el acercamiento actual. */
+  visitSwipes = 0;
   markUntil = 0;
 
   constructor(private scene: Phaser.Scene, distance: number = BE.enterDistance, private readonly speedMult = 1) {
@@ -132,7 +135,7 @@ export class Bear {
       this.walkT += dtMs;
       if (this.distance >= BE.retreatTo) this.enter('turn', now, step);
     } else if (now - this.phaseAt >= this.phaseMs) {
-      this.enter(bearNext(this.phase), now, step);
+      this.enter(this.phase === 'support' ? bearAfterSupport(this.visitSwipes, BE.swipesPerVisit) : bearNext(this.phase), now, step);
     }
     this.sway += dtMs * 0.0016;
     this.recoil = Math.max(0, this.recoil - dtMs / 160);
@@ -152,13 +155,16 @@ export class Bear {
         // Contacto: el daño (o el bloqueo) entra una sola vez, al empezar el zarpazo.
         this.phaseMs = BE.swipeMs;
         this.swipes += 1;
+        this.visitSwipes += 1;
         step.swipe = true;
         break;
       case 'support':
-        this.phaseMs = BE.supportMs;
+        // Entre el primer y el segundo zarpazo, apoyo corto; tras el último, el largo.
+        this.phaseMs = this.visitSwipes < BE.swipesPerVisit ? BE.betweenSwipesMs : BE.supportMs;
         break;
       case 'retreat':
         this.phaseMs = 0;
+        this.visitSwipes = 0;
         this.retreats += 1;
         step.flock = true;
         break;
@@ -292,7 +298,7 @@ export class Bear {
       const pulse = 0.6 + 0.4 * Math.sin(now / 55);
       const r = Phaser.Math.Clamp(h * 0.05, 22, 40);
       const cx = Phaser.Math.Clamp(s.x, 80, GAME_CONFIG.width - 80);
-      const cy = Math.max(r * 2.4, s.y - s.displayHeight - r * 1.4);
+      const cy = Math.max(GAME_CONFIG.hud.reserveTop + r * 1.4, s.y - s.displayHeight - r * 1.4);
       mk.lineStyle(Math.max(5, r * 0.24), 0x1a0606, 0.75).strokeCircle(cx, cy, r);
       mk.lineStyle(Math.max(5, r * 0.24), 0xe03a2f, pulse);
       mk.beginPath();

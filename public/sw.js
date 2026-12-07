@@ -1,7 +1,7 @@
 /* Service worker de Last Order: juego disponible sin conexión tras la primera visita.
  * - Recursos estáticos con huella (/_next/static, /assets, /icons): primero caché.
  * - Navegación: primero red; si no hay conexión, la última página guardada. */
-const VERSION = 'lo-v0.12.0';
+const VERSION = 'lo-v0.13.0';
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 // Lo que carga el juego, por fase (public/assets/{comun,fase1,fase2}). Al cambiar VERSION se borran las cachés anteriores.
@@ -16,6 +16,9 @@ const COMUN = [
   '/assets/comun/enemigos/brick.png',
   '/assets/comun/coberturas/hood-cover.png',
   '/assets/comun/coberturas/barrier-cover.png',
+  // 0.13 · estados de la barrera que rompe el Coloso.
+  '/assets/comun/coberturas/barrier-cover-cracked.png',
+  '/assets/comun/coberturas/barrier-cover-broken.png',
   '/assets/comun/infected-crow.png',
   ...['approach', 'descent', 'radio', 'first'].map((k) => `/assets/comun/intro/${k}.jpg`),
   ...['prep', 'hit', 'recover'].map((k) => `/assets/comun/lunge-${k}.jpg`),
@@ -28,6 +31,8 @@ const FASE1 = [
   '/assets/fase1/carretera/road-01-car-occ.png',
   '/assets/fase1/almacen/warehouse.jpg',
   '/assets/fase1/almacen/barrier-indoor-cover.png',
+  '/assets/fase1/almacen/barrier-indoor-cover-cracked.png',
+  '/assets/fase1/almacen/barrier-indoor-cover-broken.png',
   ...['alert', 'prep', 'release', 'follow', 'crouch', 'peek', 'rise', 'hit', 'kneel'].map((p) => `/assets/fase1/almacen/foreman-${p}.png`),
   ...['worker', 'clerk'].flatMap((k) => ['idle', 'stepL', 'stepR', 'attack', 'fall'].map((p) => `/assets/fase1/almacen/${k}-${p}.png`)),
   ...['foreman-crate', 'tool-wrench', 'tool-hammer', 'tool-socket'].map((k) => `/assets/fase1/almacen/${k}.png`),
@@ -40,7 +45,14 @@ const FASE2 = [
   ...['idle', 'approach', 'raise', 'swipe', 'support', 'retreat', 'fall'].map((p) => `/assets/fase2/bosque/bear-${p}.png`),
   ...['idle', 'wait', 'raise', 'fire', 'recover', 'step', 'fall'].map((p) => `/assets/fase2/bosque/hunter-${p}.png`),
 ];
-const PRECACHE = ['/', '/manifest.webmanifest', ...COMUN, ...FASE1, ...FASE2, '/icons/icon-192.png', '/icons/icon-512.png'];
+// Bonus Track (0.13) · Dead Man's Carnival: puesto de feria común a todas las transiciones.
+const BONUS = [
+  ...['fondo.jpg', 'disco.png', 'chispa.png'].map((f) => `/assets/bonus/${f}`),
+  ...[1, 2, 3, 4].map((i) => `/assets/bonus/agujero-${i}.png`),
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => `/assets/bonus/feriante-${i}.png`),
+  ...['policia', 'oficinista', 'banquero', 'sanitario', 'payaso'].map((k) => `/assets/bonus/cabeza-${k}.png`),
+];
+const PRECACHE = ['/', '/manifest.webmanifest', ...COMUN, ...FASE1, ...FASE2, ...BONUS, '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

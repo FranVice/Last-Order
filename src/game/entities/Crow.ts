@@ -234,7 +234,8 @@ export class Crow {
     const flap = 0.74 + Math.abs(Math.sin(this.phase)) * 0.26;
     s.setScale(scale, scale * flap);
     s.setFlipX(this.dir < 0);
-    const y = p.y - this.height * p.pxPerMeter;
+    // Nunca dentro de la franja del HUD (barra del jefe): siempre visible y pulsable.
+    const y = Math.max(p.y - this.height * p.pxPerMeter, GAME_CONFIG.hud.reserveTop + s.displayHeight * 0.55);
     s.setPosition(p.x, y);
     const prep = this.meleePrep(now);
     s.setAngle(this.state === 'diving' ? this.dir * 8 : Math.sin(this.phase * 0.3) * 6);
@@ -255,7 +256,7 @@ export class Crow {
     g.clear().setDepth(s.depth + 1);
     if (this.state === 'announcing' && prep !== null) {
       const r = Phaser.Math.Clamp(size * 0.32, 18, 40);
-      const cy = Math.max(r * 1.6, y - s.displayHeight * 0.55 - r * 0.8);
+      const cy = Math.max(GAME_CONFIG.hud.reserveTop + r * 1.2, y - s.displayHeight * 0.55 - r * 0.8);
       const pulse = 0.6 + 0.4 * Math.sin(now / 50);
       g.lineStyle(Math.max(4, r * 0.24), 0x1a0606, 0.75).strokeCircle(p.x, cy, r);
       g.lineStyle(Math.max(4, r * 0.24), 0xff4b3e, pulse);

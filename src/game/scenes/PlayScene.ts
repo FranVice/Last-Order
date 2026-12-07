@@ -12,7 +12,7 @@ import { Pickup } from '../entities/Pickup';
 import type { EnemyCtx } from '../entities/types';
 import { claim, createRewardTrack, offer, pendingRetry, stepBalloon, type Reward, type RewardTrack } from '../systems/rewards';
 import { hurtPlayer, resolveShot, type PlayerState, type Box, type Target } from '../systems/combat';
-import { canShootFromCover, isProtected, projectileDamage, stepCover, type CoverState } from '../systems/cover';
+import { canShootFromCover, isProtected, stepCover, type CoverState } from '../systems/cover';
 import {
   addReserve,
   bulletDamage,
@@ -28,6 +28,7 @@ import {
   takeRound,
   spendGrenade,
   type AmmoType,
+  type SpecialAmmo,
   type GunId,
   type RifleMod,
   canMelee,
@@ -60,7 +61,9 @@ import {
 } from '../systems/weapons';
 import { beginGesture, endGesture, moveGesture, tickGesture, type Gesture, type GestureEvent } from '../systems/gesture';
 import { createDirector, meleeAllowed, noteMelee, releaseTurn, requestTurn, type Director } from '../systems/director';
-import { clearCheckpoint, loadSave, recordCompletion, saveCheckpoint, unlockRifle, type Checkpoint } from '../systems/save';
+import { clearCheckpoint, loadBonusAttempt, loadSave, recordCompletion, saveCheckpoint, startRun, storeBonusAttempt, unlockRifle, type Checkpoint } from '../systems/save';
+import { bonusBefore, bonusDef, newAttempt, type BonusAttempt, type BonusDef, type BonusSlot } from '../systems/carnival';
+import type { CarnivalScene } from './CarnivalScene';
 import {
   coinsFor,
   copyWallet,
@@ -75,6 +78,7 @@ import {
   type Difficulty,
   type ItemId,
   type Wallet,
+  sell as sellAmmo,
 } from '../systems/economy';
 import { BOSS_WAVE, MISSION, STAGES, TOTAL_WAVES, getStage, globalWave, isRouteStage, nextStage, stageIndex, type MissionSpawn, type StageDef, type StageId } from '../mission';
 import { SEQUENCES, sequenceFrom, type SequenceDef, type SequenceId } from '../data/sequences';
@@ -83,7 +87,7 @@ import { Bear } from '../entities/Bear';
 import { bearSwipeDamage } from '../systems/forest';
 import { groundDistanceAt, project, setCameraX, setView } from '../systems/perspective';
 
-type Phase = 'idle' | 'break' | 'spawning' | 'moving' | 'reward' | 'over';
+type Phase = 'idle' | 'break' | 'spawning' | 'moving' | 'reward' | 'over' | 'bonus';
 type Enemy = Infected | Crow | Foreman | Bear;
 
 const BEST_KEY = 'lastorder.best';
@@ -168,6 +172,10 @@ export class PlayScene extends Phaser.Scene {
   private paused = false;
   private lastHudKey = '';
   private barrierShown = 0;
+  /** 0.13 · golpes del Coloso contra la barrera de hormigón y si ya está destruida (sin protección). */
+  private barrierHits = 0;
+  private coverBroken = false;
+  private barrierWarned = false;
   private barrierShift = 0;
   /** Fin del fotograma de golpe/retirada en curso (no se superponen). */
   private overlayUntil = 0;
@@ -202,6 +210,10 @@ export class PlayScene extends Phaser.Scene {
   private rifleCollected = false;
   private exitReady = false;
   private completed = false;
+  /** 0.13 · Bonus Track: puestos ya vistos en esta escena (evita volver a entrar) y continuación. */
+  private bonusSeen = new Set<BonusSlot>();
+  private bonusThen: (() => void) | null = null;
+  private bonusLog: { slot: BonusSlot; coins: number; skipped: boolean }[] = [];
   private killsByKind: Record<string, number> = {};
   /** 0.9 · monedas, dificultad y Armamento. */
   private wallet: Wallet = emptyWallet();
@@ -210,6 +222,7 @@ export class PlayScene extends Phaser.Scene {
   private coinHinted = false;
   private shopOpen = false;
   private lastBuyNonce = -1;
+  private lastSellNonce = -1;
   private testShop = false;
   private grenadeArmed = false;
   private grenadeThrows = 0;
@@ -262,6 +275,10 @@ export class PlayScene extends Phaser.Scene {
     this.coinHinted = this.wallet.coins > 0;
     this.shopOpen = false;
     this.lastBuyNonce = -1;
+    this.lastSellNonce = -1;
+    this.bonusSeen = new Set();
+    this.bonusThen = null;
+    this.bonusLog = [];
     this.grenadeArmed = false;
     this.grenadeThrows = this.grenadeKills = this.pierces = 0;
     this.specialShots = {};
@@ -506,6 +523,8 @@ export class PlayScene extends Phaser.Scene {
       }
       this.game.events.off('lo:begin', onBegin);
       this.game.events.off(Phaser.Core.Events.BLUR, onBlur);
+      // Un reinicio o volver al menú cierra el puesto de feria (el intento queda guardado).
+      if (this.scene.isActive('Carnival') || this.scene.isPaused('Carnival')) this.scene.stop('Carnival');
       this.clearField();
       this.balloon?.destroy();
       this.balloon = null;
@@ -534,6 +553,7 @@ export class PlayScene extends Phaser.Scene {
       this.releaseCover();
       this.tweens.pauseAll();
     } else this.tweens.resumeAll();
+    if (this.scene.isActive('Carnival')) (this.scene.get('Carnival') as CarnivalScene).setPaused(paused);
   }
 
   /**
@@ -558,6 +578,8 @@ export class PlayScene extends Phaser.Scene {
       this.phase = 'break';
       this.breakUntil = this.elapsed + 1400;
     } else {
+      // Partida nueva: los puestos de feria (Bonus Track) vuelven a estar disponibles.
+      startRun();
       // La carretera arranca ya: el primer infectado está donde lo dejó la intro.
       this.saveCheckpointNow(0);
       this.startWave();
@@ -589,6 +611,8 @@ export class PlayScene extends Phaser.Scene {
     this.rain.setVisible(stage.rain > 0);
     this.rain.setQuantity(Math.max(1, stage.rain));
     this.barrier.setTexture(stage.cover).setFlipX(false).setTint(0xffffff).setAngle(0);
+    this.barrierHits = 0;
+    this.coverBroken = false;
     this.barrier.setDisplaySize(W, (W / this.barrier.width) * this.barrier.height);
     // Luz ámbar de la farola / del escaparate / de la lámpara.
     const glow = stage.glow ?? null;
@@ -783,7 +807,7 @@ export class PlayScene extends Phaser.Scene {
     const ctx: EnemyCtx = {
       now,
       canStrike: now >= this.overlayUntil && now - this.player.lastHurtAt >= GAME_CONFIG.player.hurtGraceMs && meleeAllowed(this.director, now),
-      covered: isProtected(this.cover),
+      covered: this.shielded(),
       lane: this.lane,
       lanes: this.stage.lanes,
       turn: (id) => requestTurn(this.director, id, now),
@@ -845,7 +869,10 @@ export class PlayScene extends Phaser.Scene {
         this.cameras.main.shake(380, 0.006);
         this.floatText(e.sprite.x, e.target().head.y - 30, '¡FURIA!', '#ff6a4a', 40);
       }
-      if (step.blocked) this.onBlocked(e.sprite.x, true, '¡BLOQUEADO! Está aturdido');
+      if (step.blocked) {
+        this.onBlocked(e.sprite.x, true, '¡BLOQUEADO! Está aturdido');
+        if (e.elite) this.damageBarrier();
+      }
       if (step.prep && e.elite) {
         // Golpe anunciado del Coloso: se enseña a cubrirse (la cobertura lo detiene y lo aturde).
         this.windups += 1;
@@ -870,6 +897,7 @@ export class PlayScene extends Phaser.Scene {
     }
     this.projectiles = this.projectiles.filter((p) => !p.done);
     this.updatePrepOverlay(now);
+    this.updateBarrierWarning(now);
 
     if (now >= this.nextGroanAt && this.enemies.length) {
       const e = this.enemies[Math.floor(Math.random() * this.enemies.length)];
@@ -924,6 +952,12 @@ export class PlayScene extends Phaser.Scene {
   private endSequence(def: SequenceDef): void {
     if (this.phase === 'over') return;
     this.cover = { held: false, t: 0 };
+    // 0.13 · Bonus Track en la transición (antes de entrar en el punto siguiente o del final).
+    const bonus = bonusBefore(def.end ? 'missionEnd' : def.to ?? '');
+    if (bonus && !this.bonusSeen.has(bonus.slot)) {
+      this.bonusSeen.add(bonus.slot);
+      if (this.startBonus(bonus, () => this.endSequence(def))) return;
+    }
     if (def.end) {
       // T12: el oso ha caído y se entra al pueblo: fin del camino forestal (resumen).
       this.exitReady = true;
@@ -954,6 +988,87 @@ export class PlayScene extends Phaser.Scene {
     this.phase = 'break';
     this.breakUntil = this.elapsed + 1500;
     this.emitHud(true);
+  }
+
+  // ---------- Bonus Track (0.13): Dead Man's Carnival ----------
+
+  /**
+   * Monta el puesto de feria si toca en esta partida: devuelve false si ya se jugó (y cobró)
+   * o si el intento terminado está pendiente de cobro (se cobra ahora, sin repetirlo). Mientras
+   * dura, el combate está parado: sin oleadas, sin enemigos y sin Armamento.
+   */
+  private startBonus(def: BonusDef, then: () => void): boolean {
+    if (this.phase === 'over') return false;
+    const prev = loadBonusAttempt(def.slot);
+    if (prev?.settled) return false;
+    if (prev?.done) {
+      this.settleBonus(prev);
+      return false;
+    }
+    const at = prev ?? newAttempt(def);
+    storeBonusAttempt(at);
+    this.phase = 'bonus';
+    this.releaseCover();
+    this.gestures.clear();
+    this.clearField();
+    this.balloon?.destroy();
+    this.balloon = null;
+    this.rewards.balloon = null;
+    this.bonusThen = then;
+    this.events$.emit('subtitle', null);
+    const seed = this.registry.get('bonusSeed') as number | undefined;
+    this.scene.launch('Carnival', {
+      def,
+      attempt: at,
+      seed,
+      onShot: (a: BonusAttempt) => storeBonusAttempt(a),
+      onDone: (a: BonusAttempt) => this.endBonus(a),
+    });
+    this.scene.bringToTop('Carnival');
+    this.emitHud(true);
+    return true;
+  }
+
+  /**
+   * Cobra el premio una sola vez: suma al saldo y, en la misma escritura, cierra el intento
+   * y lleva las monedas al punto de control (recargar no repite el puesto ni pierde el premio).
+   */
+  private settleBonus(at: BonusAttempt): void {
+    if (at.settled) return;
+    at.settled = true;
+    if (at.coins > 0) {
+      this.wallet.coins += at.coins;
+      this.coinGain = { amount: at.coins, id: (this.coinGain?.id ?? 0) + 1 };
+    }
+    const cp = this.checkpoint;
+    if (cp) {
+      cp.wallet = restoreWallet(cp.wallet);
+      cp.wallet.coins += at.coins;
+    }
+    storeBonusAttempt(at, undefined, cp ?? undefined);
+    this.bonusLog.push({ slot: at.slot, coins: at.coins, skipped: at.skipped });
+  }
+
+  private endBonus(at: BonusAttempt): void {
+    if (this.phase !== 'bonus') return;
+    this.settleBonus(at);
+    this.scene.stop('Carnival');
+    const then = this.bonusThen;
+    this.bonusThen = null;
+    this.phase = 'moving';
+    this.emitHud(true);
+    then?.();
+  }
+
+  /** Solo pruebas: monta un puesto concreto ahora mismo (al cerrarlo, sigue la oleada en curso). */
+  debugBonus(slot: BonusSlot): boolean {
+    if (this.phase === 'idle' || this.phase === 'over' || this.phase === 'bonus') return false;
+    this.bonusSeen.add(slot);
+    return this.startBonus(bonusDef(slot), () => {
+      this.phase = 'break';
+      this.breakUntil = this.elapsed + 600;
+      this.emitHud(true);
+    });
   }
 
   /** Umbral del almacén: fin de la Fase 1, punto de control, fusil y salida. */
@@ -1398,6 +1513,36 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /**
+   * 0.13 · venta atómica de balas especiales de la reserva (lote de 1, 10, 50 o 100, o lo que
+   * se tenga). Valida existencias y precio; el `nonce` repetido (doble toque) se ignora. La
+   * venta se conserva en el punto de control igual que una compra.
+   */
+  sell(kind: SpecialAmmo, n: number, nonce: number): void {
+    if (nonce === this.lastSellNonce) return;
+    this.lastSellNonce = nonce;
+    const r = sellAmmo(this.wallet, this.arsenal, kind, n);
+    if (!r.ok) {
+      const st = r.status;
+      const text = st.kind === 'short' ? `No tienes tantas balas (te quedan ${st.have}).` : st.kind === 'zero' ? 'Ese lote no vale ni una moneda: vende más balas.' : 'No se puede vender eso.';
+      this.events$.emit('shopResult', { ok: false, id: 'sell', text });
+      this.emitShop();
+      return;
+    }
+    this.sfx.reload();
+    const cp = this.checkpoint;
+    if (cp) {
+      cp.wallet = restoreWallet(cp.wallet);
+      cp.wallet.coins += r.price;
+      const snap = snapshotArsenal(this.arsenal);
+      cp.arsenal = { ...cp.arsenal, special: snap.special, ammoType: snap.ammoType };
+      saveCheckpoint(cp);
+    }
+    this.events$.emit('shopResult', { ok: true, id: 'sell', text: `Vendidas ${r.n} bala${r.n === 1 ? '' : 's'}: +${r.price} monedas.` });
+    this.emitShop();
+    this.emitHud(true);
+  }
+
+  /**
    * La compra confirmada se conserva al reanudar o reintentar: el punto de control guarda
    * el artículo y descuenta su precio de su saldo (sin bajar de 0).
    */
@@ -1529,7 +1674,7 @@ export class PlayScene extends Phaser.Scene {
 
   /** Zarpazo del oso: media vida máxima exacta si no estás cubierto; cubierto, se estrella. */
   private bearSwipe(bear: Bear): void {
-    const covered = isProtected(this.cover);
+    const covered = this.shielded();
     const dmg = bearSwipeDamage(GAME_CONFIG.player.maxHp, covered, GAME_CONFIG.bear.swipeFraction);
     if (dmg <= 0) {
       bear.blocks += 1;
@@ -1605,6 +1750,57 @@ export class PlayScene extends Phaser.Scene {
     switchGun(a, 0, 'pistol');
   }
 
+  /** Protegido de verdad: a cubierto y con la cobertura en pie (la barrera rota no protege). */
+  private shielded(): boolean {
+    return isProtected(this.cover) && !this.coverBroken;
+  }
+
+  /** La cobertura de la escena es la barrera física de hormigón (el capó no se rompe). */
+  private barrierBreakable(): boolean {
+    return /barrier/.test(this.stage.cover) && !this.stage.coverView;
+  }
+
+  /**
+   * 0.13 · el Coloso golpea la barrera de hormigón: intacta → agrietada → destruida (tres
+   * golpes). Destruida ya no protege y no se puede volver a usar en este encuentro (hasta el
+   * siguiente punto de la ruta).
+   */
+  private damageBarrier(): void {
+    if (!this.barrierBreakable() || this.coverBroken) return;
+    const max = GAME_CONFIG.colossus.barrierHits;
+    this.barrierHits = Math.min(max, this.barrierHits + 1);
+    const key = this.stage.cover;
+    if (this.barrierHits >= max) {
+      this.coverBroken = true;
+      if (this.textures.exists(`${key}-broken`)) this.barrier.setTexture(`${key}-broken`);
+      this.barrier.setTint(0xffffff);
+      this.debris.explode(60, W / 2, this.barrier.y + 30);
+      this.cameras.main.shake(600, 0.02);
+      this.sfx.bossBlocked();
+      this.floatText(W / 2, H * 0.5, '¡LA BARRERA CEDE!', '#ff8a5a', 46);
+      this.events$.emit('subtitle', { text: 'La barrera ha cedido: ya no te cubre. Dispárale a la cabeza o cambia de posición.', ms: 4200 });
+    } else {
+      if (this.textures.exists(`${key}-cracked`)) this.barrier.setTexture(`${key}-cracked`);
+      const left = max - this.barrierHits;
+      this.time.delayedCall(500, () => this.floatText(W / 2, H * 0.5, left === 1 ? '¡Un golpe más y cede!' : 'La barrera se agrieta', '#ffb07a', 34));
+    }
+    this.emitHud(true);
+  }
+
+  /** Aviso visual: con la barrera a un golpe de ceder, late en rojo mientras el Coloso prepara el golpe. */
+  private updateBarrierWarning(now: number): void {
+    if (!this.barrierBreakable() || this.coverBroken) return;
+    const danger = this.barrierHits >= GAME_CONFIG.colossus.barrierHits - 1 && this.enemies.some((e) => e instanceof Infected && e.elite && e.alive && e.meleePrep(now) !== null);
+    if (danger) {
+      const k = 0.5 + 0.5 * Math.sin(now / 70);
+      this.barrier.setTint(Phaser.Display.Color.GetColor(255, Math.round(140 + 115 * (1 - k)), Math.round(120 + 135 * (1 - k))));
+      this.barrierWarned = true;
+    } else if (this.barrierWarned) {
+      this.barrier.setTint(0xffffff);
+      this.barrierWarned = false;
+    }
+  }
+
   /** Un ataque se estrella contra la cobertura: golpe, chispas, cascotes y rótulo. */
   private onBlocked(x: number, big: boolean, label = '¡Bloqueado!'): void {
     this.blocked += 1;
@@ -1670,7 +1866,7 @@ export class PlayScene extends Phaser.Scene {
         // Fallo deliberado: silba al pasar, nunca daña.
         this.dodged += 1;
         this.floatText(W / 2, H * 0.4, '¡Ha fallado!', '#d8e4ff', 32);
-      } else if (projectileDamage(this.cover, GAME_CONFIG.hunter.damage) === 0) {
+      } else if (this.shielded()) {
         this.onBlocked(W / 2, false, '¡Bloqueado!');
       } else {
         this.hunterHits += 1;
@@ -1679,7 +1875,7 @@ export class PlayScene extends Phaser.Scene {
       p.destroy();
       return;
     }
-    const dmg = projectileDamage(this.cover);
+    const dmg = this.shielded() ? 0 : GAME_CONFIG.projectile.damage;
     if (dmg === 0) {
       this.onBlocked(p.x, false);
     } else {
@@ -2449,7 +2645,7 @@ export class PlayScene extends Phaser.Scene {
   /** Ataque anunciado en curso que pide cubrirse / moverse. */
   private threatNow(): 'cover' | 'move' | null {
     if (this.phase === 'over' || this.phase === 'moving') return null;
-    if (isProtected(this.cover)) return null;
+    if (this.shielded()) return null;
     const cover = this.projectiles.length > 0 || this.enemies.some((e) => e.alive && (
       (e instanceof Infected && e.windingUp) ||
       (e instanceof Infected && e.elite && (e.meleePrep(this.elapsed) ?? 0) > 0.2) ||
@@ -2493,6 +2689,7 @@ export class PlayScene extends Phaser.Scene {
       globalWave: isRouteStage(this.stage.id) ? globalWave(this.stage.id, Math.max(0, this.waveIdx)) : Math.max(1, this.waveIdx + 1),
       globalWaves: isRouteStage(this.stage.id) ? TOTAL_WAVES : this.stage.waves.length,
       cinematic: this.seq?.active ?? false,
+      bonus: this.phase === 'bonus',
       finale: this.finale,
       score: this.score,
       kills: this.kills,
@@ -2516,7 +2713,7 @@ export class PlayScene extends Phaser.Scene {
       prompt: this.promptNow(threat),
       lane: this.lane,
       lanes: this.stage.lanes,
-      coverName: this.stage.coverName,
+      coverName: this.coverBroken ? `${this.stage.coverName} · destruida` : this.stage.coverName,
       boss: fm
           ? { name: GAME_CONFIG.foreman.name, hp: Math.ceil(fm.hp), max: fm.maxHp, state: fm.phase, enraged: fm.enraged }
         : br
@@ -2611,7 +2808,22 @@ export class PlayScene extends Phaser.Scene {
   debugBossHp(hp: number): void {
     if (this.foreman?.alive) this.foreman.hp = hp;
     if (this.bear?.alive) this.bear.hp = hp;
+    const el = this.eliteAlive();
+    if (el && !this.foreman?.alive && !this.bear?.alive) el.hp = hp;
     this.emitHud(true);
+  }
+
+  /** Solo pruebas: abate a todos los vivos salvo jefes (Coloso, Encargado, oso). */
+  debugKillOthers(): void {
+    for (const e of this.enemies) {
+      if (!e.alive || e === this.bear || e === this.foreman || (e instanceof Infected && e.elite)) continue;
+      e.hit(999, this.elapsed, 0);
+    }
+  }
+
+  /** Solo pruebas: adelanta la siguiente aparición de la cola. */
+  debugSpawnNow(): void {
+    this.nextSpawnAt = this.elapsed;
   }
 
   stats() {
@@ -2681,6 +2893,11 @@ export class PlayScene extends Phaser.Scene {
       },
       shopTier: this.shopTier,
       colossusRages: this.colossusRages,
+      bonus: { active: this.phase === 'bonus', log: [...this.bonusLog], coins: this.wallet.coins },
+      queueElite: this.queue.some((s) => !!s.elite),
+      barrierHits: this.barrierHits,
+      coverBroken: this.coverBroken,
+      shielded: this.shielded(),
       staff: { batches: [...this.staffBatches], pending: this.staffPending, queued: this.staffQueue.length, activeMs: this.foreman?.alive ? this.elapsed - this.foremanStartAt : 0 },
       elite: (() => {
         const el = this.eliteAlive();

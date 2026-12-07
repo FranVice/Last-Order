@@ -233,3 +233,46 @@ test('0.9.1 aparición: salen al 80 % (no fantasmas), llegan al 100 % en menos d
   assert.ok(appearAlpha(0, 1) >= 0.73, 'al fondo nunca baja de ~75 %');
   assert.ok(appearAlpha(APPEAR_MS, 1) >= 0.9);
 });
+
+// ---------- 0.13 · Venta ----------
+import { SELL_FRACTION, SELL_LOTS, sell, sellQuote, sellStatus, unitBuyPrice } from '../src/game/systems/economy.ts';
+
+test('venta: 30 % del precio unitario por lote, hacia abajo; nunca compensa comprar para vender', () => {
+  assert.equal(SELL_FRACTION, 0.3);
+  assert.deepEqual([...SELL_LOTS], [1, 10, 50, 100]);
+  assert.equal(unitBuyPrice('hollow'), 75 / 9);
+  assert.equal(sellQuote('hollow', 1), 2); // 2,5 → 2
+  assert.equal(sellQuote('hollow', 10), 25);
+  assert.equal(sellQuote('hollow', 9), 22); // 22,5 → 22
+  assert.equal(sellQuote('explosive', 1), 10); // 35 × 0,3 = 10,5
+  assert.equal(sellQuote('piercing', 6), 69);
+  for (const k of ['hollow', 'explosive', 'piercing'] as const) {
+    const kit = k === 'hollow' ? 9 : 6;
+    assert.ok(sellQuote(k, kit) < unitBuyPrice(k) * kit, `${k}: sin arbitraje`);
+  }
+  assert.equal(sellQuote('hollow', 0), 0);
+  assert.equal(sellQuote('hollow', 1.5), 0);
+});
+
+test('venta: atómica, no vende más de lo que hay ni lotes sin recompensa, y quita la selección agotada', () => {
+  const a = createArsenal();
+  const w = emptyWallet();
+  a.special.hollow = 9;
+  a.ammoType = 'hollow';
+  assert.deepEqual(sellStatus(a, 'hollow', 10), { kind: 'short', have: 9 });
+  const bad = sell(w, a, 'hollow', 10);
+  assert.equal(bad.ok, false);
+  assert.equal(a.special.hollow, 9);
+  assert.equal(w.coins, 0);
+  assert.deepEqual(sellStatus(a, 'explosive', 1), { kind: 'short', have: 0 });
+  const ok = sell(w, a, 'hollow', 1);
+  assert.deepEqual(ok, { ok: true, kind: 'hollow', n: 1, price: 2 });
+  assert.equal(a.special.hollow, 8);
+  assert.equal(w.coins, 2);
+  sell(w, a, 'hollow', 8);
+  assert.equal(a.special.hollow, 0);
+  assert.equal(a.ammoType, 'normal', 'sin balas especiales, vuelve a la normal');
+  assert.equal(w.coins, 2 + 20);
+  assert.equal(sell(w, a, 'hollow', 1).ok, false);
+  assert.equal(sellStatus(a, 'hollow', -3).kind, 'invalid');
+});

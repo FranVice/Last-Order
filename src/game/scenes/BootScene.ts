@@ -21,6 +21,14 @@ export class BootScene extends Phaser.Scene {
     //   fase1/  carretera (fondos y coche) y almacén (interior, El Encargado y empleados);
     //   fase2/  camino forestal (fondos, taludes, lobo, cazador y oso).
 
+    // ---------- Bonus Track (0.13): Dead Man's Carnival ----------
+    this.load.image('bonus-fondo', 'bonus/fondo.jpg');
+    this.load.image('bonus-disco', 'bonus/disco.png');
+    this.load.image('bonus-chispa', 'bonus/chispa.png');
+    for (let i = 1; i <= 4; i++) this.load.image(`bonus-agujero-${i}`, `bonus/agujero-${i}.png`);
+    for (let i = 1; i <= 8; i++) this.load.image(`bonus-feriante-${i}`, `bonus/feriante-${i}.png`);
+    for (const id of ['policia', 'oficinista', 'banquero', 'sanitario', 'payaso']) this.load.image(`bonus-cabeza-${id}`, `bonus/cabeza-${id}.png`);
+
     // ---------- Común ----------
     for (const [kind, poses] of Object.entries(V08_POSES)) {
       for (const pose of poses) this.load.image(`v08-${kind}-${pose}`, `comun/enemigos/${kind}-${pose}.png`);
@@ -29,6 +37,9 @@ export class BootScene extends Phaser.Scene {
     this.load.image('rock', 'comun/enemigos/brick.png');
     this.load.image('v09-hood-cover', 'comun/coberturas/hood-cover.png');
     this.load.image('v09-barrier-cover', 'comun/coberturas/barrier-cover.png');
+    // 0.13 · estados de la barrera de hormigón que rompe el Coloso.
+    this.load.image('v09-barrier-cover-cracked', 'comun/coberturas/barrier-cover-cracked.png');
+    this.load.image('v09-barrier-cover-broken', 'comun/coberturas/barrier-cover-broken.png');
     this.load.image('infected-crow', 'comun/infected-crow.png');
     // Figuras fijas de respaldo (si faltara una pose), niebla, barrera genérica y recompensas.
     this.load.image('fog', 'comun/fog.png');
@@ -48,6 +59,8 @@ export class BootScene extends Phaser.Scene {
     this.load.image('v111-road-01-car-occ', 'fase1/carretera/road-01-car-occ.png');
     this.load.image('v08-warehouse', 'fase1/almacen/warehouse.jpg');
     this.load.image('v09-barrier-indoor-cover', 'fase1/almacen/barrier-indoor-cover.png');
+    this.load.image('v09-barrier-indoor-cover-cracked', 'fase1/almacen/barrier-indoor-cover-cracked.png');
+    this.load.image('v09-barrier-indoor-cover-broken', 'fase1/almacen/barrier-indoor-cover-broken.png');
     for (const [kind, f] of Object.entries(FOREMAN_FRAMES)) {
       for (const pose of Object.keys(f.poses)) this.load.image(`v10-${kind}-${pose}`, `fase1/almacen/${kind}-${pose}.png`);
     }

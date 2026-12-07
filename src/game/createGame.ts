@@ -6,6 +6,7 @@ import { Sfx } from './audio/Sfx';
 import { BootScene } from './scenes/BootScene';
 import { PlayScene } from './scenes/PlayScene';
 import { IntroScene } from './scenes/IntroScene';
+import { CarnivalScene } from './scenes/CarnivalScene';
 import { loadSave } from './systems/save';
 import type { StageId } from './mission';
 
@@ -35,7 +36,8 @@ export function createGame(parent: HTMLElement): GameController {
     fps: { target: 60, smoothStep: true },
     banner: false,
     // La intro va después de Play: se dibuja encima y Play espera debajo con el mismo encuadre.
-    scene: [BootScene, PlayScene, IntroScene],
+    // El puesto de feria (Bonus Track) se dibuja encima de Play, que queda en pausa de combate.
+    scene: [BootScene, PlayScene, CarnivalScene, IntroScene],
     callbacks: {
       preBoot: (g) => {
         g.registry.set('events', events);
@@ -146,6 +148,9 @@ export function createGame(parent: HTMLElement): GameController {
     equipMod(mod, on) {
       play()?.equipMod(mod, on);
     },
+    sell(kind, n, nonce) {
+      play()?.sell(kind, n, nonce);
+    },
     selectAmmo(kind) {
       play()?.selectAmmo(kind);
     },
@@ -180,7 +185,16 @@ export function createGame(parent: HTMLElement): GameController {
       hp: (n: number) => play()?.debugHp(n),
       bossHp: (n: number) => play()?.debugBossHp(n),
       coins: (n: number) => play()?.debugCoins(n),
+      bonus: (slot: string) => play()?.debugBonus(slot as never),
+      bonusSeed: (seed: number) => game.registry.set('bonusSeed', seed),
+      carnival: () => (game.scene.isActive('Carnival') ? (game.scene.getScene('Carnival') as CarnivalScene).debugState() : null),
+      carnivalShoot: (x: number, y: number) => (game.scene.getScene('Carnival') as CarnivalScene | null)?.shoot(x, y),
+      carnivalFreeze: (freeze = true) => (game.scene.getScene('Carnival') as CarnivalScene | null)?.debugFreeze(freeze),
+      carnivalClose: () => (game.scene.getScene('Carnival') as CarnivalScene | null)?.close(),
       save: () => loadSave(),
+      cover: (down: boolean) => play()?.coverButton(down),
+      killOthers: () => play()?.debugKillOthers(),
+      spawnNow: () => play()?.debugSpawnNow(),
       intro: () => ({ running: introRunning(), frame: intro()?.frameIndex ?? -1, audio: sfx.introActive }),
       gameEventListeners: () => game.events.listenerCount('lo:begin'),
       instances: () => document.querySelectorAll('canvas').length,

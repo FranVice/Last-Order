@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { AmmoType, ItemId, RifleMod, ShopResult, ShopState } from '@/game/bridge';
-import { CATALOG, itemStatus, type ItemStatus, type ShopItem } from '@/game/systems/economy';
-import { MOD_SLOTS } from '@/game/systems/weapons';
+import type { AmmoType, ItemId, RifleMod, ShopResult, ShopState, SpecialAmmo } from '@/game/bridge';
+import { CATALOG, itemStatus, SELL_FRACTION, SELL_LOTS, sellStatus, type ItemStatus, type ShopItem } from '@/game/systems/economy';
+import { MOD_SLOTS, SPECIAL_AMMO } from '@/game/systems/weapons';
 import { CoinGlyph, ItemGlyph } from './ShopIcons';
 
 const AMMO_LABEL: Record<AmmoType, string> = { normal: 'Normal', hollow: 'Punta hueca', explosive: 'Explosiva', piercing: 'Perforante' };
@@ -16,6 +16,13 @@ interface Props {
   onBuy: (id: ItemId) => void;
   onEquip: (mod: RifleMod, on: boolean) => void;
   onAmmo: (kind: AmmoType) => void;
+  onSell: (kind: SpecialAmmo, n: number) => void;
+}
+
+/** Venta elegida y pendiente de confirmar. */
+interface SellPick {
+  kind: SpecialAmmo;
+  n: number;
 }
 
 function statusText(st: ItemStatus): string {
@@ -40,7 +47,10 @@ function statusText(st: ItemStatus): string {
  * pausa y el panel captura sus propios toques (nada pasa al escenario). Comprar pide
  * confirmación; la compra la valida el juego (saldo, límites, doble toque).
  */
-export function ShopPanel({ state, result, onClose, onBuy, onEquip, onAmmo }: Props) {
+export function ShopPanel({ state, result, onClose, onBuy, onEquip, onAmmo, onSell }: Props) {
+  const [tab, setTab] = useState<'buy' | 'sell'>('buy');
+  const [pick, setPick] = useState<SellPick | null>(null);
+  const [selling, setSelling] = useState(false);
   const [confirm, setConfirm] = useState<ItemId | null>(null);
   const [busy, setBusy] = useState<ItemId | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -54,6 +64,8 @@ export function ShopPanel({ state, result, onClose, onBuy, onEquip, onAmmo }: Pr
     queueMicrotask(() => {
       setBusy(null);
       setConfirm(null);
+      setSelling(false);
+      setPick(null);
     });
   }, [result]);
 
@@ -186,6 +198,93 @@ export function ShopPanel({ state, result, onClose, onBuy, onEquip, onAmmo }: Pr
           </div>
         ) : null}
 
+        <div className="shop-tabs" role="tablist" aria-label="Armería">
+          <button type="button" role="tab" aria-selected={tab === 'buy'} className={`chip${tab === 'buy' ? ' on' : ''}`} onClick={() => setTab('buy')}>
+            Comprar
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'sell'}
+            className={`chip${tab === 'sell' ? ' on' : ''}`}
+            onClick={() => {
+              setTab('sell');
+              setConfirm(null);
+            }}
+          >
+            Vender
+          </button>
+        </div>
+
+        {tab === 'sell' ? (
+          <div className="shop-scroll">
+            <p className="shop-note">
+              Vendes balas especiales de la reserva al {Math.round(SELL_FRACTION * 100)} % de lo que costaron (por lote, redondeado hacia abajo). La munición normal y la del Bonus Track no se venden.
+            </p>
+            <ul>
+              {SPECIAL_AMMO.map((kind) => {
+                const have = owned?.special[kind] ?? 0;
+                const asking = pick?.kind === kind;
+                const quote = asking ? sellStatus({ special: owned?.special ?? { hollow: 0, explosive: 0, piercing: 0 } }, kind, pick!.n) : null;
+                return (
+                  <li key={kind} className={`shop-item sell${have ? '' : ' locked'}`}>
+                    <span className="shop-info">
+                      <strong>{AMMO_LABEL[kind]}</strong>
+                      <span className="shop-text">{have ? `Tienes ${have} en la reserva.` : 'No tienes balas de este tipo.'}</span>
+                      {have ? (
+                        <span className="sell-lots" role="group" aria-label={`Lote de ${AMMO_LABEL[kind]}`}>
+                          {[...SELL_LOTS, ...(SELL_LOTS.includes(have as (typeof SELL_LOTS)[number]) ? [] : [have])].map((n) => {
+                            const st = sellStatus({ special: owned!.special }, kind, n);
+                            const all = n === have && !SELL_LOTS.includes(n as (typeof SELL_LOTS)[number]);
+                            return (
+                              <button
+                                key={`${kind}-${n}`}
+                                type="button"
+                                className={`chip${asking && pick?.n === n ? ' on' : ''}`}
+                                disabled={st.kind !== 'sell' || selling}
+                                onClick={() => setPick({ kind, n })}
+                                aria-label={st.kind === 'sell' ? `Vender ${n} por ${st.price} monedas` : `Lote de ${n}: no disponible`}
+                              >
+                                {all ? `Todo (${n})` : n}
+                                {st.kind === 'sell' ? <em>+{st.price}</em> : null}
+                              </button>
+                            );
+                          })}
+                        </span>
+                      ) : null}
+                      {asking && quote ? (
+                        quote.kind === 'sell' ? (
+                          <span className="sell-confirm">
+                            <span>
+                              {pick!.n} × {AMMO_LABEL[kind]} → <b>+{quote.price}</b> · saldo {coins} → {coins + quote.price}
+                            </span>
+                            <button
+                              type="button"
+                              className="shop-btn confirm"
+                              disabled={selling}
+                              onClick={() => {
+                                if (selling) return;
+                                setSelling(true);
+                                onSell(kind, pick!.n);
+                              }}
+                            >
+                              Confirmar venta
+                            </button>
+                            <button type="button" className="shop-btn ghost" onClick={() => setPick(null)} disabled={selling}>
+                              No
+                            </button>
+                          </span>
+                        ) : (
+                          <span className="shop-state">{quote.kind === 'short' ? `Solo tienes ${quote.have}.` : 'Ese lote no vale ninguna moneda.'}</span>
+                        )
+                      ) : null}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : (
         <div className="shop-scroll">
           {now.length ? (
             <>
@@ -201,6 +300,7 @@ export function ShopPanel({ state, result, onClose, onBuy, onEquip, onAmmo }: Pr
             </>
           ) : null}
         </div>
+        )}
       </section>
     </div>
   );

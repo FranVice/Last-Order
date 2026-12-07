@@ -113,6 +113,20 @@ export function Hud(p: Props) {
   const boss = hud?.boss;
   const lanes = hud?.lanes ?? 1;
 
+  // 0.13 · puesto de feria: el puesto dibuja su propia interfaz; aquí solo queda la pausa.
+  if (hud?.bonus) {
+    return (
+      <div className="hud-top bonus-only">
+        <button type="button" className="icon-btn small interactive" onClick={p.onPause} aria-label="Pausa">
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <rect x="5" y="4" width="5" height="16" rx="1" fill="currentColor" />
+            <rect x="14" y="4" width="5" height="16" rx="1" fill="currentColor" />
+          </svg>
+        </button>
+      </div>
+    );
+  }
+
   return (
     <>
       <div className="hud-top">
@@ -169,12 +183,12 @@ export function Hud(p: Props) {
         <div className={`boss-bar${boss.enraged ? ' enraged' : ''}`} role="meter" aria-label={`${boss.name}: vida`} aria-valuemin={0} aria-valuemax={boss.max} aria-valuenow={boss.hp}>
           <div className="boss-name">
             <span>{boss.name}</span>
+            {boss.state === 'stunned' ? <i className="boss-state">Aturdido · ¡dispara!</i> : boss.state === 'retreat' ? <i className="boss-state calm">Retrocede · recarga</i> : null}
             <em>{boss.hp} / {boss.max}</em>
           </div>
           <div className="boss-track">
             <div key={`bh-${boss.hp}`} className="boss-fill" style={{ transform: `scaleX(${Math.max(0, boss.hp / boss.max)})` }} />
           </div>
-          {boss.state === 'stunned' ? <div className="boss-state">Aturdido · ¡dispara!</div> : boss.state === 'retreat' ? <div className="boss-state calm">Retrocede · recarga ahora</div> : null}
         </div>
       ) : null}
 

@@ -1,4 +1,4 @@
-# Last Order — v0.12 · Fases 1 y 2 (de la carretera a la entrada del pueblo)
+# Last Order — v0.13 · Fases 1 y 2 + Bonus Track «Dead Man's Carnival»
 
 Shooter de supervivencia vertical para móvil, pensado para jugarse con un pulgar.
 Un helicóptero te deja en una carretera de montaña bajo la lluvia. La radio calla.
@@ -23,6 +23,7 @@ Pruebas de juego automatizadas (servidor en marcha y Chrome instalado):
 ```bash
 python scripts/e2e_v08.py http://localhost:3000            # todas las secciones
 python scripts/e2e_v08.py http://localhost:3000 run        # un bot juega la Fase 1 entera (13 oleadas)
+python scripts/e2e_v13.py http://localhost:3000            # 0.13: Bonus Track, oso, Coloso, vender
 ```
 
 Secciones: `start shoot cover damage skip death touch run pwa`. Las pruebas de la 0.7
@@ -52,6 +53,73 @@ ataque anunciado cada vez. Las cantidades por oleada son las de
 «Reintentar» restablece el punto; el menú ofrece «Continuar» tras recargar.
 Un punto de control de la 0.7 (salón, patio…) se descarta al migrar; el fusil
 desbloqueado y las estadísticas se conservan.
+
+## Cambios de la 0.13 · Combate y Bonus Track «Dead Man's Carnival»
+
+Encargo en `design/v0.13/bonus/PROMPT_CLAUDE.md` (arte de referencia en `design/v0.13/bonus/arte`).
+
+**Combate**
+- **El Oso**: dos zarpazos independientes por acercamiento (aviso → zarpazo 1 → apoyo corto
+  de 700 ms → aviso completo → zarpazo 2 → apoyo → retirada con cuervos → giro). Cada uno se
+  esquiva por separado cubriéndose y aplica daño una sola vez: 50 % de la vida máxima, así que
+  dos impactos directos matan desde vida completa. Vida (110) y cuervos sin cambios.
+- **Barra del jefe** en una franja reservada del HUD (debajo de la salud, altura fija).
+  `config.hud.reserveTop` (280 px del lienzo): los cuervos, su aviso y el del oso nunca se
+  dibujan por encima de esa línea, así que siempre se ven y se pueden tocar, también en móvil.
+- **El Coloso** (jefe de curva, muelle y almacén): golpe ×2 el de un coloso normal (24 → 48;
+  antes 30, ×1,6). Rompe la **barrera de hormigón**: intacta → agrietada → destruida en tres
+  golpes bloqueados, con aviso (la barrera late en rojo cuando le queda un golpe y prepara el
+  siguiente). Destruida ya no protege (ni de él, ni de proyectiles) y no se recupera hasta el
+  siguiente punto. Tramo final (≤ 35 % de vida): avanza ×1,35, sin acortar el aviso del golpe.
+  El capó no se rompe. Comprobado que el encuentro se activa tras cambiar de escena y que no
+  se cuela en la siguiente (e2e).
+- **Punta hueca**: comprobada de punta a punta (comprar → seleccionada → sale con el disparo
+  del fusil → se descuenta). Sin arma visible ni mirilla.
+
+**Bonus Track «Dead Man's Carnival»** (`systems/carnival.ts`, `scenes/CarnivalScene.ts`)
+- Puesto de feria abandonada con un feriante zombi pacífico que vuelve en cada transición:
+  almacén → **ruleta** → bosque → **cabezas** → pueblo → **ruleta rápida** → autopista →
+  **cabezas rápidas** → ciudad. Activos ahora: puesto I (al salir del almacén, antes del bosque)
+  y puesto II (al terminar el bosque, antes del pueblo). III y IV están definidos para cuando
+  existan esas zonas.
+- Nunca interrumpe oleadas (va en la transición). Combate en pausa, sin Armamento, HUD de
+  combate oculto. Cinco disparos gratuitos de munición de feria (no sale del arsenal ni se
+  vende), una participación por transición, botón **Omitir**. Sin dinero real ni apuestas.
+- **Idempotente**: el intento se guarda tiro a tiro (`lastorder.save.v2` → `bonus`); al
+  recargar se retoma con los disparos que queden, y un intento cobrado no se repite. El cobro y
+  el punto de control con el saldo van en la misma escritura. Una partida nueva (sin
+  «Continuar») vuelve a tener puestos.
+- **Ruleta**: disco independiente que gira sobre la rueda estática del fondo (aceleración
+  limitada, cambios de sentido, más rápido con cada disparo). Blancos discretos y excéntricos
+  dibujados en Phaser con su valor siempre derecho: centro fijo 5, cerca 10, medio 20, fuera 40,
+  extremo 60 (más pequeños cuanto más valen). El toque se transforma al espacio local del disco
+  en el instante del impacto; cada blanco acertado queda desactivado. Nivel 1: un 60 y un 40
+  (máximo 150, para no adelantar compras de nivel 2: Fase 1 + puesto I < ametralladora en
+  cualquier dificultad). Nivel 2 (rápida): tres 60 aún más pequeños (máximo 260).
+- **Cabezas**: policía, oficinista, banquero, sanitario (en lugar del obrero, según la
+  referencia nueva) y payaso; el feriante nunca es un blanco y se queda a un lado. Cada cabeza
+  es un objeto independiente que sube desde detrás del mostrador, se queda, se desplaza de
+  carril y baja; reacción al impacto. Diana de la frente 60, gorra / sombrero / gorro 5, resto
+  15 (prioridad frente > accesorio > cabeza); un impacto por cabeza; escondidas sin colisión.
+  Nivel 2: hasta tres a la vez y apariciones de menos de un segundo con aviso (bombilla roja).
+- Feriante con poses clave fundidas (reposo, mira, invita, señala, celebra, se burla, abre las
+  manos) y sus frases en bocadillo.
+- Arte: `tools/v13_prepare_bonus.py` (rembg) → `public/assets/bonus` y cajas en
+  `data/bonus/bonusFrames.ts`; barrera agrietada/destruida con `tools/v13_barrier_states.py`.
+
+**Armería · Vender** (pestañas Comprar / Vender)
+- Se venden balas especiales de la reserva (punta hueca, explosiva, perforante) en lotes de 1,
+  10, 50, 100 o «Todo»; sin mínimo. Precio = 30 % del precio unitario de compra (kit / balas),
+  calculado sobre el lote y redondeado hacia abajo: punta hueca 1 → 2, 10 → 25. Aviso si el lote
+  no vale nada o no hay existencias; confirmación con cantidad, total y saldo resultante.
+- Decisión: solo reserva. Las balas especiales no tienen cargador propio (la etiqueta va por
+  bala), así que todo lo que se tiene es reserva vendible. La munición normal no tiene precio de
+  compra y no se vende (evita convertir munición gratuita en monedas); la del Bonus Track tampoco.
+- Venta atómica (existencias y saldo en el mismo paso, `nonce` contra el doble toque); vender
+  nunca compensa frente a comprar (sin arbitraje). Precios de armas y mejoras sin cambios.
+
+**Pruebas**: unitarias 91 (`tests/carnival.test.ts`, venta en `tests/economy.test.ts`);
+e2e `scripts/e2e_v13.py` (57 comprobaciones).
 
 ## Cambios de la 0.12 · Limpieza y estructura por fases
 

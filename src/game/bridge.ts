@@ -26,6 +26,8 @@ export interface HudState {
   globalWaves: number;
   /** Secuencia cinematográfica en curso (se puede saltar tocando). */
   cinematic: boolean;
+  /** 0.13 · puesto de feria (Bonus Track) en pantalla: el HUD de combate se oculta. */
+  bonus: boolean;
   /** Fin de fase: umbral del almacén. */
   finale: boolean;
   score: number;
@@ -101,7 +103,7 @@ export interface ShopState {
   };
 }
 
-export type ShopResult = { ok: true; id: ItemId; text: string } | { ok: false; id: ItemId; text: string };
+export type ShopResult = { ok: true; id: ItemId | 'sell'; text: string } | { ok: false; id: ItemId | 'sell'; text: string };
 
 export interface RunSummary {
   missionTitle: string;
@@ -219,6 +221,8 @@ export interface GameController {
   setShopOpen(open: boolean): void;
   /** Compra (el `nonce` evita la doble compra por doble toque). */
   buy(id: ItemId, nonce: number): void;
+  /** 0.13 · vende `n` balas especiales de la reserva (el `nonce` evita la doble venta). */
+  sell(kind: SpecialAmmo, n: number, nonce: number): void;
   /** Equipa o quita una mejora del fusil. */
   equipMod(mod: RifleMod, on: boolean): void;
   /** Selecciona la munición del fusil (o la siguiente si no se indica). */

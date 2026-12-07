@@ -54,6 +54,14 @@ export function bearNext(phase: BearPhase): BearPhase {
 }
 
 /**
+ * 0.13 · tras el apoyo de un zarpazo: si aún le quedan zarpazos en este acercamiento vuelve
+ * a alzar la pata (nuevo aviso completo, golpe independiente); si no, se retira.
+ */
+export function bearAfterSupport(visitSwipes: number, perVisit: number): BearPhase {
+  return visitSwipes < perVisit ? 'raise' : 'retreat';
+}
+
+/**
  * Daño de un zarpazo conectado: una fracción fija de la vida máxima del jugador (por
  * defecto la mitad: dos zarpazos matan desde vida completa sin curación). No depende de
  * la dificultad. Cubierto, 0 (la cobertura lo detiene).
