@@ -123,7 +123,7 @@ test('0.11 oso: ciclo aproximación → aviso → zarpazo → recuperación → 
     ph = bearNext(ph);
   }
   assert.deepEqual(seen, ['intro', 'approach', 'raise', 'swipe', 'support', 'retreat', 'turn', 'approach']);
-  assert.ok(BE.raiseEnragedMs >= 700, 'el aviso de la pata alzada siempre se puede leer');
+  assert.equal(BE.raiseEnragedMs, 0, '0.13.2: sin aviso de la pata alzada (ni enfurecido)');
   assert.ok(BE.retreatTo > BE.swipeDistance * 4, 'se retira lejos (ventana para dispararle)');
 });
 

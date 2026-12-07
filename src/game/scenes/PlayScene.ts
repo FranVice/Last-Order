@@ -878,7 +878,7 @@ export class PlayScene extends Phaser.Scene {
         this.onBlocked(e.sprite.x, true, '¡BLOQUEADO! Está aturdido');
         if (e.elite) this.damageBarrier();
       }
-      if (step.prep && e.elite) {
+      if (step.prep && e.elite && GAME_CONFIG.colossus.warn) {
         // Golpe anunciado del Coloso: se enseña a cubrirse (la cobertura lo detiene y lo aturde).
         this.windups += 1;
         this.teachingCover = true;
@@ -888,7 +888,7 @@ export class PlayScene extends Phaser.Scene {
         this.meleeStrike(step.damage, e);
         if (this.player.hp <= 0) return;
       }
-      if (step.prep) this.sfx.meleePrep(this.panFor(e.sprite.x));
+      if (step.prep && (e.kind !== 'brute' || GAME_CONFIG.colossus.warn)) this.sfx.meleePrep(this.panFor(e.sprite.x));
       if (step.windup) this.onWindup(e, step.windup);
       if (step.release) this.launch(e, step.release);
     }
@@ -1621,6 +1621,7 @@ export class PlayScene extends Phaser.Scene {
     let prep = 0;
     for (const e of this.enemies) {
       if (e.kind === 'crow' || e.kind === 'wolf') continue;
+      if (e instanceof Infected && !e.warns) continue;
       const p = e.meleePrep(now);
       prep = Math.max(prep, p ?? 0);
     }
@@ -1821,7 +1822,7 @@ export class PlayScene extends Phaser.Scene {
 
   /** Aviso visual: con la barrera a un golpe de ceder, late en rojo mientras el Coloso prepara el golpe. */
   private updateBarrierWarning(now: number): void {
-    if (!this.barrierBreakable() || this.coverBroken) return;
+    if (!GAME_CONFIG.colossus.warn || !this.barrierBreakable() || this.coverBroken) return;
     const danger = this.barrierHits >= GAME_CONFIG.colossus.barrierHits - 1 && this.enemies.some((e) => e instanceof Infected && e.elite && e.alive && e.meleePrep(now) !== null);
     if (danger) {
       const k = 0.5 + 0.5 * Math.sin(now / 70);

@@ -397,9 +397,13 @@ export const GAME_CONFIG = {
     /** Hasta dónde se retira (m). */
     retreatTo: 15,
     introMs: 1500,
-    /** Pata alzada (aviso) antes del zarpazo (ms) y con poca vida. */
-    raiseMs: 1150,
-    raiseEnragedMs: 900,
+    /**
+     * Pata alzada (aviso) antes del zarpazo (ms) y con poca vida. 0.13.2: 0 = sin aviso, ataca en
+     * cuanto se arrima (sin indicador, sin tinte rojo ni sonido previo). Solo libra quien ya
+     * está a cubierto.
+     */
+    raiseMs: 0,
+    raiseEnragedMs: 0,
     swipeMs: 360,
     /** Apoyo tras el zarpazo (ms): ventana para castigarle de cerca. */
     supportMs: 1100,
@@ -437,6 +441,8 @@ export const GAME_CONFIG = {
      * (preparación) no se acorta: ningún ataque es inevitable.
      */
     finalStretchAt: 0.35,
+    /** 0.13.2 · sin aviso del golpe (ni sonido, ni tinte, ni aviso de la barrera). */
+    warn: false,
     finalSpeedMult: 1.35,
     /**
      * 0.11.1 · Furia de los colosos (normales y jefe): tras `rageAfterMs` de encuentro activo
@@ -465,7 +471,8 @@ export const GAME_CONFIG = {
   infected: {
     walker: { hp: 3, speed: 1.7, damage: 14, prepMs: 800, attackEvery: 1.4, knockback: 0.55, sway: 0.05, height: 1, score: 100 },
     runner: { hp: 2, speed: 3.4, damage: 9, prepMs: 600, attackEvery: 1.0, knockback: 0.9, sway: 0.22, height: 0.86, score: 150 },
-    brute: { hp: 12, speed: 1.0, damage: 24, prepMs: 1100, attackEvery: 1.9, knockback: 0.2, sway: 0.03, height: 1.08, score: 300 },
+    // 0.13.2 · sin aviso: golpea en cuanto se arrima (prepMs mínimo; ni tinte, ni panel, ni sonido).
+    brute: { hp: 12, speed: 1.0, damage: 24, prepMs: 1, attackEvery: 1.9, knockback: 0.2, sway: 0.03, height: 1.08, score: 300 },
     thrower: { hp: 3, speed: 1.6, damage: 12, prepMs: 800, attackEvery: 1.4, knockback: 0.5, sway: 0.04, height: 1.02, score: 250 },
     crow: { hp: 2, speed: 3.2, damage: 9, prepMs: 820, attackEvery: 1.2, knockback: 0.8, sway: 0.15, height: 0.62, score: 160 },
     // 0.10 · almacén: empleados zombi (operario y empleada) y El Encargado.

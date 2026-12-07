@@ -1,4 +1,4 @@
-# Last Order — v0.13.1 · Fases 1 y 2 + Bonus Track «Dead Man's Carnival»
+# Last Order — v0.13.2 · Fases 1 y 2 + Bonus Track «Dead Man's Carnival»
 
 Shooter de supervivencia vertical para móvil, pensado para jugarse con un pulgar.
 Un helicóptero te deja en una carretera de montaña bajo la lluvia. La radio calla.
@@ -53,6 +53,16 @@ ataque anunciado cada vez. Las cantidades por oleada son las de
 «Reintentar» restablece el punto; el menú ofrece «Continuar» tras recargar.
 Un punto de control de la 0.7 (salón, patio…) se descarta al migrar; el fusil
 desbloqueado y las estadísticas se conservan.
+
+## Cambios de la 0.13.2 · Coloso y Oso sin aviso
+
+- **Coloso** (normales y jefe) y **Oso** atacan en cuanto se arriman, sin aviso: ni tinte rojo
+  que late, ni indicador de pata alzada, ni panel tenue, ni sonido previo, ni pulso rojo de la
+  barrera. Solo libra el golpe quien **ya** está a cubierto (la barrera sigue agrietándose y
+  cediendo al tercer golpe). Ajustable: `bear.raiseMs` / `raiseEnragedMs` (0 = sin aviso),
+  `infected.brute.prepMs` y `colossus.warn`.
+- El segundo zarpazo del oso sigue siendo independiente: llega 1 s después del primero (fuera
+  de la invulnerabilidad tras un golpe).
 
 ## Cambios de la 0.13.1 · Comprar munición y Vercel Analytics
 

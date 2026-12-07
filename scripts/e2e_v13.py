@@ -209,7 +209,7 @@ with sync_playwright() as p:
         return None
 
     seen_x = set()
-    for _ in range(25):
+    for _ in range(60):
         cc = car(page)
         for h in cc['heads']:
             if h['phase'] != 'hidden':

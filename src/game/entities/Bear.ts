@@ -149,7 +149,12 @@ export class Bear {
     switch (phase) {
       case 'raise':
         this.phaseMs = this.enraged ? BE.raiseEnragedMs : BE.raiseMs;
-        step.windup = 'charge';
+        // Sin aviso (0 ms): el zarpazo sale en el mismo paso, sin «pata alzada» visible.
+        if (this.phaseMs > 0) step.windup = 'charge';
+        else {
+          this.enter('swipe', now, step);
+          return;
+        }
         break;
       case 'swipe':
         // Contacto: el daño (o el bloqueo) entra una sola vez, al empezar el zarpazo.

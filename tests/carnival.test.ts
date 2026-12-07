@@ -302,18 +302,19 @@ test('economía: el premio máximo del primer puesto no adelanta compras de nive
 
 // ---------- Oso y Coloso ----------
 
-test('oso: dos zarpazos independientes por acercamiento (aviso antes de cada uno) y retirada', () => {
+test('oso: dos zarpazos independientes por acercamiento (sin aviso, 0.13.2) y retirada', () => {
   const BE = GAME_CONFIG.bear;
   assert.equal(BE.swipesPerVisit, 2);
   assert.equal(BE.swipeFraction, 0.5, 'dos impactos directos matan desde vida completa');
   assert.equal(bearNext('approach'), 'raise');
   assert.equal(bearNext('raise'), 'swipe');
-  assert.equal(bearAfterSupport(1, 2), 'raise', 'tras el primero, nuevo aviso');
+  assert.equal(bearAfterSupport(1, 2), 'raise', 'tras el primero, el segundo');
   assert.equal(bearAfterSupport(2, 2), 'retreat', 'tras el segundo, retirada');
-  assert.ok(BE.raiseMs > GAME_CONFIG.player.hurtGraceMs, 'el segundo zarpazo nunca cae en la invulnerabilidad del primero');
+  assert.equal(BE.raiseMs, 0, '0.13.2: sin aviso, zarpa en cuanto se arrima');
+  assert.ok(BE.swipeMs + BE.betweenSwipesMs + BE.raiseMs > GAME_CONFIG.player.hurtGraceMs, 'el segundo zarpazo nunca cae en la invulnerabilidad del primero');
 });
 
-test('coloso: más daño, barrera de tres golpes y tramo final más rápido sin acortar el aviso', () => {
+test('coloso: más daño, barrera de tres golpes y tramo final más rápido (sin aviso, 0.13.2)', () => {
   const C = GAME_CONFIG.colossus;
   const base = GAME_CONFIG.infected.brute.damage;
   const before = Math.round(base * 1.25);

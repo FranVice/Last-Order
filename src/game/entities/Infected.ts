@@ -180,6 +180,11 @@ export class Infected {
     return this.windupStart === null ? null : this.windupKind;
   }
 
+  /** 0.13.2 · ¿Avisa de su golpe? Los colosos no: golpean en cuanto se arriman. */
+  get warns(): boolean {
+    return this.kind !== 'brute' || GAME_CONFIG.colossus.warn;
+  }
+
   /** Progreso 0..1 de la embestida en preparación, o null si no está preparando. */
   meleePrep(now: number): number | null {
     if (this.state !== 'attacking' || this.meleePhase !== 'prep') return null;
@@ -532,7 +537,7 @@ export class Infected {
     const moving = this.state === 'walking' && now >= this.staggerUntil;
     const stepPhase = (this.walkT / this.anim!.walk.cycleMs) * Math.PI * 2 * (this.anim!.walk.poses.length / 2);
     const bob = moving ? Math.abs(Math.sin(stepPhase)) * h * 0.008 : 0;
-    const prep = this.meleePrep(now);
+    const prep = this.warns ? this.meleePrep(now) : null;
     this.recoil = Math.max(0, this.recoil - 16 / 180);
     s.setScale(scale * (1 + this.lunge * 0.04));
     // La cabeza siempre dentro del encuadre (al rodear el objeto, los grandes se salían por un lado).
@@ -574,7 +579,7 @@ export class Infected {
     const h = BODY_METERS * st.height * p.pxPerMeter;
     const scale = h / s.height;
     const bob = Math.abs(Math.sin(this.phase)) * h * (holding ? 0.004 : 0.012);
-    const prep = this.meleePrep(now);
+    const prep = this.warns ? this.meleePrep(now) : null;
     const lungeScale = 1 + this.lunge * 0.09 + (prep ?? 0) * 0.07;
     s.setScale(scale * lungeScale * (1 + Math.sin(this.phase * 2) * 0.008), scale * lungeScale);
     s.setPosition(p.x, p.y - bob + this.lunge * h * 0.04);
@@ -600,7 +605,7 @@ export class Infected {
       s.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     } else {
       let [r, g, b] = this.anim ? ANIM_TINT : LOOK[this.kind].color;
-      if (prep !== null) {
+      if (prep !== null && this.warns) {
         // Preparando la embestida: se tiñe de rojo y late cada vez más rápido.
         const k = 0.5 + 0.5 * Math.sin(now / (90 - prep * 50));
         g = Phaser.Math.Linear(g, 120, 0.5 * k * (0.4 + prep));
