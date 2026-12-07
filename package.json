@@ -12,6 +12,7 @@
     "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "next": "^16.4.6",
     "phaser": "^4.2.1",
     "react": "^19.3.1",
