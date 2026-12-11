@@ -123,7 +123,8 @@ with sync_playwright() as p:
     page.evaluate('window.__lastOrder.holdWaves(true)')
     page.evaluate('window.__lastOrder.clearWave()')
     coins0 = save(page)['wallet']['coins'] if save(page).get('wallet') else 0
-    ok = page.evaluate('window.__lastOrder.offer("ambulancia")')
+    # 0.15: la ambulancia tiene su propia prueba (e2e_v15); aquí, el flujo genérico con la farmacia.
+    ok = page.evaluate('window.__lastOrder.offer("farmacia")')
     wait_for(page, '!!document.querySelector(".mission-offer")', 5)
     card = page.locator('.mission-offer')
     check('oferta de misión con miniatura y dos opciones', ok and card.count() == 1 and page.get_by_role('button', name='Aceptar misión').count() == 1 and page.get_by_role('button', name='Continuar ruta').count() == 1)
@@ -132,10 +133,10 @@ with sync_playwright() as p:
     page.get_by_role('button', name='Aceptar misión').click()
     wait_game(page, 400)
     d = page.evaluate('window.__lastOrder.detour()')
-    check('aceptar lleva al desvío (escenario propio)', d and d['id'] == 'ambulancia' and d['stage'] != 'van', d)
+    check('aceptar lleva al desvío (escenario propio)', d and d['id'] == 'farmacia' and d['stage'] != 'village', d)
     sv = save(page)
     check('punto de control en la ruta (nunca en el desvío)', sv['checkpoint'] and sv['checkpoint']['stage'] == d['returnTo'], sv['checkpoint'] and sv['checkpoint']['stage'])
-    check('estado activo guardado', sv['missions'].get('ambulancia', {}).get('status') == 'active', sv['missions'])
+    check('estado activo guardado', sv['missions'].get('farmacia', {}).get('status') == 'active', sv['missions'])
     check('insignia del desvío en pantalla', page.locator('.detour-badge').count() == 1)
     steps = 0
     for _ in range(6):
@@ -160,10 +161,10 @@ with sync_playwright() as p:
     wait_game(page, 600)
     sv = save(page)
     check('desvío completado tras sus puntos', page.evaluate('window.__lastOrder.detour()') is None and steps >= 2, steps)
-    check('misión completada, recompensa cobrada una vez', sv['missions'].get('ambulancia', {}).get('status') == 'completed' and sv['missions']['ambulancia'].get('rewarded') is True, sv['missions'])
-    check('vuelta al punto de la ruta', st(page)['stage'] == 'van', st(page)['stage'])
-    check('el diario guarda el dato', 'ambulancia' in sv['lore'], sv['lore'])
-    check('no se vuelve a ofrecer una completada', page.evaluate('window.__lastOrder.offer("ambulancia")') is False)
+    check('misión completada, recompensa cobrada una vez', sv['missions'].get('farmacia', {}).get('status') == 'completed' and sv['missions']['farmacia'].get('rewarded') is True, sv['missions'])
+    check('vuelta al punto de la ruta', st(page)['stage'] == 'village', st(page)['stage'])
+    check('el diario guarda el dato', 'farmacia' in sv['lore'], sv['lore'])
+    check('no se vuelve a ofrecer una completada', page.evaluate('window.__lastOrder.offer("farmacia")') is False)
 
     print('— Misiones opcionales · rechazar')
     page.evaluate('window.__lastOrder.clearWave()')

@@ -530,6 +530,22 @@ export const GAME_CONFIG = {
   sideMissions: {
     /** Tiempo para decidir (ms): sin respuesta, se sigue la ruta (rechazo implícito, sin castigo). */
     decideMs: 20000,
+    /**
+     * 0.15 · «Señal de emergencia» (ambulancia). Recompensa moderada (una sola vez, nunca
+     * duplicada) y escolta de los dos sanitarios en la evacuación.
+     */
+    ambulancia: {
+      reward: { coins: 60, pistol: 15, shotgun: 4, heal: 25 },
+      /** Vida de cada sanitario durante la evacuación. */
+      allyHp: 60,
+      /** Daño por segundo de cada infectado que alcanza a un sanitario. */
+      allyDps: 14,
+      /** Contacto: diferencia de distancia (m) y de carril (−1..1) para considerar que lo alcanza. */
+      contactM: 1.3,
+      contactLane: 0.38,
+      /** Lo que tardan los sanitarios en llegar al punto seguro andando sin parar (ms). */
+      escortMs: 22000,
+    },
   },
 
   waves: {

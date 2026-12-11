@@ -9,6 +9,7 @@ import { planStaffBatch, staffBatchSize } from '../systems/foreman';
 import { Projectile } from '../entities/Projectile';
 import { RewardBalloon } from '../entities/RewardBalloon';
 import { Pickup } from '../entities/Pickup';
+import { Ally } from '../entities/Ally';
 import type { EnemyCtx } from '../entities/types';
 import { claim, createRewardTrack, offer, pendingRetry, stepBalloon, type Reward, type RewardTrack } from '../systems/rewards';
 import { hurtPlayer, resolveShot, type PlayerState, type Box, type Target } from '../systems/combat';
@@ -113,7 +114,7 @@ import {
 } from '../systems/rex';
 import { createRadio, pushRadio, silence, stepRadio, PRIORITY, type Radio, type RadioKind, type RadioPriority, type VegaMood } from '../systems/radio';
 import { canOffer, claimReward, completedCount, settleInterrupted, transition, type LoreLog, type MissionLog } from '../systems/sidequests';
-import { detourStage, missionAt, missionDef, type MissionId, type SideMissionDef } from '../data/misiones/misiones';
+import { ALLY_LOOKS, detourStage, missionAt, missionDef, type MissionId, type SideMissionDef } from '../data/misiones/misiones';
 import { storeMissions } from '../systems/save';
 import { MISSION_ECHOES, STATIC_LINE, THREAT_RADIO, ZONE_RADIO, ammoLine, type RadioLine } from '../data/misiones/radio';
 
@@ -313,7 +314,14 @@ export class PlayScene extends Phaser.Scene {
   private offer: { def: SideMissionDef; then: () => void; deadline: number } | null = null;
   private offerSeq = 0;
   private detour: { def: SideMissionDef; step: number; returnTo: StageDef } | null = null;
-  private objectives: Pickup[] = [];
+  private objectives: (Pickup | Ally)[] = [];
+  /** 0.15 · sanitarios en escolta (evacuación) y control de su final. */
+  private escort: Ally[] = [];
+  private escortDone = false;
+  private allyHintAt = 0;
+  private allyAlertAt = 0;
+  /** 0.15 · la vista está dentro (interior de la ambulancia): sin cobertura de la escena. */
+  private insideView = false;
 
   constructor() {
     super('Play');
@@ -417,6 +425,11 @@ export class PlayScene extends Phaser.Scene {
     this.offer = null;
     this.detour = null;
     this.objectives = [];
+    this.escort = [];
+    this.escortDone = false;
+    this.allyHintAt = 0;
+    this.insideView = false;
+    this.allyAlertAt = 0;
     this.registry.set('autostart', !!data?.autostart);
   }
 
@@ -787,6 +800,7 @@ export class PlayScene extends Phaser.Scene {
     this.queue = def.spawns.map((s) => ({ ...s }));
     this.nextSpawnAt = this.elapsed + (this.queue[0]?.delayMs ?? 0);
     this.phase = 'spawning';
+    if (this.waveIdx === 0) this.startEscort();
     const opening = this.waveIdx === 0 && stageIndex(this.stage.id) === 0;
     if (!opening) this.sfx.waveStart();
     const route = isRouteStage(this.stage.id);
@@ -895,6 +909,7 @@ export class PlayScene extends Phaser.Scene {
     this.updateReward(dt);
     this.pickup?.update(now);
     for (const o of this.objectives) o.update(now);
+    this.updateEscort(dt / 1000, now);
     if (this.phase === 'break' && now >= this.breakUntil && !this.holdWaves) this.nextStep();
 
     // Tramo de prueba del fusil (tras el jefe): entran unos pocos infectados.
@@ -1250,6 +1265,8 @@ export class PlayScene extends Phaser.Scene {
     this.phase = 'moving';
     this.recallRex();
     this.clearObjectives();
+    this.clearEscort();
+    this.insideView = false;
     this.releaseCover();
     this.gestures.clear();
     this.clearField();
@@ -1454,6 +1471,16 @@ export class PlayScene extends Phaser.Scene {
     }
     if (this.pickup?.contains(x, wy)) {
       this.collectRifle();
+      return;
+    }
+    // 0.15 · nunca se dispara a un aliado: si el toque cae sobre un sanitario (y no hay un
+    // infectado delante de él en ese punto), no sale el disparo.
+    const ally = this.escort.find((a) => a.active && a.contains(x, wy));
+    if (ally && !this.enemyInFrontAt(x, wy, ally.distance)) {
+      if (this.elapsed >= this.allyHintAt) {
+        this.allyHintAt = this.elapsed + 2500;
+        this.floatText(x, Math.max(200, wy - 80), 'Aliado: no dispares', '#9ff0c4', 30);
+      }
       return;
     }
     if (!canShootFromCover(this.cover) || this.elapsed < this.laneSwitchUntil) return;
@@ -2522,6 +2549,7 @@ export class PlayScene extends Phaser.Scene {
     this.closeOffer();
     silence(this.radio, this.elapsed);
     this.events$.emit('radio', null);
+    this.clearEscort();
     if (this.detour) {
       // Caer en un desvío no bloquea nada: la misión queda fallida y se reintenta desde la ruta.
       transition(this.missionLog, this.detour.def.id, 'failed', this.runId);
@@ -2798,7 +2826,7 @@ export class PlayScene extends Phaser.Scene {
     this.offer = { def, then, deadline: ms > 0 ? this.elapsed + ms : 0 };
     this.offerSeq += 1;
     this.sfx.radioOpen(true);
-    this.events$.emit('missionOffer', { id: def.id, title: def.title, text: def.offer.text, mood: def.offer.mood, thumb: `/assets/misiones/${def.thumb}.webp`, ms, key: this.offerSeq });
+    this.events$.emit('missionOffer', { id: def.id, title: def.title, text: def.offer.text, mood: def.offer.mood, thumb: `/assets/misiones/${def.thumb}.webp`, accept: def.acceptLabel ?? 'Aceptar misión', ms, key: this.offerSeq });
     this.emitHud(true);
   }
 
@@ -2845,24 +2873,79 @@ export class PlayScene extends Phaser.Scene {
     if (!st || this.phase === 'over') return;
     this.phase = 'reward';
     this.queue = [];
+    const obj = st.objective;
+    // Escolta: la cumplen los aliados al llegar (pueden seguir andando con la escena ya limpia).
+    if (obj.kind === 'escort') {
+      this.emitHud(true);
+      return;
+    }
     this.clearObjectives();
-    const label = st.objective.label;
-    this.objectives = st.objective.spots.map((p) => new Pickup(this, `obj-${st.objective.kind}`, p.x, p.y, 130, label));
+    if (obj.allies?.length) {
+      const place = () => {
+        if (this.phase !== 'reward' || !this.detour) return;
+        this.objectives = obj.allies!.map((a) => new Ally(this, a.id, ALLY_LOOKS[a.look], 1, 'place', { x: a.x, y: a.y, h: a.h }));
+        this.sayText('Los veo. Están bien. Tócalos para sacarlos de ahí.', 'info', 'mission', `obj:${st.id}:allies`, PRIORITY.high);
+        this.emitHud(true);
+      };
+      if (obj.bg) this.showObjectiveBg(obj.bg, place);
+      else place();
+      return;
+    }
+    if (!obj.spots.length) {
+      this.sayText(obj.done, 'info', 'mission', `obj:${st.id}`);
+      this.emitHud(true);
+      this.time.delayedCall(1500, () => this.advanceDetour());
+      return;
+    }
+    const label = obj.label;
+    this.objectives = obj.spots.map((p) => new Pickup(this, `obj-${obj.kind}`, p.x, p.y, 130, label));
     this.sfx.balloonAppear();
     // Sin subtítulo: el objetivo lleva su propia etiqueta y la insignia del desvío dice qué hacer.
     this.emitHud(true);
   }
 
+  /** 0.15 · fundido al fondo del momento del objetivo (asomarse al interior de la ambulancia). */
+  private showObjectiveBg(key: string, then: () => void): void {
+    if (!this.textures.exists(key)) {
+      then();
+      return;
+    }
+    this.tweens.add({ targets: this.blackout, fillAlpha: 1, duration: 420, ease: 'Quad.easeIn', onComplete: () => {
+      this.bg.setTexture(key).clearTint();
+      this.insideView = true;
+      this.barrier.setVisible(false);
+      this.barrierBase.setVisible(false);
+      this.occ.setVisible(false);
+      this.lampGlow.setAlpha(0);
+      this.fogFar.setAlpha(0.05);
+      this.fogNear.setAlpha(0.03);
+      this.emitHud(true);
+      this.tweens.add({ targets: this.blackout, fillAlpha: 0, duration: 520, ease: 'Quad.easeOut', onComplete: then });
+    } });
+  }
+
   private objectiveText(): string {
     const st = detourStage(this.stage.id);
     if (!st) return '';
-    const total = st.objective.spots.length;
+    const obj = st.objective;
+    if (obj.kind === 'escort') {
+      const n = obj.escort?.length ?? 0;
+      const safe = this.escort.filter((a) => !a.active && !a.down).length;
+      return this.escort.length ? `Escolta · a salvo ${safe}/${n}` : 'Escolta a los sanitarios';
+    }
+    if (obj.allies?.length) {
+      const total = obj.allies.length;
+      const done = this.objectives.length ? total - this.objectives.filter((o) => o.active).length : 0;
+      return this.objectives.length ? `Rescata ${done}/${total}` : 'Despeja las puertas';
+    }
+    if (obj.kind === 'clear') return 'Despeja la carretera';
+    const total = obj.spots.length;
     const done = total - this.objectives.filter((o) => o.active).length;
-    const verb = { rescue: 'Evacua', medicine: 'Recoge las medicinas', intel: 'Recupera el diario', signal: 'Comprueba' }[st.objective.kind];
+    const verb = { rescue: 'Evacua', medicine: 'Recoge las medicinas', intel: 'Recupera el diario', signal: 'Comprueba' }[obj.kind];
     return total > 1 ? `${verb} ${done}/${total}` : verb;
   }
 
-  private collectObjective(o: Pickup): void {
+  private collectObjective(o: Pickup | Ally): void {
     if (!o.collect()) return;
     this.sfx.pickup();
     const st = detourStage(this.stage.id);
@@ -2873,6 +2956,114 @@ export class PlayScene extends Phaser.Scene {
     this.sayText(st.objective.done, 'info', 'mission', `obj:${st.id}`);
     this.emitHud(true);
     this.time.delayedCall(1500, () => this.advanceDetour());
+  }
+
+  // ---------- 0.15 · escolta de los sanitarios ----------
+
+  private startEscort(): void {
+    const st = detourStage(this.stage.id);
+    const list = st?.objective.escort;
+    if (!list?.length || !this.detour || this.escort.length) return;
+    const hp = GAME_CONFIG.sideMissions.ambulancia.allyHp;
+    this.escortDone = false;
+    this.escort = list.map((e) => new Ally(this, e.id, ALLY_LOOKS[e.look], hp, 'escort', { distance: e.from.distance, lane: e.from.lane }));
+    this.emitHud(true);
+  }
+
+  private updateEscort(dt: number, now: number): void {
+    if (!this.escort.length || !this.detour || this.escortDone) return;
+    if (this.phase === 'over' || this.phase === 'moving') return;
+    const paths = detourStage(this.stage.id)?.objective.escort;
+    if (!paths) return;
+    const cfg = GAME_CONFIG.sideMissions.ambulancia;
+    let pending = 0;
+    for (const a of this.escort) {
+      if (!a.active) continue;
+      const path = paths.find((p) => p.id === a.id)!;
+      let touching = 0;
+      for (const e of this.enemies) {
+        if (!(e instanceof Infected) || !e.alive) continue;
+        if (Math.abs(e.distance - a.distance) < cfg.contactM && Math.abs(e.lane - a.lane) < cfg.contactLane) touching += 1;
+      }
+      a.stopped = touching > 0;
+      if (touching) {
+        if (a.hurt(cfg.allyDps * touching * dt, now)) {
+          this.failDetour('ally');
+          return;
+        }
+        if (now >= this.allyAlertAt) {
+          this.allyAlertAt = now + 6000;
+          this.sayText('¡Tienen uno encima! ¡Quítaselo!', 'alert', 'alert', 'escort:hit', PRIORITY.critical);
+        }
+      }
+      const span = Math.max(0.1, path.from.distance - path.to.distance);
+      a.walk((span * dt * 1000) / cfg.escortMs);
+      const k = Phaser.Math.Clamp(1 - (a.distance - path.to.distance) / span, 0, 1);
+      a.lane = path.from.lane + (path.to.lane - path.from.lane) * k;
+      if (a.distance <= path.to.distance + 0.01) a.arrive();
+      else pending += 1;
+    }
+    for (const a of this.escort) a.update(now);
+    if (!pending) this.completeEscort();
+  }
+
+  /** Han llegado todos: suben al vehículo, la carretera queda atrás y la misión se cierra. */
+  private completeEscort(): void {
+    if (this.escortDone) return;
+    this.escortDone = true;
+    const st = detourStage(this.stage.id);
+    this.queue = [];
+    this.clearField();
+    this.phase = 'reward';
+    if (st) this.sayText(st.objective.done, 'decided', 'mission', `obj:${st.id}`, PRIORITY.high);
+    this.emitHud(true);
+    this.time.delayedCall(1800, () => this.advanceDetour());
+  }
+
+  private clearEscort(): void {
+    for (const a of this.escort) a.destroy();
+    this.escort = [];
+    this.escortDone = false;
+  }
+
+  /** ¿Hay un infectado más cerca que `distance` bajo el punto (x, y)? (para no bloquear su disparo). */
+  private enemyInFrontAt(x: number, y: number, distance: number): boolean {
+    const inBox = (b: Box) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+    return this.enemies.some((e) => {
+      if (!e.alive || e.distance >= distance) return false;
+      const t = e.target();
+      return inBox(t.body) || inBox(t.head);
+    });
+  }
+
+  /**
+   * Fracaso del desvío sin morir: caen los sanitarios o el jugador abandona desde la pausa.
+   * Misión fallida (se puede volver a ofrecer en otra partida), sin recompensa, y vuelta al
+   * punto de la ruta con la salud, la munición y las monedas que se llevaban.
+   */
+  private failDetour(reason: 'ally' | 'abandon'): void {
+    const d = this.detour;
+    if (!d || this.phase === 'over') return;
+    const id = d.def.id;
+    transition(this.missionLog, id, 'failed', this.runId);
+    storeMissions(this.missionLog);
+    this.detour = null;
+    this.clearObjectives();
+    this.clearEscort();
+    this.queue = [];
+    const line = reason === 'abandon' ? 'Entendido, abandonas la misión. Vuelve a la ruta.' : d.def.failed;
+    this.sayText(line, 'worried', 'mission', `mission:${id}:failed`, PRIORITY.critical);
+    this.events$.emit('unlock', {
+      title: `Misión fallida · ${d.def.title}`,
+      text: reason === 'ally' ? 'Han caído los sanitarios. Vuelves a la ruta con lo que llevabas.' : 'Vuelves a la ruta con lo que llevabas.',
+    });
+    this.goToStage(d.returnTo);
+  }
+
+  /** Pausa › «Abandonar misión» (solo dentro de un desvío). */
+  abandonMission(): void {
+    if (!this.detour || this.phase === 'over') return;
+    this.failDetour('abandon');
   }
 
   private clearObjectives(): void {
@@ -2970,6 +3161,20 @@ export class PlayScene extends Phaser.Scene {
       const p = o.position;
       return { x: p.x, y: p.y - this.cameras.main.scrollY };
     });
+  }
+
+  debugAllies() {
+    const list = this.escort.length ? this.escort : this.objectives.filter((o): o is Ally => o instanceof Ally);
+    return list.map((a) => ({ id: a.id, hp: a.hp, active: a.active, down: a.down, distance: a.distance, lane: a.lane, stopped: a.stopped, x: a.position.x, y: a.position.y - this.cameras.main.scrollY }));
+  }
+
+  /** Solo pruebas: los sanitarios llegan ya (o bajan a `hp` de vida). */
+  debugEscort(o: { arrive?: boolean; hp?: number; near?: number }): void {
+    for (const a of this.escort) {
+      if (o.hp !== undefined) a.hp = o.hp;
+      if (o.near !== undefined) a.distance = o.near;
+      if (o.arrive) a.distance = 0;
+    }
   }
 
   debugCollectObjectives(): void {
@@ -3264,7 +3469,7 @@ export class PlayScene extends Phaser.Scene {
       prompt: this.promptNow(threat),
       lane: this.lane,
       lanes: this.stage.lanes,
-      coverName: this.coverBroken ? `${this.stage.coverName} · destruida` : this.stage.coverName,
+      coverName: this.insideView ? 'Puertas traseras' : this.coverBroken ? `${this.stage.coverName} · destruida` : this.stage.coverName,
       boss: fm
           ? { name: GAME_CONFIG.foreman.name, hp: Math.ceil(fm.hp), max: fm.maxHp, state: fm.phase, enraged: fm.enraged }
         : br
@@ -3299,7 +3504,7 @@ export class PlayScene extends Phaser.Scene {
             title: det.def.title,
             step: det.step + 1,
             steps: det.def.stages.length,
-            objective: this.objectives.length ? this.objectiveText() : null,
+            objective: this.objectives.length || this.escort.length ? this.objectiveText() : null,
           }
         : null,
     };

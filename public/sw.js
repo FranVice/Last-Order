@@ -1,7 +1,7 @@
 /* Service worker de Last Order: juego disponible sin conexión tras la primera visita.
  * - Recursos estáticos con huella (/_next/static, /assets, /icons): primero caché.
  * - Navegación: primero red; si no hay conexión, la última página guardada. */
-const VERSION = 'lo-v0.14.0';
+const VERSION = 'lo-v0.15.0';
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 // Lo que carga el juego, por fase (public/assets/{comun,fase1,fase2}). Al cambiar VERSION se borran las cachés anteriores.
@@ -59,7 +59,12 @@ const V14 = [
   ...['rescue', 'medicine', 'intel', 'signal'].map((k) => `/assets/misiones/obj-${k}.svg`),
   ...['casa', 'ambulancia', 'farmacia', 'patrulla'].map((k) => `/assets/misiones/mission-thumb-${k}.webp`),
 ];
-const PRECACHE = ['/', '/manifest.webmanifest', ...COMUN, ...FASE1, ...FASE2, ...BONUS, ...V14, '/icons/icon-192.png', '/icons/icon-512.png'];
+// 0.15 · misión «Señal de emergencia»: fondos propios y sanitarios.
+const V15 = [
+  ...['llegada', 'puertas', 'interior'].map((k) => `/assets/misiones/ambulancia/bg-${k}.jpg`),
+  ...['paramedico-quieto', 'paramedico-camina', 'paramedica-quieta'].map((k) => `/assets/misiones/ambulancia/${k}.png`),
+];
+const PRECACHE = ['/', '/manifest.webmanifest', ...COMUN, ...FASE1, ...FASE2, ...BONUS, ...V14, ...V15, '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

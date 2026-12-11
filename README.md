@@ -1,4 +1,4 @@
-# Last Order — v0.14.0 · Fases 1 y 2 + Rex, Comandante Vega y misiones opcionales
+# Last Order — v0.15.0 · Fases 1 y 2 + Rex, Comandante Vega y misiones opcionales
 
 Shooter de supervivencia vertical para móvil, pensado para jugarse con un pulgar.
 Un helicóptero te deja en una carretera de montaña bajo la lluvia. La radio calla.
@@ -25,6 +25,7 @@ python scripts/e2e_v08.py http://localhost:3000            # todas las secciones
 python scripts/e2e_v08.py http://localhost:3000 run        # un bot juega la Fase 1 entera (13 oleadas)
 python scripts/e2e_v13.py http://localhost:3000            # 0.13: Bonus Track, oso, Coloso, vender
 python scripts/e2e_v14.py http://localhost:3000            # 0.14: Rex, radio, misiones, pantallas
+python scripts/e2e_v15.py http://localhost:3000            # 0.15: misión de la ambulancia
 ```
 
 Secciones: `start shoot cover damage skip death touch run pwa`. Las pruebas de la 0.7
@@ -54,6 +55,12 @@ ataque anunciado cada vez. Las cantidades por oleada son las de
 «Reintentar» restablece el punto; el menú ofrece «Continuar» tras recargar.
 Un punto de control de la 0.7 (salón, patio…) se descarta al migrar; el fusil
 desbloqueado y las estadísticas se conservan.
+
+## Cambios de la 0.15 · Misión «Señal de emergencia» (ambulancia)
+
+Tres escenas con arte propio (llegada, rescate con vista al interior y evacuación con escolta de dos
+sanitarios), botón **Investigar**, sanitarios que no reciben disparos, **Pausa › Abandonar misión** y
+fracaso sin morir si caen los sanitarios. Detalle, parámetros y arte: `design/v0.15/INFORME_AMBULANCIA.md`.
 
 ## Cambios de la 0.14 · Rex, Comandante Vega y misiones opcionales
 
@@ -90,7 +97,7 @@ y va contando qué pasó en el puesto de la montaña. Cada línea tiene clave `v
 
 | Misión | Se ofrece en | Desvío | Recompensa (una sola vez) |
 |---|---|---|---|
-| Señal de emergencia (ambulancia) | Furgón volcado | 2 escenarios | 40 monedas, balas, salud; +15 de salud más adelante |
+| Señal de emergencia (ambulancia) | Explanada | 3 escenarios (0.15) | 60 monedas, balas, salud; +15 de salud más adelante |
 | Patrulla desaparecida (búnker) | Paso forestal | 2 escenarios | 70 monedas, balas, salud, +1 granada |
 | Rescate de supervivientes (casa) | Bajada | 3 escenarios | 60 monedas, balas, salud; +15 de salud en el pueblo |
 | Suministros médicos (farmacia) | Pueblo | 2 escenarios | 50 monedas, balas, salud |

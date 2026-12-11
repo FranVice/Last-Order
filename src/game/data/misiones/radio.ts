@@ -48,7 +48,7 @@ export const THREAT_RADIO: Partial<Record<InfectedKind | 'elite' | 'pack', Radio
 
 /** Apoyo posterior de una misión completada: lo que pasa al llegar a un punto. */
 export const MISSION_ECHOES: { mission: 'ambulancia' | 'casa' | 'patrulla' | 'farmacia'; at: string; heal: number; line: RadioLine }[] = [
-  { mission: 'ambulancia', at: 'warehouse', heal: 15, line: { text: 'El técnico que sacaste de la ambulancia dejó un botiquín en el muelle. Úsalo.', mood: 'info', kind: 'info', voice: 'vega_echo_ambulancia' } },
+  { mission: 'ambulancia', at: 'warehouse', heal: 15, line: { text: 'Los sanitarios que sacaste de la ambulancia te dejaron un botiquín en el muelle. Úsalo.', mood: 'info', kind: 'info', voice: 'vega_echo_ambulancia' } },
   { mission: 'patrulla', at: 'descent', heal: 0, line: { text: 'Según el diario de la patrulla, bajaron por esta ladera. Atento a cualquier uniforme.', mood: 'worried', kind: 'lore', voice: 'vega_echo_patrulla' } },
   { mission: 'casa', at: 'village', heal: 15, line: { text: 'Los supervivientes de la casa vigilan desde la iglesia. Te han dejado vendas junto a la farola.', mood: 'decided', kind: 'info', voice: 'vega_echo_casa' } },
 ];

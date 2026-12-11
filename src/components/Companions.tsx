@@ -150,7 +150,7 @@ export function MissionOfferCard({ offer, onAnswer }: { offer: MissionOffer; onA
       </div>
       <div className="mission-actions">
         <button type="button" className="btn accept" onClick={() => onAnswer(true)} autoFocus>
-          ✓ Aceptar misión
+          ✓ {offer.accept}
         </button>
         <button type="button" className="btn ghost decline" onClick={() => onAnswer(false)}>
           ✕ Continuar ruta

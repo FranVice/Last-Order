@@ -432,7 +432,7 @@ export function GameShell() {
               onToggleMute={toggleMute}
             />
           ) : null}
-          {screen === 'paused' ? <PauseScreen muted={muted} settings={settings} onSettings={changeSettings} onResume={() => pause(false)} onRestart={() => restart(!!saveInfo.checkpoint)} onMenu={toMenu} onToggleMute={toggleMute} checkpoint={saveInfo.checkpoint} /> : null}
+          {screen === 'paused' ? <PauseScreen muted={muted} settings={settings} onSettings={changeSettings} onAbandon={hud?.detour ? () => { pause(false); ctrlRef.current?.abandonMission(); } : undefined} onResume={() => pause(false)} onRestart={() => restart(!!saveInfo.checkpoint)} onMenu={toMenu} onToggleMute={toggleMute} checkpoint={saveInfo.checkpoint} /> : null}
           {screen === 'over' && summary ? <GameOverScreen summary={summary} onRetry={() => restart(true)} onRestart={() => restart(false)} onMenu={toMenu} /> : null}
         </div>
       </div>

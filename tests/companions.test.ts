@@ -104,7 +104,9 @@ test('misiones: cuatro, una por punto real de la ruta, con desvíos jugables pro
       assert.ok(st, sid);
       assert.equal(st.mission, m.id);
       assert.ok(st.waves.length >= 1 && st.waves.every((w) => w.spawns.length > 0));
-      assert.ok(st.objective.spots.length >= 1);
+      // Algo que hacer al despejar: recoger, rescatar o escoltar (o, en la llegada, solo despejar).
+      const o = st.objective;
+      assert.ok(o.spots.length >= 1 || (o.allies?.length ?? 0) >= 1 || (o.escort?.length ?? 0) >= 1 || o.kind === 'clear', sid);
       assert.ok(!isMainStage(st.id), 'un desvío nunca es punto de la ruta');
       assert.equal(getStage(st.id).id, st.id);
       // Reutiliza enemigos existentes: nada de tipos nuevos.
@@ -220,4 +222,31 @@ test('guardado: misión, diario y punto de vuelta van en la misma escritura; un 
   assert.equal(loadSave(store).checkpoint, null);
   assert.equal(loadSave(store).missions.casa?.status, 'completed', 'y se conserva lo demás');
   assert.ok(MISSION_IDS.length === 4);
+});
+
+// ---------- 0.15 · «Señal de emergencia» ----------
+
+test('ambulancia 0.15: llegada, rescate (interior, dos sanitarios) y evacuación (escolta)', async () => {
+  const { ALLY_LOOKS } = await import('../src/game/data/misiones/misiones.ts');
+  const amb = SIDE_MISSIONS.find((m) => m.id === 'ambulancia')!;
+  assert.deepEqual(amb.stages, ['amb-llegada', 'amb-rescate', 'amb-evacuacion']);
+  assert.equal(amb.acceptLabel, 'Investigar');
+  assert.match(amb.offer.text, /dos sanitarios atrapados/);
+  const [llegada, rescate, evac] = amb.stages.map((id) => detourStage(id)!);
+  assert.equal(llegada.objective.kind, 'clear');
+  assert.equal(rescate.objective.bg, 'amb-interior');
+  assert.deepEqual(rescate.objective.allies!.map((a) => a.look).sort(), ['medica', 'medico']);
+  assert.equal(evac.objective.kind, 'escort');
+  for (const e of evac.objective.escort!) {
+    assert.ok(e.from.distance > e.to.distance, 'caminan hacia el jugador');
+    assert.ok(ALLY_LOOKS[e.look]);
+  }
+  // Fondos propios (no los de la ruta) y dificultad creciente en la evacuación.
+  assert.ok([llegada, rescate, evac].every((s) => s.bg.startsWith('amb-')));
+  const sizes = evac.waves.map((w) => w.spawns.length);
+  assert.ok(sizes.every((n, i) => i === 0 || n >= sizes[i - 1]), String(sizes));
+  // Recompensa moderada, desde la configuración.
+  const r = GAME_CONFIG.sideMissions.ambulancia.reward;
+  assert.equal(amb.reward.coins, r.coins);
+  assert.ok(r.coins > 0 && r.coins <= 100);
 });

@@ -19,13 +19,15 @@ import type { MissionWave, StageDef } from '../../mission.ts';
 import { FASE1 } from '../fase1/etapas.ts';
 import { FASE2 } from '../fase2/etapas.ts';
 import type { VegaMood } from '../../systems/radio.ts';
+import { GAME_CONFIG } from '../../config.ts';
 
 export type MissionId = 'ambulancia' | 'patrulla' | 'casa' | 'farmacia';
 export const MISSION_IDS: readonly MissionId[] = ['ambulancia', 'patrulla', 'casa', 'farmacia'];
 
 export type DetourStageId =
-  | 'amb-exterior'
-  | 'amb-interior'
+  | 'amb-llegada'
+  | 'amb-rescate'
+  | 'amb-evacuacion'
   | 'bunker-entrada'
   | 'bunker-interior'
   | 'casa-entrada'
@@ -34,9 +36,29 @@ export type DetourStageId =
   | 'farmacia-exterior'
   | 'farmacia-interior';
 
-/** Lo que hay que tocar al despejar la escena (supervivientes, medicinas, información…). */
+/** 0.15 · Supervivientes aliados (sanitarios): aspecto y nombre. */
+export type AllyLookId = 'medico' | 'medica';
+export const ALLY_LOOKS: Record<AllyLookId, { name: string; idle: string; walk: string }> = {
+  medico: { name: 'SANITARIO', idle: 'ally-medico-quieto', walk: 'ally-medico-camina' },
+  medica: { name: 'SANITARIA', idle: 'ally-medica-quieta', walk: 'ally-medica-quieta' },
+};
+
+/**
+ * Lo que hay que hacer al despejar la escena: tocar lo que se rescata o recupera
+ * (`spots`), rescatar a supervivientes en su sitio (`allies`) o escoltarlos (`escort`).
+ * Sin nada de eso, la escena termina al despejarla.
+ */
 export interface DetourObjective {
-  kind: 'rescue' | 'medicine' | 'intel' | 'signal';
+  kind: 'rescue' | 'medicine' | 'intel' | 'signal' | 'escort' | 'clear';
+  /** 0.15 · fondo del momento del objetivo (p. ej. el interior de la ambulancia al asomarse). */
+  bg?: string;
+  /** 0.15 · supervivientes quietos (px del lienzo, pies en `y`, altura `h`); se rescatan tocándolos. */
+  allies?: { id: string; look: AllyLookId; x: number; y: number; h: number }[];
+  /**
+   * 0.15 · escolta: los aliados caminan desde `from` hasta `to` (m y carril) mientras llegan las
+   * oleadas; si un infectado los alcanza se paran y pierden vida. Llegan todos = objetivo cumplido.
+   */
+  escort?: { id: string; look: AllyLookId; from: { distance: number; lane: number }; to: { distance: number; lane: number } }[];
   /** Rótulo sobre cada objeto («SUPERVIVIENTE\nToca para evacuar»). */
   label: string;
   /** Cuántos hay (cada uno en su sitio del suelo, en px del lienzo). */
@@ -58,6 +80,8 @@ export interface MissionReward {
 export interface SideMissionDef {
   id: MissionId;
   title: string;
+  /** Botón de aceptar (por defecto «Aceptar misión»). */
+  acceptLabel?: string;
   /** Icono de la misión (interfaz). */
   icon: 'rescue' | 'signal' | 'medicine' | 'patrol';
   /** Punto de la ruta al que se llega cuando se ofrece (y al que se vuelve). */
@@ -109,29 +133,84 @@ export interface DetourStageDef extends StageDef {
 }
 
 export const DETOUR_STAGES: DetourStageDef[] = [
-  // ---------- Ambulancia (Fase 1) ----------
+  // ---------- Ambulancia (Fase 1) · 0.15: tres escenas con arte propio ----------
+  // Llegada: la carretera secundaria con la ambulancia accidentada en el arcén (mismo encuadre
+  // que la ruta: horizonte ≈ 42 %, fuga centrada). Cobertura: la barrera de hormigón de la curva.
   detour('container', {
-    id: 'amb-exterior',
+    id: 'amb-llegada',
     mission: 'ambulancia',
     title: 'Señal de emergencia',
-    intro: 'Una ambulancia cruzada en el arcén, con la sirena muda y las puertas traseras abiertas.',
-    tint: 0xc8a0a0,
+    intro: 'Una ambulancia accidentada contra el guardarraíl, con las luces de emergencia encendidas.',
+    bg: 'amb-llegada',
+    bgScale: 1,
+    view: { vanishX: 384, horizonY: 545, laneHalfWidth: 3.0, roadOffsetM: 0 },
+    glow: { x: 560, y: 470, s: 1.0, a: 0.32 },
     maxAlive: 4,
     waveSupply: { pistol: 8, shotgun: 2, heal: 0 },
-    waves: [{ banner: 'Ambulancia', tip: 'La baliza sigue emitiendo desde dentro. Despeja el arcén.', spawns: [A(-0.3, 900), B(0.3, 1500), A(0.0, 1300), A(0.5, 1500), B(-0.5, 1400)] }],
-    objective: { kind: 'signal', label: 'BALIZA\nToca para comprobarla', spots: [{ x: 360, y: 760 }], done: 'La baliza es automática, pero hay alguien dentro. Respira. Sácalo de ahí.' },
+    waves: [
+      { banner: 'Llegada', tip: 'Las luces los atraen. Despeja la carretera antes de acercarte a la ambulancia.', spawns: [A(-0.3, 900), A(0.3, 1500), B(0.0, 1600), A(0.5, 1400), A(-0.5, 1300)] },
+      { tip: 'Uno de ellos lleva uniforme sanitario: es rápido.', spawns: [B(0.4, 800), A(-0.2, 1200), B(-0.5, 1400), A(0.2, 1300), B(0.1, 1500), A(-0.4, 1300)] },
+    ],
+    objective: { kind: 'clear', label: '', spots: [], done: 'Carretera despejada. Las puertas traseras están abiertas: acércate.' },
   }),
-  detour('wall', {
-    id: 'amb-interior',
+  // Rescate: las puertas traseras abiertas; al despejar, la vista entra al interior y los dos
+  // sanitarios (figuras independientes del fondo) se rescatan tocándolos.
+  detour('van', {
+    id: 'amb-rescate',
     mission: 'ambulancia',
-    title: 'Dentro de la ambulancia',
-    intro: 'Luz roja de emergencia. Una camilla volcada y, al fondo, alguien que respira.',
-    tint: 0xd07c70,
-    rain: 0,
-    maxAlive: 4,
-    waveSupply: { pistol: 6, shotgun: 2, heal: 10 },
-    waves: [{ tip: 'Vienen atraídos por la luz. Aguanta en la puerta.', spawns: [B(-0.2, 800), A(0.3, 1200), B(0.5, 1300), A(-0.5, 1200), C(0.0, 2600)] }],
-    objective: { kind: 'rescue', label: 'TÉCNICO SANITARIO\nToca para evacuar', spots: [{ x: 380, y: 790 }], done: 'Lo tengo en el mapa. Un equipo lo recoge en la carretera. Vuelve a la ruta.' },
+    title: 'Puertas traseras',
+    intro: 'Las puertas traseras abiertas. Dentro, luz blanca y alguien que se mueve.',
+    bg: 'amb-puertas',
+    bgScale: 1,
+    view: { vanishX: 364, horizonY: 535, laneHalfWidth: 3.0, roadOffsetM: 0 },
+    glow: { x: 364, y: 430, s: 1.2, a: 0.28 },
+    maxAlive: 5,
+    waveSupply: { pistol: 8, shotgun: 2, heal: 10 },
+    waves: [
+      { tip: 'Salen de detrás de la ambulancia. Que no lleguen a las puertas.', spawns: [A(-0.4, 800), B(0.4, 1300), A(0.1, 1300), A(-0.6, 1400), B(0.6, 1400), A(0.0, 1200)] },
+      { spawns: [B(-0.3, 800), A(0.4, 1200), B(0.2, 1300), A(-0.5, 1300), D(0.55, 1800), A(0.0, 1300), B(-0.1, 1400)] },
+    ],
+    objective: {
+      kind: 'rescue',
+      label: '',
+      spots: [],
+      bg: 'amb-interior',
+      allies: [
+        { id: 'medico', look: 'medico', x: 236, y: 1010, h: 560 },
+        { id: 'medica', look: 'medica', x: 486, y: 985, h: 535 },
+      ],
+      done: 'Los tengo a los dos. Ahora sácalos de ahí: vienen más por la carretera.',
+    },
+  }),
+  // Evacuación: de vuelta en la carretera, los sanitarios caminan desde la ambulancia hasta tu
+  // posición (punto seguro) mientras llegan oleadas cada vez más densas.
+  detour('container', {
+    id: 'amb-evacuacion',
+    mission: 'ambulancia',
+    title: 'Evacuación',
+    intro: 'Los sanitarios salen de la ambulancia hacia ti. Cúbrelos hasta que lleguen.',
+    bg: 'amb-llegada',
+    bgScale: 1,
+    tint: 0xd8d8e8,
+    view: { vanishX: 384, horizonY: 545, laneHalfWidth: 3.0, roadOffsetM: 0 },
+    glow: { x: 560, y: 470, s: 1.0, a: 0.32 },
+    maxAlive: 5,
+    waveSupply: { pistol: 10, shotgun: 2, heal: 0 },
+    waves: [
+      { banner: 'Evacuación', tip: 'No dispares a los sanitarios (anillo verde). Abate a los que se les acerquen.', spawns: [A(-0.2, 1200), B(0.5, 1400), A(0.2, 1300), A(-0.5, 1300), B(0.0, 1500)] },
+      { spawns: [B(0.3, 800), A(-0.3, 1100), B(-0.5, 1200), A(0.5, 1100), B(0.1, 1200), A(-0.1, 1100), B(0.6, 1300)] },
+      { spawns: [B(-0.2, 700), B(0.4, 900), A(0.0, 900), C(0.3, 1500), B(-0.5, 900), A(0.5, 900), B(0.1, 1000), A(-0.4, 900)] },
+    ],
+    objective: {
+      kind: 'escort',
+      label: '',
+      spots: [],
+      escort: [
+        { id: 'medico', look: 'medico', from: { distance: 13.5, lane: 0.3 }, to: { distance: 2.6, lane: -0.5 } },
+        { id: 'medica', look: 'medica', from: { distance: 16.5, lane: 0.85 }, to: { distance: 3.2, lane: -0.05 } },
+      ],
+      done: 'Están a salvo. Buen trabajo.',
+    },
   }),
 
   // ---------- Patrulla desaparecida (Fase 2) ----------
@@ -244,16 +323,17 @@ export const SIDE_MISSIONS: readonly SideMissionDef[] = [
   {
     id: 'ambulancia',
     title: 'Señal de emergencia',
+    acceptLabel: 'Investigar',
     icon: 'signal',
     at: 'van',
     phase: 1,
-    offer: { text: 'Capto una baliza médica en la curva: una ambulancia del puesto de la montaña. Podría quedar alguien dentro. ¿La investigas o sigues hacia el almacén?', mood: 'info' },
-    accepted: 'Recibido. Ve con cuidado: la baliza atrae a todo lo que se mueve.',
-    declined: 'Entendido. Sigue hacia el almacén.',
-    complete: 'Técnico evacuado. Dice que el puesto de la montaña pidió ambulancias hace cuatro días y luego nada.',
-    failed: 'Perdimos la señal de la ambulancia. Sigue en la ruta.',
-    stages: ['amb-exterior', 'amb-interior'],
-    reward: { coins: 40, pistol: 20, shotgun: 4, heal: 25, lore: 'El puesto de la montaña pidió ambulancias hace cuatro días. Después dejó de transmitir.' },
+    offer: { text: 'Tenemos una petición de auxilio. Una ambulancia ha quedado aislada. Hay dos sanitarios atrapados. ¿Puedes investigar?', mood: 'alert' },
+    accepted: 'Recibido. La señal viene de la carretera secundaria. Ve con cuidado: las luces atraen a todo lo que se mueve.',
+    declined: 'Entendido. Sigue hacia el almacén; pasaré el aviso a quien pueda.',
+    complete: 'Rescate confirmado: dos sanitarios a salvo. Dicen que el puesto de la montaña pidió ambulancias hace cuatro días y luego nada. Vuelve a la ruta.',
+    failed: 'Hemos perdido a los sanitarios. No es culpa tuya. Vuelve a la ruta.',
+    stages: ['amb-llegada', 'amb-rescate', 'amb-evacuacion'],
+    reward: { ...GAME_CONFIG.sideMissions.ambulancia.reward, lore: 'El puesto de la montaña pidió ambulancias hace cuatro días. Después dejó de transmitir.' },
     thumb: 'mission-thumb-ambulancia',
   },
   {

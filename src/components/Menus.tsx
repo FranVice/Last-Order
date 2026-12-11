@@ -46,7 +46,7 @@ export function TitleScreen(props: {
         <h1 className="logo">
           Last <span>Order</span>
         </h1>
-        <p className="version-tag">v0.14.0 · Fases 1 y 2 · Rex y Vega</p>
+        <p className="version-tag">v0.15.0 · Fases 1 y 2 · Rex, Vega y misiones</p>
       </div>
       <div className="menu-actions">
         <p className="hint">
@@ -115,6 +115,8 @@ export function PauseScreen(props: {
   checkpoint: string | null;
   settings: Settings;
   onSettings: (s: Settings) => void;
+  /** 0.15 · solo dentro de una misión opcional: la abandona y vuelve a la ruta. */
+  onAbandon?: () => void;
   onResume: () => void;
   onRestart: () => void;
   onMenu: () => void;
@@ -161,6 +163,12 @@ export function PauseScreen(props: {
         <button ref={ref} type="button" className="btn primary" onClick={props.onResume}>
           Reanudar
         </button>
+        {props.onAbandon ? (
+          <button type="button" className="btn" onClick={props.onAbandon}>
+            Abandonar misión
+            <small className="btn-sub">vuelves a la ruta con lo que llevas</small>
+          </button>
+        ) : null}
         <button type="button" className="btn" onClick={props.onRestart}>
           {props.checkpoint ? 'Volver al punto de control' : 'Reiniciar misión'}
           {props.checkpoint ? <small className="btn-sub">{props.checkpoint}</small> : null}

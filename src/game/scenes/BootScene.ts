@@ -77,6 +77,11 @@ export class BootScene extends Phaser.Scene {
     // ---------- 0.14 · Rex y misiones narrativas ----------
     this.load.spritesheet('rex', 'comun/rex/rex-sheet.webp', { frameWidth: REX_FRAME.width, frameHeight: REX_FRAME.height });
     for (const k of ['rescue', 'medicine', 'intel', 'signal']) this.load.svg(`obj-${k}`, `misiones/obj-${k}.svg`, { width: 160, height: 160 });
+    // 0.15 · «Señal de emergencia»: fondos generados (720×1280) y sanitarios recortados.
+    for (const k of ['llegada', 'puertas', 'interior']) this.load.image(`amb-${k}`, `misiones/ambulancia/bg-${k}.jpg`);
+    this.load.image('ally-medico-quieto', 'misiones/ambulancia/paramedico-quieto.png');
+    this.load.image('ally-medico-camina', 'misiones/ambulancia/paramedico-camina.png');
+    this.load.image('ally-medica-quieta', 'misiones/ambulancia/paramedica-quieta.png');
 
     // ---------- Fase 2 · camino forestal ----------
     for (let i = 1; i <= 6; i++) {

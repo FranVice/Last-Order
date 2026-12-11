@@ -129,6 +129,8 @@ export interface MissionOffer {
   text: string;
   mood: VegaMood;
   thumb: string;
+  /** 0.15 · texto del botón de aceptar («Investigar»). */
+  accept: string;
   /** Tiempo para decidir (ms); sin respuesta, se sigue la ruta. */
   ms: number;
   /** Para reiniciar la cuenta atrás en la interfaz. */
@@ -297,5 +299,7 @@ export interface GameController {
   setRadioSound(on: boolean): void;
   /** 0.14 · respuesta a la oferta de misión: aceptar o seguir la ruta. */
   answerMission(accept: boolean): void;
+  /** 0.15 · Pausa › «Abandonar misión»: falla el desvío y vuelve a la ruta (sin perder nada). */
+  abandonMission(): void;
   destroy(): void;
 }

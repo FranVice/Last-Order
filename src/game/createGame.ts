@@ -182,6 +182,9 @@ export function createGame(parent: HTMLElement): GameController {
     setRadioSound(on) {
       sfx.radioSound = on;
     },
+    abandonMission() {
+      play()?.abandonMission();
+    },
     answerMission(accept) {
       play()?.answerMission(accept);
     },
@@ -231,6 +234,8 @@ export function createGame(parent: HTMLElement): GameController {
       detour: () => play()?.debugDetour() ?? null,
       objectives: () => play()?.debugObjectives() ?? [],
       collectObjectives: () => play()?.debugCollectObjectives(),
+      allies: () => play()?.debugAllies() ?? [],
+      escort: (o: { arrive?: boolean; hp?: number; near?: number }) => play()?.debugEscort(o),
       spawnNow: () => play()?.debugSpawnNow(),
       intro: () => ({ running: introRunning(), frame: intro()?.frameIndex ?? -1, audio: sfx.introActive }),
       gameEventListeners: () => game.events.listenerCount('lo:begin'),
