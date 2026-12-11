@@ -237,22 +237,19 @@ with sync_playwright() as p:
     crows = len([t for t in tg(page) if t['kind'] == 'crow'])
     page.screenshot(path=f'{SHOTS}/v11_oso_bandada.png')
     check('varias bandadas de cuervos con sus retiradas', st(page)['forest']['flocks'] >= 2, st(page)['forest'])
-    # Cubierto en el aviso: se estrella.
+    # Cubierto: el zarpazo se estrella. Desde la 0.13.2 el oso no avisa (no hay pata alzada que
+    # esperar): el jugador ya está a cubierto cuando llega.
     page.evaluate('window.__lastOrder.hp(100)')
-    end = time.time() + 30
-    while time.time() < end and (bear(page) or {}).get('phase') != 'raise':
-        page.evaluate('window.__lastOrder.hp(100)')
-        wait_game(page, 60)
-    page.screenshot(path=f'{SHOTS}/v11_oso_pata_alzada.png')
     blk0 = st(page)['forest']['bearSwipesBlocked']
     btn = page.get_by_role('button', name='Cubrirse')
     btn.hover()
     page.mouse.down()
-    end = time.time() + 6
+    end = time.time() + 40
     while time.time() < end and st(page)['forest']['bearSwipesBlocked'] == blk0:
         wait_game(page, 60)
+    page.screenshot(path=f'{SHOTS}/v11_oso_cubierto.png')
     page.mouse.up()
-    check('aviso visible y, cubierto, el zarpazo se bloquea sin daño', st(page)['forest']['bearSwipesBlocked'] == blk0 + 1 and st(page)['hp'] == 100, (st(page)['forest'], st(page)['hp']))
+    check('cubierto, el zarpazo se bloquea sin daño', st(page)['forest']['bearSwipesBlocked'] == blk0 + 1 and st(page)['hp'] == 100, (st(page)['forest'], st(page)['hp']))
     # Dos zarpazos conectados matan desde vida completa.
     for c in [t for t in tg(page) if t['kind'] == 'crow']:
         pass

@@ -58,7 +58,8 @@ with sync_playwright() as p:
         s = st(page)
         check(f'{name}: Armamento abre y pausa', s['shopOpen'] and s['paused'], s)
         locked = page.locator('.shop-item.locked').count()
-        check(f'{name}: lo caro se ve bloqueado', locked == 8, locked)
+        # 0.14: 8 artículos de nivel 2 + 4 mejoras de Rex (también de nivel 2).
+        check(f'{name}: lo caro se ve bloqueado', locked == 12, locked)
         close_shop(page)
         s = st(page)
         check(f'{name}: al cerrar sigue el juego sin disparar', not s['shopOpen'] and not s['paused'] and s['shots'] == shots, s)

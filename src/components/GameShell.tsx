@@ -1,7 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Difficulty, GameController, HudState, IntroFrame, RunSummary, ShopResult, ShopState } from '@/game/bridge';
+import type { Difficulty, GameController, HudState, IntroFrame, MissionOffer, OnAir, RunSummary, ShopResult, ShopState } from '@/game/bridge';
+import { MissionOfferCard, RadioPanel } from './Companions';
+import type { Settings } from './Menus';
 import { ShopPanel } from './ShopPanel';
 import { Hud } from './Hud';
 import { IntroOverlay } from './IntroOverlay';
@@ -14,6 +16,26 @@ const MUTE_KEY = 'lastorder.muted';
 const BEST_KEY = 'lastorder.best';
 const INTRO_KEY = 'lastorder.introSeen';
 const DIFF_KEY = 'lastorder.difficulty';
+const SETTINGS_KEY = 'lastorder.settings';
+const DEFAULT_SETTINGS: Settings = { rexAuto: true, radioSound: true, textSize: 'normal', contrast: false };
+
+function readSettings(): Settings {
+  // En las pruebas automatizadas (?debug=1) Rex no sale solo salvo con &rex=1: los recorridos
+  // anteriores a la 0.14 cuentan bajas exactas.
+  const q = new URLSearchParams(window.location.search);
+  const autoDefault = !q.has('debug') || q.has('rex');
+  try {
+    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>;
+    return {
+      rexAuto: raw.rexAuto ?? autoDefault,
+      radioSound: raw.radioSound ?? DEFAULT_SETTINGS.radioSound,
+      textSize: raw.textSize === 'large' ? 'large' : 'normal',
+      contrast: !!raw.contrast,
+    };
+  } catch {
+    return { ...DEFAULT_SETTINGS, rexAuto: autoDefault };
+  }
+}
 
 /** Instancia única: evita lienzos duplicados con StrictMode o recarga en caliente. */
 let active: GameController | null = null;
@@ -44,6 +66,10 @@ export function GameShell() {
   const [muted, setMuted] = useState(false);
   const [best, setBest] = useState(0);
   const [introSeen, setIntroSeen] = useState(false);
+  const [radio, setRadio] = useState<OnAir | null>(null);
+  const [offer, setOffer] = useState<MissionOffer | null>(null);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const settingsRef = useRef<Settings>(DEFAULT_SETTINGS);
   const screenRef = useRef<Screen>('loading');
   useEffect(() => {
     screenRef.current = screen;
@@ -62,7 +88,10 @@ export function GameShell() {
       /* sin almacenamiento */
     }
     const sv = loadSave();
+    const st = readSettings();
+    settingsRef.current = st;
     queueMicrotask(() => {
+      setSettings(st);
       setMuted(m);
       setBest(b);
       setIntroSeen(seen);
@@ -99,6 +128,9 @@ export function GameShell() {
       } catch {
         /* sin almacenamiento */
       }
+      const st = readSettings();
+      ctrl.setRexAuto(st.rexAuto);
+      ctrl.setRadioSound(st.radioSound);
       const ev = ctrl.events;
       offs.push(
         ev.on('loadProgress', setProgress),
@@ -122,6 +154,8 @@ export function GameShell() {
           hurtTimer = setTimeout(() => setHurtSource(null), 1200);
         }),
         ev.on('intro', setIntroFrame),
+        ev.on('radio', setRadio),
+        ev.on('missionOffer', setOffer),
         ev.on('shop', setShopState),
         ev.on('shopResult', (r) => setShopResult({ ...r, key: Date.now() })),
         ev.on('introEnd', () => {
@@ -177,6 +211,8 @@ export function GameShell() {
     setIntroFrame(null);
     setShopOpen(false);
     setShopResult(null);
+    setRadio(null);
+    setOffer(null);
   }, []);
 
   const refreshSave = useCallback(() => {
@@ -254,6 +290,18 @@ export function GameShell() {
     setScreen(paused ? 'paused' : 'playing');
   }, []);
 
+  const changeSettings = useCallback((next: Settings) => {
+    settingsRef.current = next;
+    setSettings(next);
+    ctrlRef.current?.setRexAuto(next.rexAuto);
+    ctrlRef.current?.setRadioSound(next.radioSound);
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+    } catch {
+      /* sin almacenamiento */
+    }
+  }, []);
+
   const toggleMute = useCallback(() => {
     setMuted((m) => {
       const next = !m;
@@ -308,10 +356,10 @@ export function GameShell() {
 
   return (
     <main className="screen" onContextMenu={(e) => e.preventDefault()}>
-      <div className="backdrop" aria-hidden />
+      <div className="backdrop" aria-hidden style={hud?.backdrop ? { backgroundImage: `url("${hud.backdrop}")` } : undefined} />
       <div className="stage">
         <div ref={hostRef} className="canvas-host" aria-label="Last Order: área de juego" role="application" />
-        <div className="overlay">
+        <div className={`overlay${settings.textSize === 'large' ? ' text-large' : ''}${settings.contrast ? ' contrast' : ''}`}>
           {screen === 'playing' || screen === 'paused' ? (
             <Hud
               hud={hud}
@@ -328,12 +376,23 @@ export function GameShell() {
               onShop={() => toggleShop()}
               onGrenade={() => ctrlRef.current?.grenade()}
               onAmmo={() => ctrlRef.current?.selectAmmo()}
+              onRex={() => ctrlRef.current?.rexCommand()}
               shopOpen={shopOpen}
               waveBanner={waveBanner}
               stageCard={stageCard}
               unlock={unlock}
               subtitle={subtitle}
               hurtSource={hurtSource}
+            />
+          ) : null}
+          {screen === 'playing' || screen === 'paused' ? <RadioPanel msg={hud?.bonus ? null : radio} /> : null}
+          {offer && screen === 'playing' ? (
+            <MissionOfferCard
+              offer={offer}
+              onAnswer={(accept) => {
+                setOffer(null);
+                ctrlRef.current?.answerMission(accept);
+              }}
             />
           ) : null}
           {shopOpen && screen === 'playing' ? (
@@ -373,7 +432,7 @@ export function GameShell() {
               onToggleMute={toggleMute}
             />
           ) : null}
-          {screen === 'paused' ? <PauseScreen muted={muted} onResume={() => pause(false)} onRestart={() => restart(!!saveInfo.checkpoint)} onMenu={toMenu} onToggleMute={toggleMute} checkpoint={saveInfo.checkpoint} /> : null}
+          {screen === 'paused' ? <PauseScreen muted={muted} settings={settings} onSettings={changeSettings} onResume={() => pause(false)} onRestart={() => restart(!!saveInfo.checkpoint)} onMenu={toMenu} onToggleMute={toggleMute} checkpoint={saveInfo.checkpoint} /> : null}
           {screen === 'over' && summary ? <GameOverScreen summary={summary} onRetry={() => restart(true)} onRestart={() => restart(false)} onMenu={toMenu} /> : null}
         </div>
       </div>

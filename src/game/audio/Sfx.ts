@@ -558,6 +558,48 @@ export class Sfx {
     this.ambient = { src, gain };
   }
 
+  // ---------- 0.14 · Rex y la radio de Vega ----------
+
+  /** Sonidos de radio activables aparte (Opciones). Los subtítulos se ven siempre. */
+  radioSound = true;
+
+  /** Ladrido corto de Rex (dos golpes de formante). */
+  bark(pan = -0.4, urgent = false): void {
+    const reps = urgent ? 2 : 1;
+    for (let i = 0; i < reps; i++) {
+      const at = i * 0.16;
+      this.tone({ at, dur: 0.11, gain: 0.26, type: 'sawtooth', freq: 520, freqEnd: 300, pan, lowpass: 1800 });
+      this.noiseBurst({ at, dur: 0.08, gain: 0.14, type: 'bandpass', freq: 900, q: 2, pan });
+    }
+  }
+
+  /** Gruñido grave antes de salir. */
+  growl(pan = -0.4): void {
+    this.tone({ dur: 0.38, gain: 0.16, type: 'sawtooth', freq: 95, freqEnd: 80, pan, lowpass: 600 });
+    this.noiseBurst({ dur: 0.36, gain: 0.08, type: 'lowpass', freq: 500, pan });
+  }
+
+  /** Mordida (impacto). */
+  bite(pan = 0): void {
+    this.noiseBurst({ dur: 0.07, gain: 0.32, type: 'bandpass', freq: 1300, q: 1.2, pan });
+    this.tone({ at: 0.02, dur: 0.1, gain: 0.2, type: 'square', freq: 180, freqEnd: 110, pan, lowpass: 1200 });
+  }
+
+  /** Apertura de transmisión: chasquido y una ráfaga breve de estática (sin voz: preparado para grabaciones). */
+  radioOpen(urgent = false): void {
+    if (!this.radioSound) return;
+    this.tone({ dur: 0.05, gain: 0.14, type: 'square', freq: urgent ? 1700 : 1400 });
+    this.noiseBurst({ at: 0.05, dur: 0.16, gain: 0.1, type: 'bandpass', freq: 1900, q: 1 });
+    if (urgent) this.tone({ at: 0.2, dur: 0.05, gain: 0.12, type: 'square', freq: 1700 });
+  }
+
+  /** Cierre de transmisión. */
+  radioClose(): void {
+    if (!this.radioSound) return;
+    this.noiseBurst({ dur: 0.1, gain: 0.06, type: 'bandpass', freq: 2300, q: 0.8 });
+    this.tone({ at: 0.08, dur: 0.06, gain: 0.1, type: 'square', freq: 900 });
+  }
+
   stopAmbient(): void {
     if (!this.ambient || !this.ctx) return;
     const { src, gain } = this.ambient;

@@ -6,6 +6,12 @@
 import type { AmmoType, GunId, MeleeId, RifleMod, SpecialAmmo } from './systems/weapons';
 import type { Difficulty, ItemId, Wallet } from './systems/economy';
 import type { RewardId, StageId } from './mission';
+import type { RexStateName, RexUpgrades } from './systems/rex';
+import type { OnAir, VegaMood } from './systems/radio';
+import type { MissionId } from './data/misiones/misiones';
+export type { RexStateName, RexUpgrades } from './systems/rex';
+export type { OnAir, VegaMood, RadioKind } from './systems/radio';
+export type { MissionId } from './data/misiones/misiones';
 export type { AmmoType, GunId, MeleeId, RifleMod, SpecialAmmo } from './systems/weapons';
 export type { Difficulty, ItemId } from './systems/economy';
 
@@ -85,6 +91,48 @@ export interface HudState {
   grenadeArmed: boolean;
   /** Se puede abrir Armamento ahora (no en secuencias ni al terminar). */
   shopReady: boolean;
+  /** 0.14 · Rex: estado, recuperación (ms que faltan y total) y ataque automático. */
+  rex: RexHud;
+  /** 0.14 · desvío de una misión opcional en curso (o null en la ruta). */
+  detour: DetourHud | null;
+  /** 0.14 · fondo en pantalla (URL): los márgenes de PC y tablet lo muestran desenfocado. */
+  backdrop: string;
+}
+
+export interface RexHud {
+  state: RexStateName;
+  /** Listo para una orden ahora mismo. */
+  ready: boolean;
+  /** Recuperación que falta (ms) y su duración total. */
+  cooldownLeft: number;
+  cooldownTotal: number;
+  auto: boolean;
+  /** Hay a quién mandarle (algún enemigo al alcance). */
+  hasTarget: boolean;
+  upgrades: RexUpgrades;
+}
+
+export interface DetourHud {
+  id: MissionId;
+  title: string;
+  /** Escena del desvío (1..total). */
+  step: number;
+  steps: number;
+  /** Objetivo pendiente de la escena («Evacua a los supervivientes 1/2») o null mientras se combate. */
+  objective: string | null;
+}
+
+/** 0.14 · Oferta de misión opcional (Vega espera respuesta; el combate está parado). */
+export interface MissionOffer {
+  id: MissionId;
+  title: string;
+  text: string;
+  mood: VegaMood;
+  thumb: string;
+  /** Tiempo para decidir (ms); sin respuesta, se sigue la ruta. */
+  ms: number;
+  /** Para reiniciar la cuenta atrás en la interfaz. */
+  key: number;
 }
 
 /** Estado de Armamento que necesita el panel (solo mientras está abierto). */
@@ -127,6 +175,10 @@ export interface RunSummary {
   checkpoint: string | null;
   rifleUnlocked: boolean;
   bossDefeated: boolean;
+  /** 0.14 · misiones opcionales completadas en total, intervenciones de Rex en la partida e información descubierta. */
+  missionsDone: number;
+  rexInterventions: number;
+  lore: string[];
 }
 
 /** Fotograma de la introducción que se está mostrando. */
@@ -160,6 +212,10 @@ export interface GameEvents {
   /** Armamento: estado del panel y resultado de una compra. */
   shop: ShopState;
   shopResult: ShopResult;
+  /** 0.14 · transmisión de Vega en curso (o null al terminar). */
+  radio: OnAir | null;
+  /** 0.14 · oferta de misión opcional (o null al responder). */
+  missionOffer: MissionOffer | null;
 }
 
 type Handler<T> = (payload: T) => void;
@@ -233,5 +289,13 @@ export interface GameController {
   buyAmmo(id: GunId, n: number, nonce: number): void;
   /** Botón de granada: prepara (el siguiente toque elige la zona) o cancela sin gastar. */
   grenade(): void;
+  /** 0.14 · orden a Rex (botón de huella, tecla H). */
+  rexCommand(): void;
+  /** 0.14 · ataque automático de Rex (Opciones). */
+  setRexAuto(on: boolean): void;
+  /** 0.14 · sonidos de radio (los subtítulos se ven siempre). */
+  setRadioSound(on: boolean): void;
+  /** 0.14 · respuesta a la oferta de misión: aceptar o seguir la ruta. */
+  answerMission(accept: boolean): void;
   destroy(): void;
 }

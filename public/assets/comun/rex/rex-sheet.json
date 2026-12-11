@@ -1,0 +1,42 @@
+{
+ "frameWidth": 215,
+ "frameHeight": 203,
+ "cols": 6,
+ "states": {
+  "idle": {
+   "start": 0,
+   "frames": 6
+  },
+  "alert": {
+   "start": 6,
+   "frames": 6
+  },
+  "run": {
+   "start": 12,
+   "frames": 6
+  },
+  "jump": {
+   "start": 18,
+   "frames": 6
+  },
+  "attack": {
+   "start": 24,
+   "frames": 6
+  },
+  "return": {
+   "start": 30,
+   "frames": 6
+  },
+  "recovery": {
+   "start": 36,
+   "frames": 6
+  }
+ },
+ "facing": "right (return: left)",
+ "impact": {
+  "state": "attack",
+  "frame": 2
+ },
+ "status": "provisional",
+ "source": "design/v0.14/upgrade/LastOrder_Upgrade/arte/a_detailed_game_asset_concept_art_collage_for_las.png"
+}

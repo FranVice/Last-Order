@@ -2150,3 +2150,554 @@ button {
 .hud-top.bonus-only {
   justify-content: flex-end;
 }
+
+/* =====================================================================
+   0.14 · Rex (botón de huella), radio de la Comandante Vega, misiones
+   opcionales, opciones de accesibilidad y márgenes integrados.
+   ===================================================================== */
+
+/* ---------- Botón de huella (Rex) ---------- */
+.rex-btn {
+  position: relative;
+  width: 4.4em;
+  height: 4.4em;
+  min-width: 62px;
+  min-height: 62px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: var(--panel);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: var(--bone-dim);
+  transition: border-color 150ms, box-shadow 150ms, color 150ms, opacity 150ms;
+}
+
+.rex-btn .rex-ring {
+  position: absolute;
+  inset: -3px;
+  width: calc(100% + 6px);
+  height: calc(100% + 6px);
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.rex-ring circle {
+  fill: none;
+  stroke-width: 3;
+}
+
+.rex-ring .track {
+  stroke: rgba(0, 0, 0, 0.35);
+}
+
+.rex-ring .fill {
+  stroke: var(--amber);
+  stroke-dasharray: 106.8;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 120ms linear;
+}
+
+.rex-paw {
+  width: 1.9em;
+  height: 1.9em;
+}
+
+.rex-paw svg {
+  width: 100%;
+  height: 100%;
+}
+
+.rex-btn.ready {
+  color: #ffd27a;
+  border-color: rgba(232, 163, 61, 0.85);
+  box-shadow: 0 0 0 2px rgba(232, 163, 61, 0.25), 0 0 18px rgba(232, 163, 61, 0.35);
+}
+
+.rex-btn.idle {
+  color: var(--bone);
+}
+
+.rex-btn.active {
+  color: #fff3d6;
+  background: rgba(184, 116, 31, 0.55);
+  border-color: var(--amber);
+  animation: rexPulse 420ms ease-in-out infinite alternate;
+}
+
+.rex-btn.cooling {
+  opacity: 0.85;
+}
+
+.rex-btn.cooling .rex-paw {
+  opacity: 0.45;
+}
+
+.rex-secs {
+  position: absolute;
+  bottom: 0.15em;
+  font-size: 0.78em;
+  font-family: var(--font-mono), monospace;
+  color: var(--bone);
+}
+
+.rex-auto {
+  position: absolute;
+  top: -0.25em;
+  right: -0.25em;
+  min-width: 1.35em;
+  height: 1.35em;
+  border-radius: 50%;
+  background: var(--amber);
+  color: #1b1307;
+  font: 700 0.7em/1.35em var(--font-display), sans-serif;
+  text-align: center;
+}
+
+@keyframes rexPulse {
+  from {
+    box-shadow: 0 0 0 0 rgba(232, 163, 61, 0.5);
+  }
+  to {
+    box-shadow: 0 0 0 0.45em rgba(232, 163, 61, 0);
+  }
+}
+
+/* ---------- Radio de Vega ---------- */
+.radio-panel {
+  position: absolute;
+  top: calc(var(--safe-top) + 7.4em);
+  left: var(--safe-left);
+  right: var(--safe-right);
+  display: flex;
+  gap: 0.6em;
+  align-items: flex-start;
+  padding: 0.45em 0.6em;
+  background: linear-gradient(90deg, rgba(8, 18, 20, 0.86), rgba(8, 14, 16, 0.7));
+  border: 1px solid rgba(112, 214, 196, 0.32);
+  border-left: 3px solid #5fcfb8;
+  pointer-events: none;
+  animation: radioIn 240ms ease-out;
+  overflow: hidden;
+}
+
+.radio-panel::after {
+  /* Interferencia: líneas que barren el panel. */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(0deg, rgba(160, 255, 236, 0.05) 0 1px, transparent 1px 3px);
+  mix-blend-mode: screen;
+  animation: radioScan 2.6s linear infinite;
+  pointer-events: none;
+}
+
+.radio-panel.leaving {
+  animation: radioOut 260ms ease-in forwards;
+}
+
+.radio-panel.kind-alert,
+.radio-panel.prio-3 {
+  border-left-color: var(--blood);
+  border-color: rgba(200, 53, 43, 0.45);
+}
+
+.radio-panel.kind-ammo {
+  border-left-color: var(--amber);
+}
+
+.radio-panel.kind-mission,
+.radio-panel.kind-lore {
+  border-left-color: #8fd0ff;
+}
+
+.vega-portrait {
+  position: relative;
+  flex: 0 0 auto;
+  width: 3.6em;
+  height: 3.6em;
+  border: 1px solid rgba(112, 214, 196, 0.45);
+  overflow: hidden;
+  background: #0b1214;
+}
+
+.vega-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: saturate(0.85) contrast(1.05);
+}
+
+.vega-portrait .scan {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 0 40%, rgba(120, 255, 230, 0.16) 50%, transparent 60% 100%);
+  background-size: 100% 220%;
+  animation: portraitScan 1.8s linear infinite;
+}
+
+.vega-portrait.talking img {
+  animation: talkFlicker 900ms steps(2) infinite;
+}
+
+.radio-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.radio-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  font-size: 0.72em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #7fe0cc;
+}
+
+.radio-head b {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.radio-icon {
+  display: inline-flex;
+  width: 1.3em;
+  height: 1.3em;
+  flex: 0 0 auto;
+}
+
+.radio-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.kind-alert .radio-head,
+.prio-3 .radio-head {
+  color: #ff8a7a;
+}
+
+.radio-text {
+  margin: 0.2em 0 0;
+  font-size: 0.84em;
+  line-height: 1.38;
+  color: var(--bone);
+}
+
+.radio-wave {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 1em;
+}
+
+.radio-wave i {
+  display: block;
+  width: 2px;
+  height: 30%;
+  background: currentColor;
+  opacity: 0.7;
+}
+
+.radio-wave.live i {
+  animation: waveBar 420ms ease-in-out infinite alternate;
+}
+
+@keyframes waveBar {
+  from {
+    height: 20%;
+  }
+  to {
+    height: 100%;
+  }
+}
+
+@keyframes radioIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-0.6em);
+    filter: brightness(2) contrast(1.6);
+  }
+  40% {
+    opacity: 1;
+    filter: brightness(1.4);
+  }
+  55% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes radioOut {
+  to {
+    opacity: 0;
+    transform: translateY(-0.4em);
+  }
+}
+
+@keyframes radioScan {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 0 3em;
+  }
+}
+
+@keyframes portraitScan {
+  from {
+    background-position: 0 120%;
+  }
+  to {
+    background-position: 0 -120%;
+  }
+}
+
+@keyframes talkFlicker {
+  50% {
+    filter: saturate(0.85) contrast(1.05) brightness(1.08);
+  }
+}
+
+/* ---------- Oferta de misión ---------- */
+.mission-offer {
+  position: absolute;
+  left: max(var(--safe-left), 4%);
+  right: max(var(--safe-right), 4%);
+  bottom: calc(var(--safe-bottom) + 3%);
+  max-height: 84%;
+  display: flex;
+  flex-direction: column;
+  background: rgba(8, 12, 14, 0.96);
+  border: 1px solid rgba(112, 214, 196, 0.4);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.7);
+  animation: radioIn 320ms ease-out;
+  overflow: hidden;
+  z-index: 30;
+}
+
+.mission-thumb {
+  position: relative;
+  aspect-ratio: 400 / 188;
+  max-height: 20cqh;
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+
+.mission-radio {
+  overflow-y: auto;
+}
+
+.mission-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: saturate(0.85);
+}
+
+.mission-tag {
+  position: absolute;
+  left: 0.6em;
+  bottom: 0.5em;
+  padding: 0.15em 0.55em;
+  background: rgba(8, 12, 14, 0.82);
+  border-left: 3px solid #5fcfb8;
+  font-size: 0.72em;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #7fe0cc;
+}
+
+.mission-radio {
+  display: flex;
+  gap: 0.6em;
+  padding: 0.7em 0.8em 0.4em;
+}
+
+.mission-radio .radio-text {
+  font-size: 0.92em;
+}
+
+.mission-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5em;
+  padding: 0.5em 0.8em 0.9em;
+}
+
+.mission-actions .btn {
+  min-height: 48px;
+  font-size: 0.92em;
+}
+
+.mission-actions .accept {
+  border-color: rgba(95, 207, 184, 0.8);
+  color: #bff5e8;
+  background: rgba(30, 90, 78, 0.45);
+}
+
+.mission-actions .decline {
+  border-color: rgba(200, 53, 43, 0.6);
+  color: #ffc7bf;
+}
+
+.mission-timer {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: #5fcfb8;
+  transform-origin: left;
+  animation: offerTimer linear forwards;
+}
+
+@keyframes offerTimer {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* ---------- Desvío en curso ---------- */
+.detour-badge {
+  position: absolute;
+  top: calc(var(--safe-top) + 6.3em);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 92%;
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.2em 0.7em;
+  font-size: 0.74em;
+  background: rgba(8, 18, 20, 0.8);
+  border: 1px solid rgba(112, 214, 196, 0.4);
+  color: #bff5e8;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.detour-badge em {
+  font-style: normal;
+  color: #ffd27a;
+}
+
+/* ---------- Opciones (pausa) y diario ---------- */
+.options {
+  margin: 1.1em 0 0;
+  padding: 0.6em 0.8em 0.7em;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.3);
+  display: grid;
+  gap: 0.5em;
+  text-align: left;
+}
+
+.options legend {
+  padding: 0 0.4em;
+  font-size: 0.78em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+.opt {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  font-size: 0.9em;
+  cursor: pointer;
+  min-height: 36px;
+}
+
+.opt input {
+  width: 1.3em;
+  height: 1.3em;
+  accent-color: var(--amber);
+  flex: 0 0 auto;
+}
+
+.opt small {
+  display: block;
+  color: var(--bone-dim);
+  font-size: 0.82em;
+}
+
+.lore {
+  margin-top: 0.9em;
+  text-align: left;
+}
+
+.lore ul {
+  margin: 0.3em 0 0;
+  padding-left: 1.1em;
+  font-size: 0.86em;
+  line-height: 1.4;
+  color: var(--bone);
+}
+
+.lore li + li {
+  margin-top: 0.25em;
+}
+
+/* ---------- Accesibilidad ---------- */
+.overlay.text-large {
+  font-size: clamp(13px, 2.75cqh, 27px);
+}
+
+.overlay.contrast .subtitle,
+.overlay.contrast .radio-panel,
+.overlay.contrast .prompt,
+.overlay.contrast .detour-badge {
+  background: #000;
+  color: #fff;
+  border-color: #ffd27a;
+}
+
+.overlay.contrast .radio-text {
+  color: #fff;
+}
+
+/* ---------- Márgenes integrados (PC y tablet) ----------
+ * Los fondos son 9:16 y no tienen más imagen a los lados: el campo visual no se amplía.
+ * El margen muestra el mismo escenario desenfocado (cambia con cada punto) en lugar de
+ * un fondo genérico, para que la ventana parezca parte de la escena. */
+.backdrop {
+  transition: background-image 900ms ease;
+}
+
+@media (min-aspect-ratio: 5/4) {
+  .radio-panel {
+    /* En horizontal, la radio sale al margen izquierdo si cabe (no tapa el escenario). */
+    left: calc(-1 * min(var(--reach), 22em));
+    right: auto;
+    width: min(22em, calc(var(--reach) + 100cqw * 0.6));
+    top: calc(var(--safe-top) + 1em);
+  }
+
+  .mission-offer {
+    left: 50%;
+    right: auto;
+    width: min(34em, calc(100cqw + var(--reach)));
+    transform: translateX(-50%);
+  }
+
+  .rex-btn {
+    width: 5em;
+    height: 5em;
+  }
+}

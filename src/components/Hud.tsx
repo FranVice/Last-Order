@@ -1,5 +1,6 @@
 import type { AmmoType, GunId, HudState } from '@/game/bridge';
 import { CoinGlyph, ItemGlyph } from './ShopIcons';
+import { DetourBadge, RexButton } from './Companions';
 
 interface Props {
   hud: HudState | null;
@@ -17,6 +18,8 @@ interface Props {
   onShop: () => void;
   onGrenade: () => void;
   onAmmo: () => void;
+  /** 0.14 · orden a Rex (botón de huella). */
+  onRex: () => void;
   shopOpen: boolean;
   waveBanner: { title: string; sub: string; key: number } | null;
   stageCard: { title: string; text: string; index: number; total: number; key: number } | null;
@@ -236,6 +239,8 @@ export function Hud(p: Props) {
         </div>
       ) : null}
 
+      {hud?.detour ? <DetourBadge detour={hud.detour} /> : null}
+
       {p.hurtSource ? (
         <div key={`hs-${p.hurtSource.key}`} className="hurt-source" aria-live="assertive">
           {p.hurtSource.text}
@@ -372,6 +377,7 @@ export function Hud(p: Props) {
           </div>
         </div>
         <div className="controls-right">
+          {hud?.rex ? <RexButton rex={hud.rex} onCommand={p.onRex} /> : null}
           {hud && (hud.grenades > 0 || hud.grenadeArmed) ? (
             <button
               type="button"

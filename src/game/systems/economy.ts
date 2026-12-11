@@ -28,6 +28,7 @@ import {
   type RifleMod,
   type SpecialAmmo,
 } from './weapons.ts';
+import { noUpgrades, type RexUpgrade, type RexUpgrades } from './rex.ts';
 
 export type Difficulty = 'normal' | 'hard';
 export const DIFFICULTIES: readonly Difficulty[] = ['normal', 'hard'];
@@ -79,8 +80,8 @@ export function phaseOneCeiling(): number {
 /** Margen sobre ese máximo para los precios de nivel 2. */
 export const PRICE_MARGIN = 1.2;
 
-export type ItemId = 'hollow' | 'grenade' | 'explosiveKit' | 'piercingKit' | 'extMag' | 'compensator' | 'reloadKit' | 'mg' | 'mgMag';
-export type ItemIcon = 'mg' | 'grenade' | 'mag' | 'compensator' | 'reloadKit' | 'explosiveBox' | 'hollowBox' | 'piercingBox';
+export type ItemId = 'hollow' | 'grenade' | 'explosiveKit' | 'piercingKit' | 'extMag' | 'compensator' | 'reloadKit' | 'mg' | 'mgMag' | RexUpgrade;
+export type ItemIcon = 'mg' | 'grenade' | 'mag' | 'compensator' | 'reloadKit' | 'explosiveBox' | 'hollowBox' | 'piercingBox' | RexUpgrade;
 
 export interface ShopItem {
   id: ItemId;
@@ -94,6 +95,8 @@ export interface ShopItem {
   /** Compras máximas por partida. */
   limit: number;
   requires?: 'rifle' | 'mg';
+  /** 0.14 · grupo de la tienda (Rex va en su propio apartado). */
+  group?: 'rex';
 }
 
 /** Dónde se desbloquean las compras de nivel 2 (texto visible). */
@@ -110,7 +113,19 @@ export const CATALOG: readonly ShopItem[] = [
   { id: 'reloadKit', name: 'Kit de recarga', price: 320, icon: 'reloadKit', tier: 2, limit: 1, requires: 'rifle', text: 'Recarga del fusil más rápida. Mejora permanente.' },
   { id: 'mg', name: 'Ametralladora', price: 380, icon: 'mg', tier: 2, limit: 1, text: 'Ráfagas de cinco, cargador de 40, mucho consumo y recarga lenta.' },
   { id: 'mgMag', name: 'Cargador de ametralladora', price: 480, icon: 'mag', tier: 2, limit: 1, requires: 'mg', text: 'Ametralladora de 40 a 55 balas por cargador.' },
+  // 0.14 · Mejoras de Rex: caras y de nivel 2 (Fase 2). Ninguna es necesaria para ganar.
+  { id: 'rexVest', name: 'Rex · Chaleco reforzado', price: 300, icon: 'rexVest', tier: 2, limit: 1, group: 'rex', text: 'Morder a un enemigo especial ya no le alarga la recuperación.' },
+  { id: 'rexRecovery', name: 'Rex · Recuperación rápida', price: 360, icon: 'rexRecovery', tier: 2, limit: 1, group: 'rex', text: 'Recuperación de 30 s a 21 s.' },
+  { id: 'rexTactical', name: 'Rex · Entrenamiento táctico', price: 420, icon: 'rexTactical', tier: 2, limit: 1, group: 'rex', text: 'Más daño a los especiales y distrae más tiempo a los jefes.' },
+  { id: 'rexMulti', name: 'Rex · Ataque múltiple', price: 520, icon: 'rexMulti', tier: 2, limit: 1, group: 'rex', text: 'Cada intervención alcanza a dos enemigos seguidos.' },
 ];
+
+/** 0.14 · Mejoras de Rex compradas (se guardan con el monedero: punto de control y paso de fase). */
+export function rexUpgradesOf(wallet: Wallet): RexUpgrades {
+  const up = noUpgrades();
+  for (const k of Object.keys(up) as RexUpgrade[]) up[k] = (wallet.bought[k] ?? 0) > 0;
+  return up;
+}
 
 export const itemById = (id: ItemId): ShopItem => CATALOG.find((i) => i.id === id)!;
 

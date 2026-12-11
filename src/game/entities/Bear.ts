@@ -59,6 +59,8 @@ export class Bear {
   /** Zarpazos lanzados en el acercamiento actual. */
   visitSwipes = 0;
   markUntil = 0;
+  /** 0.14 · distraído por Rex hasta este momento: se queda quieto y su ciclo no avanza. */
+  private distractUntil = 0;
 
   constructor(private scene: Phaser.Scene, distance: number = BE.enterDistance, private readonly speedMult = 1) {
     this.distance = distance;
@@ -124,6 +126,13 @@ export class Bear {
     if (this.phaseAt === null) {
       this.phaseAt = now;
       step.roar = true;
+    }
+    if (now < this.distractUntil) {
+      // Distraído: el ciclo (y el zarpazo pendiente) se congela; nunca recibe daño por ello.
+      this.phaseAt += dtMs;
+      this.sway += dtMs * 0.004;
+      this.layout(now);
+      return step;
     }
     const sp = this.speedMult * (this.enraged ? 1.15 : 1);
     if (this.phase === 'approach') {
@@ -194,6 +203,13 @@ export class Bear {
       return true;
     }
     return false;
+  }
+
+  /** 0.14 · Rex lo distrae: gana tiempo, nunca lo hiere ni lo elimina. */
+  distract(now: number, ms: number): void {
+    if (!this.alive) return;
+    this.distractUntil = Math.max(this.distractUntil, now + ms);
+    this.markUntil = now + 300;
   }
 
   meleeHit(now: number, damage: number, _knockback: number, _staggerMs: number): boolean {

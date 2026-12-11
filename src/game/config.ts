@@ -461,6 +461,77 @@ export const GAME_CONFIG = {
     attackDistance: 1.9,
   },
 
+  /**
+   * 0.14 · Rex, pastor belga malinois con chaleco táctico: compañero permanente. Espera
+   * abajo a un lado y nunca tapa objetivos ni bloquea disparos. Interviene solo (con
+   * `autoThreshold` amenazas cerca) o con la orden del botón de huella (tecla H). Una
+   * intervención abate a un infectado normal, hiere a uno especial y solo distrae a un jefe
+   * (nunca lo elimina). Recuperación compartida entre el ataque automático y el manual.
+   */
+  rex: {
+    /** Recuperación tras cada intervención (ms). */
+    cooldownMs: 30000,
+    /** Con la mejora «Recuperación rápida». */
+    fastCooldownMs: 21000,
+    /** Ataque automático activado por defecto (se puede quitar en Opciones). */
+    autoDefault: true,
+    /** Amenazas cercanas que lanzan el ataque automático. */
+    autoThreshold: 4,
+    /** «Cercana»: a esta distancia o menos (m). */
+    nearM: 12,
+    /** Alcance máximo de una orden manual (m). */
+    rangeM: 22,
+    /** Duración de cada estado de la intervención (ms). La mordida cae al empezar ATTACK + impactAtMs. */
+    alertMs: 260,
+    runMs: 520,
+    jumpMs: 260,
+    attackMs: 420,
+    impactAtMs: 140,
+    returnMs: 560,
+    /** Pose de descanso tras volver (ms) antes de quedar en guardia con la recuperación en marcha. */
+    restMs: 2600,
+    /** Daño a un enemigo especial (fracción de su vida máxima) sin y con «Entrenamiento táctico». */
+    specialFraction: 0.35,
+    tacticalSpecialFraction: 0.55,
+    /** Distracción de un jefe compatible (ms) sin y con «Entrenamiento táctico». */
+    bossDistractMs: 1800,
+    tacticalBossDistractMs: 2800,
+    /** Sin «Chaleco reforzado», morder a un especial alarga la recuperación (contragolpe). */
+    bruisedExtraMs: 6000,
+    /** «Ataque múltiple»: objetivos por intervención. */
+    multiTargets: 2,
+    /** Tamaño de Rex en reposo (fracción del ancho del lienzo). */
+    restWidth: 0.2,
+  },
+
+  /**
+   * 0.14 · Comandante Vega (radio del centro de operaciones). Ventana discreta arriba con
+   * subtítulos; nunca detiene el combate. Cola con prioridad, cadencia y deduplicación.
+   */
+  radio: {
+    /** Tiempo mínimo entre dos mensajes normales (ms). Los críticos solo esperan a `criticalGapMs`. */
+    gapMs: 2600,
+    criticalGapMs: 600,
+    /** Un mismo aviso (misma clave) no se repite antes de este tiempo (ms). */
+    dedupeMs: 22000,
+    /** Mensajes en espera como máximo (se descartan los de menor prioridad). */
+    maxQueue: 4,
+    /** Un mensaje en espera caduca a los… (ms). Los de misión no caducan. */
+    staleMs: 9000,
+    /** Duración en pantalla: base + por carácter (ms), con tope. */
+    baseMs: 2200,
+    perCharMs: 42,
+    maxMs: 7500,
+    /** Munición: aviso cuando la reserva del arma activa baja de… */
+    lowReserve: 10,
+  },
+
+  /** 0.14 · Misiones narrativas opcionales (desvíos). */
+  sideMissions: {
+    /** Tiempo para decidir (ms): sin respuesta, se sigue la ruta (rechazo implícito, sin castigo). */
+    decideMs: 20000,
+  },
+
   waves: {
     /** Máximo de infectados vivos a la vez. */
     maxAlive: 8,

@@ -74,6 +74,8 @@ export class Foreman {
   throws = 0;
   cycles = 0;
   markUntil = 0;
+  /** 0.14 · distraído por Rex hasta este momento (su ciclo se congela). */
+  private distractUntil = 0;
 
   constructor(private scene: Phaser.Scene, distance: number = F.distance, lane: number = F.lane) {
     this.distance = distance;
@@ -150,11 +152,16 @@ export class Foreman {
     return damage;
   }
 
-  update(_dtMs: number, ctx: EnemyCtx): ForemanStep {
+  update(dtMs: number, ctx: EnemyCtx): ForemanStep {
     const now = ctx.now;
     const step: ForemanStep = { damage: 0 };
     if (!this.alive) return step;
     if (this.phaseAt === null) this.phaseAt = now;
+    if (now < this.distractUntil) {
+      this.phaseAt += dtMs;
+      this.layout(now);
+      return step;
+    }
     if (now - this.phaseAt >= this.phaseMs) {
       const next = foremanNext(this.phase);
       this.enter(next, now);
@@ -229,6 +236,13 @@ export class Foreman {
     }
     this.layout(now);
     return false;
+  }
+
+  /** 0.14 · Rex lo distrae (retrasa el siguiente lanzamiento); nunca lo hiere. */
+  distract(now: number, ms: number): void {
+    if (!this.alive) return;
+    this.distractUntil = Math.max(this.distractUntil, now + ms);
+    this.markUntil = now + 300;
   }
 
   meleeHit(now: number, damage: number, _knockback: number, _staggerMs: number): boolean {

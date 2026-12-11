@@ -3,6 +3,7 @@ import type { Emitter, GameEvents } from '../bridge';
 import { FOREMAN_FRAMES } from '../data/fase1/foremanFrames';
 import { ENEMY_FRAMES } from '../data/comun/enemyFrames';
 import { FOREST_FRAMES } from '../data/fase2/forestFrames';
+import { REX_FRAME } from '../entities/RexView';
 
 const V08_POSES = Object.fromEntries(Object.entries(ENEMY_FRAMES).map(([k, v]) => [k, Object.keys(v.poses)]));
 
@@ -16,6 +17,13 @@ export class BootScene extends Phaser.Scene {
     const events = this.registry.get('events') as Emitter<GameEvents>;
     this.load.on('progress', (v: number) => events.emit('loadProgress', v));
     this.load.setPath('/assets');
+    // 0.14 · URL real de cada imagen (Phaser la carga como blob y revoca el enlace): la interfaz
+    // muestra el fondo en curso en los márgenes de PC y tablet.
+    const urls: Record<string, string> = {};
+    this.registry.set('assetUrls', urls);
+    this.load.on('load', (file: { key: string; type: string; url: unknown }) => {
+      if (file.type === 'image' && typeof file.url === 'string') urls[file.key] = file.url.startsWith('/') ? file.url : `/assets/${file.url}`;
+    });
     // Recursos por fase (las claves conservan el prefijo de la versión que los introdujo):
     //   comun/  enemigos A/B/C/D, coberturas compartidas, introducción, golpe y respaldos;
     //   fase1/  carretera (fondos y coche) y almacén (interior, El Encargado y empleados);
@@ -65,6 +73,10 @@ export class BootScene extends Phaser.Scene {
       for (const pose of Object.keys(f.poses)) this.load.image(`v10-${kind}-${pose}`, `fase1/almacen/${kind}-${pose}.png`);
     }
     for (const k of ['foreman-crate', 'tool-wrench', 'tool-hammer', 'tool-socket']) this.load.image(`v10-${k}`, `fase1/almacen/${k}.png`);
+
+    // ---------- 0.14 · Rex y misiones narrativas ----------
+    this.load.spritesheet('rex', 'comun/rex/rex-sheet.webp', { frameWidth: REX_FRAME.width, frameHeight: REX_FRAME.height });
+    for (const k of ['rescue', 'medicine', 'intel', 'signal']) this.load.svg(`obj-${k}`, `misiones/obj-${k}.svg`, { width: 160, height: 160 });
 
     // ---------- Fase 2 · camino forestal ----------
     for (let i = 1; i <= 6; i++) {

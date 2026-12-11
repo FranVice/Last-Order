@@ -16,11 +16,13 @@ import type { InfectedKind } from './config.ts';
 import { FIRST_INFECTED, FASE1, type Fase1StageId } from './data/fase1/etapas.ts';
 import { FASE2, type Fase2StageId } from './data/fase2/etapas.ts';
 import type { ViewOverride } from './systems/perspective.ts';
+import { DETOUR_STAGES, type DetourStageId } from './data/misiones/misiones.ts';
 
 /** Puntos activos: Fase 1 (carretera y almacén) y Fase 2 (camino forestal). */
 export type RouteStageId = Fase1StageId | Fase2StageId;
 export type { Fase1StageId, Fase2StageId };
-export type StageId = RouteStageId;
+/** 0.14 · también los desvíos de las misiones opcionales (nunca son punto de control). */
+export type StageId = RouteStageId | DetourStageId;
 export type RewardId = 'capacity' | 'explosive' | 'supply';
 
 export interface MissionSpawn {
@@ -55,6 +57,8 @@ export interface StageDef {
   id: StageId;
   /** Fase de la misión (1 por defecto; 2 = camino forestal: tienda de nivel 2). */
   phase?: 1 | 2;
+  /** 0.14 · luz del fondo (tinte): los desvíos reutilizan fondos de la ruta con otra luz. */
+  tint?: number;
   title: string;
   /** Texto de la tarjeta de transición al entrar. */
   intro: string;
@@ -110,7 +114,8 @@ export const PHASES = [
 
 /** Fase a la que pertenece un punto (1 si no se conoce). */
 export function phaseOf(id: StageId): 1 | 2 {
-  return FASE2.some((s) => s.id === id) ? 2 : 1;
+  if (FASE2.some((s) => s.id === id)) return 2;
+  return DETOUR_STAGES.find((s) => s.id === id)?.phase === 2 ? 2 : 1;
 }
 
 export const MISSION = {
@@ -129,8 +134,13 @@ export function stageIndex(id: StageId): number {
   return STAGES.findIndex((s) => s.id === id);
 }
 
+/** 0.14 · ¿Es un punto de la ruta principal (no un desvío)? */
+export function isMainStage(id: StageId): id is RouteStageId {
+  return STAGES.some((s) => s.id === id);
+}
+
 export function getStage(id: StageId): StageDef {
-  return STAGES.find((s) => s.id === id) ?? STAGES[0];
+  return STAGES.find((s) => s.id === id) ?? DETOUR_STAGES.find((s) => s.id === id) ?? STAGES[0];
 }
 
 export function nextStage(id: StageId): StageDef | null {

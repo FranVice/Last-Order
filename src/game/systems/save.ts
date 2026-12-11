@@ -22,6 +22,7 @@ import type { ArsenalSnapshot } from './weapons.ts';
 import { DIFFICULTIES, restoreWallet, type Difficulty, type Wallet } from './economy.ts';
 import { isRouteStage, type RewardId, type StageId } from '../mission.ts';
 import { BONUS_SLOTS, restoreAttempt, type BonusAttempt, type BonusSlot } from './carnival.ts';
+import { restoreLore, restoreMissions, type LoreLog, type MissionLog } from './sidequests.ts';
 
 export const SAVE_KEY = 'lastorder.save.v2';
 /** Guardado de la 0.7 (se lee una vez para migrarlo; nunca se escribe). */
@@ -42,6 +43,8 @@ export interface Checkpoint {
   /** 0.9: monedas y compras de la partida, y su dificultad (fija durante la partida). */
   wallet: Wallet;
   difficulty: Difficulty;
+  /** 0.14 · recuperación de Rex que quedaba (ms). Falta en guardados anteriores: Rex listo. */
+  rex?: { cooldownLeftMs: number };
 }
 
 /** Lo que queda al terminar la Fase 1 para la siguiente (saldo y equipo). */
@@ -70,6 +73,9 @@ export interface SaveData {
   completions: number;
   carry: Carry | null;
   bonus: BonusLog;
+  /** 0.14 · misiones narrativas opcionales y diario de la infección. */
+  missions: MissionLog;
+  lore: LoreLog;
 }
 
 export interface StorageLike {
@@ -78,7 +84,7 @@ export interface StorageLike {
 }
 
 export function emptySave(): SaveData {
-  return { version: 2, checkpoint: null, unlocks: { rifle: false }, bossDefeats: 0, completions: 0, carry: null, bonus: { run: '', attempts: {} } };
+  return { version: 2, checkpoint: null, unlocks: { rifle: false }, bossDefeats: 0, completions: 0, carry: null, bonus: { run: '', attempts: {} }, missions: {}, lore: [] };
 }
 
 function restoreBonus(raw: unknown): BonusLog {
@@ -117,6 +123,8 @@ export function loadSave(store: StorageLike | null = storage()): SaveData {
       bossDefeats: Number(d.bossDefeats) || base.bossDefeats,
       completions: Number(d.completions) || base.completions,
       bonus: restoreBonus(d.bonus),
+      missions: restoreMissions(d.missions),
+      lore: restoreLore(d.lore),
     };
   } catch {
     return emptySave();
@@ -129,7 +137,11 @@ export function difficultyOf(v: unknown): Difficulty {
 
 /** Punto de control anterior a la 0.9: saldo 0 y Normal. */
 function migrateCheckpoint(cp: Partial<Checkpoint> & Omit<Checkpoint, 'wallet' | 'difficulty'>): Checkpoint {
-  return { ...cp, wallet: restoreWallet(cp.wallet), difficulty: difficultyOf(cp.difficulty) };
+  const out: Checkpoint = { ...cp, wallet: restoreWallet(cp.wallet), difficulty: difficultyOf(cp.difficulty) };
+  const left = Number(cp.rex?.cooldownLeftMs);
+  if (Number.isFinite(left) && left > 0) out.rex = { cooldownLeftMs: left };
+  else delete out.rex;
+  return out;
 }
 
 export function writeSave(data: SaveData, store: StorageLike | null = storage()): void {
@@ -205,6 +217,21 @@ export function storeBonusAttempt(at: BonusAttempt, store: StorageLike | null = 
   if (prev?.settled && !at.settled) return d;
   d.bonus.attempts[at.slot] = { ...at, hits: [...at.hits] };
   if (checkpoint !== undefined) d.checkpoint = checkpoint;
+  writeSave(d, store);
+  return d;
+}
+
+// ---------- 0.14 · Misiones narrativas ----------
+
+/**
+ * Guarda el estado de las misiones (y, si se pasa, el diario y el punto de control) en una
+ * sola escritura: completar, cobrar la recompensa y fijar el punto de vuelta van juntos.
+ */
+export function storeMissions(missions: MissionLog, store: StorageLike | null = storage(), extra: { lore?: LoreLog; checkpoint?: Checkpoint | null } = {}): SaveData {
+  const d = loadSave(store);
+  d.missions = JSON.parse(JSON.stringify(missions)) as MissionLog;
+  if (extra.lore) d.lore = [...extra.lore];
+  if (extra.checkpoint !== undefined) d.checkpoint = extra.checkpoint;
   writeSave(d, store);
   return d;
 }

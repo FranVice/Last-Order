@@ -1,4 +1,4 @@
-# Last Order — v0.13.2 · Fases 1 y 2 + Bonus Track «Dead Man's Carnival»
+# Last Order — v0.14.0 · Fases 1 y 2 + Rex, Comandante Vega y misiones opcionales
 
 Shooter de supervivencia vertical para móvil, pensado para jugarse con un pulgar.
 Un helicóptero te deja en una carretera de montaña bajo la lluvia. La radio calla.
@@ -24,6 +24,7 @@ Pruebas de juego automatizadas (servidor en marcha y Chrome instalado):
 python scripts/e2e_v08.py http://localhost:3000            # todas las secciones
 python scripts/e2e_v08.py http://localhost:3000 run        # un bot juega la Fase 1 entera (13 oleadas)
 python scripts/e2e_v13.py http://localhost:3000            # 0.13: Bonus Track, oso, Coloso, vender
+python scripts/e2e_v14.py http://localhost:3000            # 0.14: Rex, radio, misiones, pantallas
 ```
 
 Secciones: `start shoot cover damage skip death touch run pwa`. Las pruebas de la 0.7
@@ -53,6 +54,57 @@ ataque anunciado cada vez. Las cantidades por oleada son las de
 «Reintentar» restablece el punto; el menú ofrece «Continuar» tras recargar.
 Un punto de control de la 0.7 (salón, patio…) se descarta al migrar; el fusil
 desbloqueado y las estadísticas se conservan.
+
+## Cambios de la 0.14 · Rex, Comandante Vega y misiones opcionales
+
+Parámetros en `src/game/config.ts` (bloques `rex`, `radio`, `sideMissions`); lógica sin motor en
+`src/game/systems/{rex,radio,sidequests}.ts` (con pruebas unitarias); datos en
+`src/game/data/misiones/`. Inventario de arte: `design/v0.14/INVENTARIO_ARTE.md`.
+
+**Rex** (malinois con chaleco táctico). Estados IDLE → ALERT → RUN → JUMP → ATTACK → RETURN → RECOVERY.
+- Orden manual: botón de huella (abajo a la derecha) o **H** (la Q ya cambia de arma).
+- Automático (activado por defecto; se quita en Pausa › Opciones): sale solo con **≥ 4 amenazas a ≤ 12 m**.
+- Recuperación compartida (manual y automática): **30 s** desde la orden (21 s con la mejora).
+- Efecto: neutraliza a un infectado normal; al especial le quita el 35 % de la vida (55 % con
+  Entrenamiento); al jefe (Encargado, Oso) solo lo **distrae** 1,8 s (2,8 s), nunca lo mata.
+  Las bajas de Rex dan los puntos y monedas normales, una sola vez. No alcanza a los cuervos.
+- Si muerde a un especial sin chaleco, recibe un golpe: +6 s de recuperación.
+- La recuperación pendiente se guarda en el punto de control.
+
+| Mejora (Armamento › Rex, nivel 2) | Precio | Efecto |
+|---|---|---|
+| Chaleco reforzado | 300 | Sin contragolpe al morder a especiales |
+| Recuperación rápida | 360 | 30 s → 21 s |
+| Entrenamiento táctico | 420 | Más daño a especiales y distracción más larga a jefes |
+| Ataque múltiple | 520 | Alcanza a dos objetivos |
+
+Ninguna es necesaria para ganar; se conservan entre partidas.
+
+**Comandante Vega** (radio). Ventana arriba con retrato (5 expresiones), subtítulos siempre,
+interferencia y sonido opcional (Pausa › Opciones). Cola por prioridad (crítico corta lo normal),
+un mensaje cada vez con 2,6 s de pausa, sin repetir la misma clave en 22 s, máx. 4 en cola; nunca
+pausa el combate. Avisa de amenazas especiales, poca munición, cambios de zona y señales de auxilio,
+y va contando qué pasó en el puesto de la montaña. Cada línea tiene clave `voice` para locución futura.
+
+**Misiones opcionales** (una oferta por punto; combate parado mientras decides, 20 s):
+
+| Misión | Se ofrece en | Desvío | Recompensa (una sola vez) |
+|---|---|---|---|
+| Señal de emergencia (ambulancia) | Furgón volcado | 2 escenarios | 40 monedas, balas, salud; +15 de salud más adelante |
+| Patrulla desaparecida (búnker) | Paso forestal | 2 escenarios | 70 monedas, balas, salud, +1 granada |
+| Rescate de supervivientes (casa) | Bajada | 3 escenarios | 60 monedas, balas, salud; +15 de salud en el pueblo |
+| Suministros médicos (farmacia) | Pueblo | 2 escenarios | 50 monedas, balas, salud |
+
+Estados: ofrecida → aceptada → activa → completada / fallida; o rechazada. Completada no se repite;
+rechazada o fallida vuelve a ofrecerse en otra partida. Los puntos de control solo se guardan en la
+ruta: morir en un desvío marca la misión como fallida y el reintento vuelve a la ruta. Guardados
+anteriores cargan sin cambios (misiones vacías, Rex listo).
+
+**Pantalla adaptable.** Móvil vertical igual que antes. En tablet y PC el lienzo 9:16 crece sin
+deformarse hasta el alto disponible; los fondos son 720×1280 y no permiten ver más campo, así que el
+margen muestra el escenario en curso desenfocado y los controles salen a los lados. El escalado se
+recalcula al cambiar el tamaño del contenedor (rotación, barra del navegador). Opciones de
+accesibilidad: texto grande y alto contraste en avisos.
 
 ## Cambios de la 0.13.2 · Coloso y Oso sin aviso
 

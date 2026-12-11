@@ -15,6 +15,7 @@ import { hurtPlayer, resolveShot, type PlayerState, type Box, type Target } from
 import { canShootFromCover, isProtected, stepCover, type CoverState } from '../systems/cover';
 import {
   addReserve,
+  addGrenade,
   bulletDamage,
   burstOf,
   burstSpreadOf,
@@ -77,18 +78,44 @@ import {
   restoreWallet,
   TEST_COINS,
   TEST_TIER,
+  CATALOG,
+  rexUpgradesOf,
   type Difficulty,
   type ItemId,
   type Wallet,
   sell as sellAmmo,
   buyAmmo as buyGunAmmo,
 } from '../systems/economy';
-import { BOSS_WAVE, MISSION, STAGES, TOTAL_WAVES, getStage, globalWave, isRouteStage, nextStage, stageIndex, type MissionSpawn, type StageDef, type StageId } from '../mission';
+import { BOSS_WAVE, MISSION, STAGES, TOTAL_WAVES, getStage, globalWave, isMainStage, isRouteStage, nextStage, stageIndex, type MissionSpawn, type StageDef, type StageId } from '../mission';
 import { SEQUENCES, sequenceFrom, type SequenceDef, type SequenceId } from '../data/sequences';
 import { SequencePlayer } from './SequencePlayer';
 import { Bear } from '../entities/Bear';
 import { bearSwipeDamage } from '../systems/forest';
 import { groundDistanceAt, project, setCameraX, setView } from '../systems/perspective';
+import { RexView, type RexAim } from '../entities/RexView';
+import {
+  autoCheck,
+  bruise,
+  command as rexCommandOf,
+  cooldownLeft,
+  cooldownMs as rexCooldownMs,
+  distractMs,
+  effectFor,
+  pickTargets,
+  recall,
+  restoreRex,
+  rexReady,
+  snapshotRex,
+  stepRex,
+  woundDamage,
+  type Rex,
+  type RexCandidate,
+} from '../systems/rex';
+import { createRadio, pushRadio, silence, stepRadio, PRIORITY, type Radio, type RadioKind, type RadioPriority, type VegaMood } from '../systems/radio';
+import { canOffer, claimReward, completedCount, settleInterrupted, transition, type LoreLog, type MissionLog } from '../systems/sidequests';
+import { detourStage, missionAt, missionDef, type MissionId, type SideMissionDef } from '../data/misiones/misiones';
+import { storeMissions } from '../systems/save';
+import { MISSION_ECHOES, STATIC_LINE, THREAT_RADIO, ZONE_RADIO, ammoLine, type RadioLine } from '../data/misiones/radio';
 
 type Phase = 'idle' | 'break' | 'spawning' | 'moving' | 'reward' | 'over' | 'bonus';
 type Enemy = Infected | Crow | Foreman | Bear;
@@ -127,6 +154,17 @@ const SOURCE: Record<string, string> = {
 const PHASE_TWO_TIER = 2;
 
 let createCount = 0;
+
+/**
+ * 0.14 · Ofertas automáticas de misión. En las pruebas automatizadas (?debug=1) se apagan salvo
+ * con &misiones=1, para que los recorridos antiguos no se queden esperando una respuesta; la
+ * prueba de la 0.14 las ofrece con el gancho de depuración.
+ */
+function autoOffers(): boolean {
+  if (typeof window === 'undefined') return true;
+  const q = new URLSearchParams(window.location.search);
+  return !q.has('debug') || q.has('misiones');
+}
 
 export class PlayScene extends Phaser.Scene {
   private events$!: Emitter<GameEvents>;
@@ -260,6 +298,23 @@ export class PlayScene extends Phaser.Scene {
   private finale = false;
   private blackout!: Phaser.GameObjects.Rectangle;
 
+  // ---------- 0.14 · Rex, la radio de Vega y las misiones opcionales ----------
+  private rex: Rex = restoreRex(null);
+  private rexView: RexView | null = null;
+  private rexAuto = true;
+  private rexAim = new Map<number, RexAim>();
+  private radio: Radio = createRadio();
+  private radioOnline = false;
+  private nextRadioCheckAt = 0;
+  private missionLog: MissionLog = {};
+  private lore: LoreLog = [];
+  private runId = '';
+  private offerSeen = new Set<MissionId>();
+  private offer: { def: SideMissionDef; then: () => void; deadline: number } | null = null;
+  private offerSeq = 0;
+  private detour: { def: SideMissionDef; step: number; returnTo: StageDef } | null = null;
+  private objectives: Pickup[] = [];
+
   constructor() {
     super('Play');
   }
@@ -348,6 +403,20 @@ export class PlayScene extends Phaser.Scene {
     this.exitReady = false;
     this.completed = false;
     this.finale = false;
+    this.rex = restoreRex(this.resumeFrom?.rex ?? null, 0);
+    this.rexAim = new Map();
+    this.rexAuto = (this.registry.get('rexAuto') as boolean | undefined) ?? GAME_CONFIG.rex.autoDefault;
+    this.radio = createRadio();
+    this.radioOnline = false;
+    this.nextRadioCheckAt = 0;
+    const sv = loadSave();
+    this.missionLog = sv.missions;
+    this.lore = [...sv.lore];
+    this.runId = sv.bonus.run;
+    this.offerSeen = new Set();
+    this.offer = null;
+    this.detour = null;
+    this.objectives = [];
     this.registry.set('autostart', !!data?.autostart);
   }
 
@@ -509,6 +578,10 @@ export class PlayScene extends Phaser.Scene {
     bind(['X'], () => this.swapMelee());
     bind(['G'], () => this.grenade());
     bind(['C'], () => this.selectAmmo());
+    // 0.14 · Rex: H (la Q ya cambia de arma).
+    bind(['H'], () => this.rexCommand());
+    this.rexView = new RexView(this);
+    this.rexView.setHidden(true);
 
     const onBegin = () => this.begin();
     const onBlur = () => {
@@ -536,6 +609,9 @@ export class PlayScene extends Phaser.Scene {
       this.pickup?.destroy();
       this.pickup = null;
       this.seq.destroy();
+      this.clearObjectives();
+      this.rexView?.destroy();
+      this.rexView = null;
       resetActions(this.arsenal);
       setCameraX(0);
       this.sfx.stopAmbient();
@@ -584,11 +660,15 @@ export class PlayScene extends Phaser.Scene {
       this.breakUntil = this.elapsed + 1400;
     } else {
       // Partida nueva: los puestos de feria (Bonus Track) vuelven a estar disponibles.
-      startRun();
+      this.runId = startRun();
       // La carretera arranca ya: el primer infectado está donde lo dejó la intro.
       this.saveCheckpointNow(0);
       this.startWave();
+      this.time.delayedCall(9000, () => {
+        if (this.phase !== 'over' && this.stage.id === 'car') this.events$.emit('subtitle', { text: 'Rex va contigo: pulsa la huella (tecla H) y se lanza a por el más peligroso. Con muchos encima, sale solo.', ms: 5600 });
+      });
     }
+    this.startCompanions(!!from);
     this.emitHud(true);
   }
 
@@ -607,6 +687,7 @@ export class PlayScene extends Phaser.Scene {
     const vy = v.horizonY ?? GAME_CONFIG.view.horizonY;
     this.bg.setTexture(stage.bg).setOrigin(vx / W, vy / H).setPosition(vx, vy).setDisplaySize(W, H);
     this.bg.setScale(this.bg.scaleX * stage.bgScale, this.bg.scaleY * stage.bgScale);
+    // 0.14 · los desvíos reutilizan el fondo de la ruta con su propio tono (arte provisional).
     Infected.fog = Phaser.Display.Color.ValueToColor(stage.fog);
     Infected.fogFar = Math.max(stage.spawnDistance + 2, 9);
     const interior = stage.rain === 0;
@@ -634,7 +715,9 @@ export class PlayScene extends Phaser.Scene {
     this.occ.setDepth(bl ? 1000 - (bl.near + (bl.far - bl.near) * 0.4) * 10 : OCC_DEPTH).setData('depth', this.occ.depth);
     this.barrier.setVisible(!stage.coverView);
     this.barrierBase.setVisible(!stage.coverView);
-    this.bg.clearTint();
+    // 0.14 · los desvíos reutilizan el fondo de la ruta con su propio tono (arte provisional).
+    if (stage.tint !== undefined) this.bg.setTint(stage.tint);
+    else this.bg.clearTint();
     this.lane = Math.floor((stage.lanes - 1) / 2);
     this.camX = this.laneMeters(this.lane);
     this.applyCamera();
@@ -660,24 +743,32 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /** Guarda el punto de control con el estado actual (al entrar en una escena o antes del jefe). */
-  private saveCheckpointNow(wave: number, label?: string): void {
+  private saveCheckpointNow(wave: number, label?: string, stage: StageDef = this.stage): void {
+    // 0.14 · los desvíos nunca son punto de control: se guarda el punto de la ruta al que se vuelve.
+    if (!isMainStage(stage.id)) return;
+    const cp = this.buildCheckpoint(wave, label, stage);
+    this.checkpoint = cp;
+    saveCheckpoint(cp);
+  }
+
+  private buildCheckpoint(wave: number, label: string | undefined, stage: StageDef): Checkpoint {
     const cp: Checkpoint = {
-      stage: this.stage.id,
+      stage: stage.id,
       wave,
       hp: Math.max(60, Math.ceil(this.player.hp)),
       score: this.score,
       kills: this.kills,
       arsenal: snapshotArsenal(this.arsenal),
       rewards: [...this.rewards.claimed],
-      label: label ?? this.stage.title,
+      label: label ?? stage.title,
       wallet: copyWallet(this.wallet),
       difficulty: this.difficulty,
+      rex: snapshotRex(this.rex, this.elapsed),
     };
     // Munición mínima razonable para el reintento (nunca se queda sin balas).
     cp.arsenal.guns.pistol.reserve = Math.max(cp.arsenal.guns.pistol.reserve, 20);
     if (cp.arsenal.unlocked.shotgun) cp.arsenal.guns.shotgun.reserve = Math.max(cp.arsenal.guns.shotgun.reserve, 6);
-    this.checkpoint = cp;
-    saveCheckpoint(cp);
+    return cp;
   }
 
   private startBreak(ms: number): void {
@@ -788,6 +879,9 @@ export class PlayScene extends Phaser.Scene {
     this.updateGestures(now);
     stepCover(this.cover, dt);
     this.layoutCover();
+    this.updateRadio(now);
+    this.updateRex(now);
+    if (this.offer && this.offer.deadline > 0 && now >= this.offer.deadline) this.answerMission(false);
     if (this.phase === 'moving') return;
 
     // A cubierto con el cargador incompleto se recarga solo (respeta la reserva).
@@ -800,6 +894,7 @@ export class PlayScene extends Phaser.Scene {
 
     this.updateReward(dt);
     this.pickup?.update(now);
+    for (const o of this.objectives) o.update(now);
     if (this.phase === 'break' && now >= this.breakUntil && !this.holdWaves) this.nextStep();
 
     // Tramo de prueba del fusil (tras el jefe): entran unos pocos infectados.
@@ -924,6 +1019,11 @@ export class PlayScene extends Phaser.Scene {
       this.startWave();
       return;
     }
+    // 0.14 · desvío: al despejar la escena, su objetivo (rescatar, recoger, comprobar).
+    if (this.detour) {
+      this.startObjective();
+      return;
+    }
     const seq = isRouteStage(this.stage.id) ? sequenceFrom(this.stage.id) : null;
     if (seq) {
       this.playSequence(seq);
@@ -941,6 +1041,7 @@ export class PlayScene extends Phaser.Scene {
   private playSequence(def: SequenceDef): void {
     if (this.seq.active || this.phase === 'over') return;
     this.phase = 'moving';
+    this.recallRex();
     this.releaseCover();
     this.gestures.clear();
     this.clearField();
@@ -962,6 +1063,13 @@ export class PlayScene extends Phaser.Scene {
     if (bonus && !this.bonusSeen.has(bonus.slot)) {
       this.bonusSeen.add(bonus.slot);
       if (this.startBonus(bonus, () => this.endSequence(def))) return;
+    }
+    // 0.14 · misión opcional al llegar a este punto (momento seguro: sin oleada en curso).
+    const side = def.to && autoOffers() ? missionAt(def.to) : null;
+    if (side && !this.offerSeen.has(side.id) && canOffer(this.missionLog, side.id, this.runId)) {
+      this.offerSeen.add(side.id);
+      this.offerMission(side, () => this.endSequence(def));
+      return;
     }
     if (def.end) {
       // T12: el oso ha caído y se entra al pueblo: fin del camino forestal (resumen).
@@ -992,6 +1100,7 @@ export class PlayScene extends Phaser.Scene {
     this.inputArmedAt = this.elapsed + INPUT_ARM_MS;
     this.phase = 'break';
     this.breakUntil = this.elapsed + 1500;
+    this.zoneRadio(next);
     this.emitHud(true);
   }
 
@@ -1013,6 +1122,7 @@ export class PlayScene extends Phaser.Scene {
     const at = prev ?? newAttempt(def);
     storeBonusAttempt(at);
     this.phase = 'bonus';
+    this.recallRex();
     this.releaseCover();
     this.gestures.clear();
     this.clearField();
@@ -1138,6 +1248,8 @@ export class PlayScene extends Phaser.Scene {
   /** Transición a otra escena: fundido, tarjeta de título, nueva escena y punto de control. */
   private goToStage(next: StageDef): void {
     this.phase = 'moving';
+    this.recallRex();
+    this.clearObjectives();
     this.releaseCover();
     this.gestures.clear();
     this.clearField();
@@ -1151,9 +1263,13 @@ export class PlayScene extends Phaser.Scene {
       this.applyStage(next);
       this.waveIdx = -1;
       this.cover = { held: false, t: 0 };
+      // Tras un desvío (o la carrera previa) la cobertura vuelve a estar en su sitio.
+      this.tweens.killTweensOf(this);
+      this.barrierShown = 1;
       this.layoutCover();
       this.saveCheckpointNow(0);
-      this.events$.emit('stage', { title: next.title, text: next.intro, index: stageIndex(next.id), total: STAGES.length });
+      this.events$.emit('stage', this.stageCard(next));
+      this.zoneRadio(next);
       this.tweens.add({ targets: this.blackout, fillAlpha: 0, delay: 900, duration: 900, ease: 'Quad.easeOut', onComplete: () => {
         this.phase = 'break';
         this.breakUntil = this.elapsed + 700;
@@ -1331,6 +1447,11 @@ export class PlayScene extends Phaser.Scene {
   /** Toque: recoger el fusil, reventar un globo o disparar exactamente al punto tocado (sin mirilla ni desvío). */
   private tap(x: number, y: number): void {
     const wy = y + this.cameras.main.scrollY;
+    const obj = this.objectives.find((o) => o.active && o.contains(x, wy));
+    if (obj) {
+      this.collectObjective(obj);
+      return;
+    }
     if (this.pickup?.contains(x, wy)) {
       this.collectRifle();
       return;
@@ -1770,7 +1891,10 @@ export class PlayScene extends Phaser.Scene {
   private applyCarry(): void {
     const carry = loadSave().carry;
     if (!carry) return;
-    this.wallet = { coins: carry.wallet.coins, bought: {} };
+    // 0.14 · las mejoras de Rex son del perro, no de la partida: pasan a la siguiente.
+    const bought: Wallet['bought'] = {};
+    for (const item of CATALOG) if (item.group === 'rex' && carry.wallet.bought[item.id]) bought[item.id] = 1;
+    this.wallet = { coins: carry.wallet.coins, bought };
     const prev = restoreArsenal(carry.arsenal);
     const a = this.arsenal;
     a.special = { ...prev.special };
@@ -2393,6 +2517,17 @@ export class PlayScene extends Phaser.Scene {
   private finish(outcome: 'dead' | 'complete'): void {
     if (this.phase === 'over') return;
     this.phase = 'over';
+    this.recallRex();
+    this.clearObjectives();
+    this.closeOffer();
+    silence(this.radio, this.elapsed);
+    this.events$.emit('radio', null);
+    if (this.detour) {
+      // Caer en un desvío no bloquea nada: la misión queda fallida y se reintenta desde la ruta.
+      transition(this.missionLog, this.detour.def.id, 'failed', this.runId);
+      storeMissions(this.missionLog);
+      this.detour = null;
+    }
     this.queue = [];
     this.gestures.clear();
     this.balloon?.destroy();
@@ -2458,7 +2593,387 @@ export class PlayScene extends Phaser.Scene {
       checkpoint: outcome === 'dead' ? this.checkpoint?.label ?? null : null,
       rifleUnlocked: loadSave().unlocks.rifle,
       bossDefeated: this.bossDefeated,
+      missionsDone: completedCount(this.missionLog),
+      rexInterventions: this.rex.interventions,
+      lore: this.lore.map((id) => missionDef(id).reward.lore),
     });
+  }
+
+  /** URL del fondo en pantalla (para los márgenes integrados de la interfaz). */
+  private bgUrl(): string {
+    const key = this.bg?.texture?.key;
+    const urls = this.registry.get('assetUrls') as Record<string, string> | undefined;
+    return (key && urls?.[key]) || '';
+  }
+
+  // ---------- 0.14 · Rex ----------
+
+  /** Rex puede salir: en combate o en el objetivo de un desvío, nunca en secuencias, feria u ofertas. */
+  private rexCanAct(): boolean {
+    return this.active && !this.seq?.active && !this.offer && this.elapsed >= this.inputArmedAt;
+  }
+
+  setRexAuto(on: boolean): void {
+    this.rexAuto = on;
+    this.emitHud(true);
+  }
+
+  /** Botón de huella / tecla H: orden manual (comparte la recuperación con el automático). */
+  rexCommand(): void {
+    if (this.phase === 'over' || this.paused) return;
+    if (!this.rexCanAct()) return;
+    const now = this.elapsed;
+    const res = rexCommandOf(this.rex, now, this.rexCandidates(), 'manual', rexUpgradesOf(this.wallet));
+    if (res.ok) {
+      this.onRexOut(false);
+      return;
+    }
+    if (res.reason === 'cooldown') this.events$.emit('subtitle', { text: `Rex se recupera: ${Math.ceil(cooldownLeft(this.rex, now) / 1000)} s.`, ms: 1400 });
+    else if (res.reason === 'none') this.events$.emit('subtitle', { text: 'Rex: no hay nadie a su alcance.', ms: 1300 });
+  }
+
+  private onRexOut(auto: boolean): void {
+    this.sfx.growl();
+    this.time.delayedCall(180, () => this.sfx.bark(-0.4, true));
+    if (auto) this.floatText(150, 960, 'REX', '#ffd27a', 28);
+    this.emitHud(true);
+  }
+
+  /** Lo que Rex sabe de cada enemigo (vivo, a la vista, peligroso, especial o jefe). */
+  private rexCandidates(): RexCandidate[] {
+    const now = this.elapsed;
+    const out: RexCandidate[] = [];
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const boss = e instanceof Bear || e instanceof Foreman || (e instanceof Infected && e.elite);
+      const t = e.target();
+      const cx = t.body.x + t.body.w / 2;
+      const onScreen = cx > -40 && cx < W + 40;
+      const hidden = !(e instanceof Foreman) && this.hiddenByCover(t, e.distance);
+      out.push({
+        id: e.id,
+        distance: e.distance,
+        alive: true,
+        visible: onScreen && !hidden,
+        threat: e.meleePrep(now) !== null || (e instanceof Infected && e.windingUp) || e.distance < 4,
+        special: !boss && (e.kind === 'brute' || e.kind === 'thrower' || e.kind === 'hunter'),
+        boss,
+        distractable: boss,
+        airborne: e instanceof Crow,
+      });
+    }
+    return out;
+  }
+
+  /** Pies y altura del objetivo en pantalla (la cámara del mundo puede estar acercada). */
+  private screenAim(e: Enemy): RexAim {
+    const b = e.target().body;
+    const cam = this.cameras.main;
+    const z = cam.zoom || 1;
+    return { x: (b.x + b.w / 2 - cam.worldView.x) * z, y: (b.y + b.h - cam.worldView.y) * z, h: b.h * z };
+  }
+
+  private updateRex(now: number): void {
+    const view = this.rexView;
+    const hide = this.phase === 'idle' || this.phase === 'moving' || this.phase === 'bonus' || !!this.seq?.active;
+    view?.setHidden(hide);
+    if (hide) return;
+    if (this.active && !this.offer) {
+      const auto = autoCheck(this.rex, now, this.rexCandidates(), this.rexAuto && this.rexCanAct(), rexUpgradesOf(this.wallet));
+      if (auto?.ok) this.onRexOut(true);
+    }
+    const step = stepRex(this.rex, now);
+    if (step.entered.includes('jump')) this.sfx.bark(0, false);
+    if (step.impact) this.rexImpact(step.impact);
+    if (step.entered.includes('idle')) this.emitHud(true);
+    // Dónde está ahora el primer objetivo (si sigue vivo); si no, Rex usa la última posición.
+    const first = this.rex.targets.find((id) => this.enemies.some((e) => e.id === id && e.alive));
+    const enemy = first !== undefined ? this.enemies.find((e) => e.id === first) : undefined;
+    const aim = enemy ? this.screenAim(enemy) : null;
+    const total = rexCooldownMs(rexUpgradesOf(this.wallet));
+    view?.update(this.rex, now, aim, 1 - cooldownLeft(this.rex, now) / Math.max(1, total));
+  }
+
+  /** La mordida: se resuelve una vez y solo contra objetivos que siguen vivos. */
+  private rexImpact(ids: number[]): void {
+    const now = this.elapsed;
+    const up = rexUpgradesOf(this.wallet);
+    let bruised = false;
+    for (const id of ids) {
+      const e = this.enemies.find((x) => x.id === id);
+      if (!e || !e.alive) continue;
+      const boss = e instanceof Bear || e instanceof Foreman || (e instanceof Infected && e.elite);
+      const special = !boss && (e.kind === 'brute' || e.kind === 'thrower' || e.kind === 'hunter');
+      const effect = effectFor({ boss, special });
+      const t = e.target().body;
+      const cx = t.x + t.w / 2;
+      const cy = t.y + t.h * 0.45;
+      this.sfx.bite(this.panFor(cx));
+      this.blood.explode(14, cx, cy);
+      if (effect === 'distract') {
+        (e as Bear | Foreman | Infected).distract(now, distractMs(up));
+        this.floatText(cx, t.y - 20, '¡DISTRAÍDO!', '#ffd27a', 32);
+        continue;
+      }
+      if (effect === 'wound') {
+        const died = e.meleeHit(now, woundDamage((e as Infected).maxHp ?? e.stats.hp, up), 0.6, 700);
+        this.floatText(cx, t.y - 20, '¡MORDIDO!', '#ffd27a', 30);
+        if (died) this.onKill(e, false, this.panFor(cx));
+        if (!bruised) bruised = bruise(this.rex, up);
+        continue;
+      }
+      // Normal: neutralizado (la baja cuenta y da sus monedas una sola vez, como cualquier otra).
+      if (e.meleeHit(now, e.hp + 1, 0.8, 500)) this.onKill(e, false, this.panFor(cx));
+    }
+    if (bruised) this.time.delayedCall(500, () => this.events$.emit('subtitle', { text: 'Rex se ha llevado un golpe: tardará algo más en recuperarse.', ms: 2600 }));
+    this.emitHud(true);
+  }
+
+  /** Rex vuelve a su sitio sin morder (secuencias, cambio de escena, fin). La recuperación sigue. */
+  private recallRex(): void {
+    recall(this.rex, this.elapsed);
+    this.rexView?.snapHome();
+  }
+
+  // ---------- 0.14 · Radio de la Comandante Vega ----------
+
+  private say(line: RadioLine, key: string, priority: RadioPriority = PRIORITY.normal, sticky = false): void {
+    pushRadio(this.radio, { key, text: line.text, mood: line.mood, kind: line.kind, priority, voice: line.voice, sticky }, this.elapsed);
+  }
+
+  private sayText(text: string, mood: VegaMood, kind: RadioKind, key: string, priority: RadioPriority = PRIORITY.high): void {
+    pushRadio(this.radio, { key, text, mood, kind, priority, sticky: true }, this.elapsed);
+  }
+
+  /** Al empezar o continuar: Rex en su sitio, radio en marcha y misiones a medias resueltas. */
+  private startCompanions(resumed: boolean): void {
+    if (!this.runId) this.runId = loadSave().bonus.run;
+    if (settleInterrupted(this.missionLog, this.runId).length) storeMissions(this.missionLog);
+    this.rexView?.snapHome();
+    this.radioOnline = stageIndex(this.stage.id) >= 1;
+    if (!resumed && this.stage.id === 'car') this.time.delayedCall(4200, () => this.say(STATIC_LINE, 'static', PRIORITY.low));
+    else this.zoneRadio(this.stage);
+  }
+
+  /** Llegada a un punto: línea de zona (una vez por partida) y apoyo de misiones completadas. */
+  private zoneRadio(stage: StageDef): void {
+    if (stage.id !== 'car') this.radioOnline = true;
+    const line = ZONE_RADIO[stage.id];
+    if (line) this.say(line, `zone:${stage.id}`, PRIORITY.normal);
+    for (const echo of MISSION_ECHOES) {
+      if (echo.at !== stage.id || this.missionLog[echo.mission]?.status !== 'completed') continue;
+      const key = `echo:${echo.mission}`;
+      if (!pushRadio(this.radio, { key, text: echo.line.text, mood: echo.line.mood, kind: echo.line.kind, priority: PRIORITY.normal, voice: echo.line.voice, sticky: true }, this.elapsed)) continue;
+      if (echo.heal > 0) this.player.hp = Math.min(GAME_CONFIG.player.maxHp, this.player.hp + echo.heal);
+    }
+  }
+
+  private threatRadio(order: MissionSpawn): void {
+    if (!this.radioOnline) return;
+    const k = order.elite ? 'elite' : order.pack ? 'pack' : order.kind;
+    const line = THREAT_RADIO[k];
+    if (line) this.say(line, `threat:${k}`, line.critical ? PRIORITY.critical : PRIORITY.high);
+  }
+
+  private updateRadio(now: number): void {
+    if (this.radioOnline && now >= this.nextRadioCheckAt && (this.phase === 'spawning' || this.phase === 'break')) {
+      this.nextRadioCheckAt = now + 1000;
+      const a = this.arsenal;
+      const g = a.guns[a.active];
+      if (g.reserve <= GAME_CONFIG.radio.lowReserve && g.mag <= Math.ceil(magazineOf(a, a.active) / 3)) this.say(ammoLine(gunSpec(a.active).label.toLowerCase()), `ammo:${a.active}`, PRIORITY.normal);
+    }
+    const st = stepRadio(this.radio, now);
+    if (!st.changed) return;
+    if (st.started) this.sfx.radioOpen(st.started.priority >= PRIORITY.high);
+    else this.sfx.radioClose();
+    this.events$.emit('radio', this.radio.current);
+  }
+
+  // ---------- 0.14 · Misiones narrativas opcionales ----------
+
+  private offerMission(def: SideMissionDef, then: () => void): void {
+    transition(this.missionLog, def.id, 'offered', this.runId);
+    storeMissions(this.missionLog);
+    const ms = GAME_CONFIG.sideMissions.decideMs;
+    this.offer = { def, then, deadline: ms > 0 ? this.elapsed + ms : 0 };
+    this.offerSeq += 1;
+    this.sfx.radioOpen(true);
+    this.events$.emit('missionOffer', { id: def.id, title: def.title, text: def.offer.text, mood: def.offer.mood, thumb: `/assets/misiones/${def.thumb}.webp`, ms, key: this.offerSeq });
+    this.emitHud(true);
+  }
+
+  private closeOffer(): void {
+    if (!this.offer) return;
+    this.offer = null;
+    this.events$.emit('missionOffer', null);
+  }
+
+  /** Respuesta a Vega: aceptar entra en el desvío; seguir continúa la ruta en el mismo punto. */
+  answerMission(accept: boolean): void {
+    const o = this.offer;
+    if (!o || this.phase === 'over') return;
+    this.closeOffer();
+    const id = o.def.id;
+    if (!accept) {
+      transition(this.missionLog, id, 'declined', this.runId);
+      storeMissions(this.missionLog);
+      this.sayText(o.def.declined, 'neutral', 'mission', `mission:${id}:declined`);
+      o.then();
+      return;
+    }
+    transition(this.missionLog, id, 'accepted', this.runId);
+    const returnTo = getStage(o.def.at as StageId);
+    // Punto de vuelta guardado antes de salir: lo principal no se pierde pase lo que pase.
+    this.saveCheckpointNow(0, undefined, returnTo);
+    transition(this.missionLog, id, 'active', this.runId);
+    this.missionLog[id]!.step = 0;
+    storeMissions(this.missionLog);
+    this.detour = { def: o.def, step: 0, returnTo };
+    this.sayText(o.def.accepted, 'decided', 'mission', `mission:${id}:accepted`);
+    this.goToStage(getStage(o.def.stages[0] as StageId));
+  }
+
+  private stageCard(next: StageDef): { title: string; text: string; index: number; total: number } {
+    const d = this.detour;
+    if (d && !isMainStage(next.id)) return { title: next.title, text: next.intro, index: d.def.stages.indexOf(next.id as never), total: d.def.stages.length };
+    return { title: next.title, text: next.intro, index: stageIndex(next.id), total: STAGES.length };
+  }
+
+  /** Escena del desvío despejada: aparece lo que hay que rescatar o recoger. */
+  private startObjective(): void {
+    const st = detourStage(this.stage.id);
+    if (!st || this.phase === 'over') return;
+    this.phase = 'reward';
+    this.queue = [];
+    this.clearObjectives();
+    const label = st.objective.label;
+    this.objectives = st.objective.spots.map((p) => new Pickup(this, `obj-${st.objective.kind}`, p.x, p.y, 130, label));
+    this.sfx.balloonAppear();
+    // Sin subtítulo: el objetivo lleva su propia etiqueta y la insignia del desvío dice qué hacer.
+    this.emitHud(true);
+  }
+
+  private objectiveText(): string {
+    const st = detourStage(this.stage.id);
+    if (!st) return '';
+    const total = st.objective.spots.length;
+    const done = total - this.objectives.filter((o) => o.active).length;
+    const verb = { rescue: 'Evacua', medicine: 'Recoge las medicinas', intel: 'Recupera el diario', signal: 'Comprueba' }[st.objective.kind];
+    return total > 1 ? `${verb} ${done}/${total}` : verb;
+  }
+
+  private collectObjective(o: Pickup): void {
+    if (!o.collect()) return;
+    this.sfx.pickup();
+    const st = detourStage(this.stage.id);
+    if (this.objectives.some((x) => x.active) || !st) {
+      this.emitHud(true);
+      return;
+    }
+    this.sayText(st.objective.done, 'info', 'mission', `obj:${st.id}`);
+    this.emitHud(true);
+    this.time.delayedCall(1500, () => this.advanceDetour());
+  }
+
+  private clearObjectives(): void {
+    for (const o of this.objectives) o.destroy();
+    this.objectives = [];
+  }
+
+  private advanceDetour(): void {
+    const d = this.detour;
+    if (!d || this.phase === 'over' || this.phase === 'moving') return;
+    this.clearObjectives();
+    d.step += 1;
+    if (d.step < d.def.stages.length) {
+      const rec = this.missionLog[d.def.id];
+      if (rec) rec.step = d.step;
+      storeMissions(this.missionLog);
+      this.goToStage(getStage(d.def.stages[d.step] as StageId));
+      return;
+    }
+    this.completeDetour();
+  }
+
+  /**
+   * Fin del desvío: misión completada, recompensa (una sola vez para siempre) y vuelta al punto
+   * de la ruta. La misión cerrada, la recompensa y el punto de control van en la misma escritura.
+   */
+  private completeDetour(): void {
+    const d = this.detour!;
+    const id = d.def.id;
+    transition(this.missionLog, id, 'completed', this.runId);
+    const parts: string[] = [];
+    if (claimReward(this.missionLog, id)) {
+      const r = d.def.reward;
+      this.wallet.coins += r.coins;
+      this.coinGain = { amount: r.coins, id: (this.coinGain?.id ?? 0) + 1 };
+      parts.push(`+${r.coins} monedas`);
+      const p = addReserve(this.arsenal, 'pistol', r.pistol);
+      if (p) parts.push(`+${p} balas`);
+      const sg = this.arsenal.unlocked.shotgun ? addReserve(this.arsenal, 'shotgun', r.shotgun) : 0;
+      if (sg) parts.push(`+${sg} cartuchos`);
+      const before = this.player.hp;
+      this.player.hp = Math.min(GAME_CONFIG.player.maxHp, this.player.hp + r.heal);
+      if (this.player.hp > before) parts.push(`+${Math.round(this.player.hp - before)} de salud`);
+      if (r.grenades && addGrenade(this.arsenal, r.grenades)) parts.push(`+${r.grenades} granada`);
+      if (!this.lore.includes(id)) this.lore.push(id);
+    }
+    this.detour = null;
+    const cp = this.buildCheckpoint(0, undefined, d.returnTo);
+    this.checkpoint = cp;
+    storeMissions(this.missionLog, undefined, { lore: this.lore, checkpoint: cp });
+    this.sayText(d.def.complete, 'decided', 'mission', `mission:${id}:complete`, PRIORITY.critical);
+    this.events$.emit('unlock', { title: `Misión completada · ${d.def.title}`, text: parts.length ? parts.join(' · ') : 'Ya se había cobrado antes.' });
+    this.sfx.weaponPickup();
+    this.goToStage(d.returnTo);
+  }
+
+  // ---------- 0.14 · depuración ----------
+
+  debugRex() {
+    const now = this.elapsed;
+    return { state: this.rex.state, ready: rexReady(this.rex, now), cooldownLeft: cooldownLeft(this.rex, now), interventions: this.rex.interventions, auto: this.rexAuto, targets: [...this.rex.targets], candidates: this.rexCandidates().length };
+  }
+
+  debugRexReady(): void {
+    this.rex.readyAt = this.elapsed;
+    this.emitHud(true);
+  }
+
+  debugRadio() {
+    return { current: this.radio.current, queue: this.radio.queue.map((q) => q.key), online: this.radioOnline };
+  }
+
+  /** Solo pruebas: ofrece ahora la misión (como al llegar a su punto). */
+  debugOffer(id: MissionId): boolean {
+    if (this.phase === 'over' || this.offer || this.detour) return false;
+    const def = missionDef(id);
+    this.offerSeen.add(id);
+    if (!canOffer(this.missionLog, id, this.runId)) return false;
+    this.clearField();
+    this.phase = 'moving';
+    this.offerMission(def, () => {
+      this.phase = 'break';
+      this.breakUntil = this.elapsed + 600;
+      this.emitHud(true);
+    });
+    return true;
+  }
+
+  debugDetour() {
+    return this.detour ? { id: this.detour.def.id, step: this.detour.step, stage: this.stage.id, phase: this.phase, returnTo: this.detour.returnTo.id } : null;
+  }
+
+  debugObjectives() {
+    return this.objectives.filter((o) => o.active).map((o) => {
+      const p = o.position;
+      return { x: p.x, y: p.y - this.cameras.main.scrollY };
+    });
+  }
+
+  debugCollectObjectives(): void {
+    for (const o of [...this.objectives]) if (o.active) this.collectObjective(o);
   }
 
   // ---------- Utilidades ----------
@@ -2499,6 +3014,7 @@ export class PlayScene extends Phaser.Scene {
       if (inf.elite) this.announceColossus();
     }
     this.spawnedTotal += 1;
+    this.threatRadio(order);
     this.emitHud(true);
   }
 
@@ -2710,11 +3226,13 @@ export class PlayScene extends Phaser.Scene {
     const br = this.bear?.alive ? this.bear : null;
     const elite = fm || br ? null : this.eliteAlive();
     const ammo = (id: GunId) => ({ ...a.guns[id], magazine: magazineOf(a, id) });
+    const det = this.detour;
+    const rexLeft = cooldownLeft(this.rex, now);
     const hud: HudState = {
       stageId: this.stage.id,
       stageTitle: this.finale ? 'Umbral del almacén' : this.stage.title,
-      stageIndex: stageIndex(this.stage.id),
-      stageCount: STAGES.length,
+      stageIndex: det ? det.step : stageIndex(this.stage.id),
+      stageCount: det ? det.def.stages.length : STAGES.length,
       hp: Math.ceil(this.player.hp),
       maxHp: GAME_CONFIG.player.maxHp,
       wave: Math.max(1, this.waveIdx + 1),
@@ -2764,6 +3282,26 @@ export class PlayScene extends Phaser.Scene {
       grenades: a.grenades,
       grenadeArmed: this.grenadeArmed,
       shopReady: this.shopReady && this.phase !== 'over',
+      rex: {
+        state: this.rex.state,
+        ready: rexReady(this.rex, now) && this.rexCanAct(),
+        // Redondeo a décimas de segundo: el HUD no se reemite en cada fotograma por esto.
+        cooldownLeft: Math.ceil(rexLeft / 100) * 100,
+        cooldownTotal: rexCooldownMs(rexUpgradesOf(this.wallet)),
+        auto: this.rexAuto,
+        hasTarget: this.rexCanAct() && pickTargets(this.rexCandidates(), 1).length > 0,
+        upgrades: rexUpgradesOf(this.wallet),
+      },
+      backdrop: this.bgUrl(),
+      detour: det
+        ? {
+            id: det.def.id,
+            title: det.def.title,
+            step: det.step + 1,
+            steps: det.def.stages.length,
+            objective: this.objectives.length ? this.objectiveText() : null,
+          }
+        : null,
     };
     const key = JSON.stringify(hud);
     if (!force && key === this.lastHudKey) return;

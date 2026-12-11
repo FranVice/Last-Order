@@ -361,6 +361,13 @@ export class Infected {
     return died;
   }
 
+  /** 0.14 · Rex lo distrae (Coloso jefe): aturdido un momento, sin daño. */
+  distract(now: number, ms: number): void {
+    if (!this.alive) return;
+    this.stunUntil = Math.max(this.stunUntil, now + ms);
+    this.staggerUntil = Math.max(this.staggerUntil, now + ms);
+  }
+
   knifeHit(now: number): boolean {
     const k = GAME_CONFIG.weapons.knife;
     return this.meleeHit(now, k.damage, k.knockback, k.staggerMs);

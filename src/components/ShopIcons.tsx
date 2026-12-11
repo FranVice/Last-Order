@@ -56,6 +56,34 @@ export function ItemGlyph({ icon }: { icon: ItemIcon }) {
     case 'piercingBox':
       body = box(<path d="M10 23l12-7M19 15h3.5v3.5" stroke="#6eb4ff" strokeWidth="2.6" fill="none" strokeLinecap="round" />);
       break;
+    // 0.14 · mejoras de Rex (lámina: chaleco, cronómetro, zarpazo y estrella, en ámbar).
+    case 'rexVest':
+      body = (
+        <>
+          <path d="M9 5h4l3 3 3-3h4l3 6-2 2v14H8V13l-2-2z" fill="#3a3a36" stroke="#e8a33d" strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M11 16h10M11 20h10" stroke="#e8a33d" strokeWidth="1.4" />
+        </>
+      );
+      break;
+    case 'rexRecovery':
+      body = (
+        <>
+          <circle cx="16" cy="18" r="9.5" fill="none" stroke="#e8a33d" strokeWidth="2.4" />
+          <path d="M13 4h6M16 4v4.5M16 18l4-4" stroke="#e8a33d" strokeWidth="2.4" strokeLinecap="round" />
+        </>
+      );
+      break;
+    case 'rexMulti':
+      body = <path d="M8 26c3-6 6-13 10-20M13 27c3-6 6-12 10-19M18 28c3-5 5-10 8-16" stroke="#e8a33d" strokeWidth="2.6" fill="none" strokeLinecap="round" />;
+      break;
+    case 'rexTactical':
+      body = (
+        <>
+          <circle cx="16" cy="16" r="11.5" fill="#2a2a26" stroke="#e8a33d" strokeWidth="1.6" />
+          <path d="M16 8.5l2.2 4.6 5 .6-3.7 3.4 1 5L16 19.6l-4.5 2.5 1-5-3.7-3.4 5-.6z" fill="#e8a33d" />
+        </>
+      );
+      break;
   }
   return (
     <svg viewBox="0 0 32 32" aria-hidden className="item-glyph">

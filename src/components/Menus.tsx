@@ -46,7 +46,7 @@ export function TitleScreen(props: {
         <h1 className="logo">
           Last <span>Order</span>
         </h1>
-        <p className="version-tag">v0.13.2 · Fases 1 y 2 · Bonus Track</p>
+        <p className="version-tag">v0.14.0 · Fases 1 y 2 · Rex y Vega</p>
       </div>
       <div className="menu-actions">
         <p className="hint">
@@ -102,7 +102,24 @@ export function TitleScreen(props: {
   );
 }
 
-export function PauseScreen(props: { muted: boolean; checkpoint: string | null; onResume: () => void; onRestart: () => void; onMenu: () => void; onToggleMute: () => void }) {
+/** 0.14 · Opciones de accesibilidad y compañeros (se guardan en el navegador). */
+export interface Settings {
+  rexAuto: boolean;
+  radioSound: boolean;
+  textSize: 'normal' | 'large';
+  contrast: boolean;
+}
+
+export function PauseScreen(props: {
+  muted: boolean;
+  checkpoint: string | null;
+  settings: Settings;
+  onSettings: (s: Settings) => void;
+  onResume: () => void;
+  onRestart: () => void;
+  onMenu: () => void;
+  onToggleMute: () => void;
+}) {
   const ref = useAutoFocus<HTMLButtonElement>();
   return (
     <section className="menu dim" aria-label="Pausa">
@@ -114,8 +131,31 @@ export function PauseScreen(props: { muted: boolean; checkpoint: string | null; 
         <p className="hint" style={{ textAlign: 'left', marginTop: '1.4em' }}>
           Móvil: toque = disparar · mantener = cubrirse · deslizar ← → = cambiar de cobertura.
           <br />
-          Escritorio: clic = disparar · botón derecho / Espacio = cubrirse · A / D = cobertura · Q = arma · R = recargar · F = cuerpo a cuerpo · X = cuchillo/hacha · G = granada · C = munición del fusil · B = Armamento
+          Escritorio: clic = disparar · botón derecho / Espacio = cubrirse · A / D = cobertura · Q = arma · R = recargar · F = cuerpo a cuerpo · X = cuchillo/hacha · G = granada · C = munición del fusil · H = Rex · B = Armamento
         </p>
+        <fieldset className="options">
+          <legend>Opciones</legend>
+          <label className="opt">
+            <input type="checkbox" checked={props.settings.rexAuto} onChange={(e) => props.onSettings({ ...props.settings, rexAuto: e.target.checked })} />
+            <span>
+              Rex ataca solo <small>con cuatro o más amenazas cerca</small>
+            </span>
+          </label>
+          <label className="opt">
+            <input type="checkbox" checked={props.settings.radioSound} onChange={(e) => props.onSettings({ ...props.settings, radioSound: e.target.checked })} />
+            <span>
+              Sonidos de radio <small>los subtítulos de Vega se ven siempre</small>
+            </span>
+          </label>
+          <label className="opt">
+            <input type="checkbox" checked={props.settings.textSize === 'large'} onChange={(e) => props.onSettings({ ...props.settings, textSize: e.target.checked ? 'large' : 'normal' })} />
+            <span>Texto grande</span>
+          </label>
+          <label className="opt">
+            <input type="checkbox" checked={props.settings.contrast} onChange={(e) => props.onSettings({ ...props.settings, contrast: e.target.checked })} />
+            <span>Alto contraste en avisos y subtítulos</span>
+          </label>
+        </fieldset>
       </div>
       <div className="menu-actions">
         <button ref={ref} type="button" className="btn primary" onClick={props.onResume}>
@@ -189,7 +229,25 @@ export function GameOverScreen({ summary, onRetry, onRestart, onMenu }: { summar
             <dt>Esquivados</dt>
             <dd>{summary.dodged}</dd>
           </div>
+          <div>
+            <dt>Rex intervino</dt>
+            <dd>{summary.rexInterventions}</dd>
+          </div>
+          <div>
+            <dt>Misiones opcionales</dt>
+            <dd>{summary.missionsDone}/4</dd>
+          </div>
         </dl>
+        {summary.lore.length ? (
+          <div className="lore">
+            <p className="kicker">Lo que se sabe de la infección</p>
+            <ul>
+              {summary.lore.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </div>
       <div className="menu-actions">
         <p className="hint">Mejor puntuación: {summary.best.toLocaleString('es-ES')}</p>

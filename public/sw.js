@@ -1,7 +1,7 @@
 /* Service worker de Last Order: juego disponible sin conexión tras la primera visita.
  * - Recursos estáticos con huella (/_next/static, /assets, /icons): primero caché.
  * - Navegación: primero red; si no hay conexión, la última página guardada. */
-const VERSION = 'lo-v0.13.2';
+const VERSION = 'lo-v0.14.0';
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 // Lo que carga el juego, por fase (public/assets/{comun,fase1,fase2}). Al cambiar VERSION se borran las cachés anteriores.
@@ -52,7 +52,14 @@ const BONUS = [
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => `/assets/bonus/feriante-${i}.png`),
   ...['policia', 'oficinista', 'banquero', 'sanitario', 'payaso'].map((k) => `/assets/bonus/cabeza-${k}.png`),
 ];
-const PRECACHE = ['/', '/manifest.webmanifest', ...COMUN, ...FASE1, ...FASE2, ...BONUS, '/icons/icon-192.png', '/icons/icon-512.png'];
+// 0.14 · Rex, retratos de Vega y misiones narrativas (iconos de objetivo y miniaturas).
+const V14 = [
+  '/assets/comun/rex/rex-sheet.webp',
+  ...['neutral', 'info', 'alert', 'worried', 'decided'].map((m) => `/assets/comun/vega/vega-${m}.webp`),
+  ...['rescue', 'medicine', 'intel', 'signal'].map((k) => `/assets/misiones/obj-${k}.svg`),
+  ...['casa', 'ambulancia', 'farmacia', 'patrulla'].map((k) => `/assets/misiones/mission-thumb-${k}.webp`),
+];
+const PRECACHE = ['/', '/manifest.webmanifest', ...COMUN, ...FASE1, ...FASE2, ...BONUS, ...V14, '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

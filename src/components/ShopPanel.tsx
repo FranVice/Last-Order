@@ -240,8 +240,10 @@ export function ShopPanel({ state, result, onClose, onBuy, onEquip, onAmmo, onSe
     );
   };
 
-  const now = CATALOG.filter((i) => state && i.tier <= state.tier);
-  const later = CATALOG.filter((i) => !state || i.tier > state.tier);
+  const now = CATALOG.filter((i) => !i.group && state && i.tier <= state.tier);
+  const later = CATALOG.filter((i) => !i.group && (!state || i.tier > state.tier));
+  // 0.14 · Rex: apartado propio (mejoras caras de nivel 2; ninguna es necesaria para ganar).
+  const rexItems = CATALOG.filter((i) => i.group === 'rex');
 
   return (
     <div className="shop-layer interactive" role="presentation" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -382,6 +384,9 @@ export function ShopPanel({ state, result, onClose, onBuy, onEquip, onAmmo, onSe
               <ul>{now.map(row)}</ul>
             </>
           ) : null}
+          <h3 className="shop-rex-head">Rex · compañero</h3>
+          <p className="shop-note">Mejoras permanentes del perro: se conservan entre partidas. Se compran a partir de la Fase 2.</p>
+          <ul>{rexItems.map(row)}</ul>
           {later.length ? (
             <>
               <h3>Más adelante</h3>

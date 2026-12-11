@@ -50,6 +50,18 @@ export function createGame(parent: HTMLElement): GameController {
     },
   });
 
+  // 0.14 · el contenedor puede cambiar de tamaño sin que cambie la ventana (barra del navegador
+  // móvil, rotación, panel lateral): se recalcula el escalado y, con él, la entrada.
+  let ro: ResizeObserver | null = null;
+  if (typeof ResizeObserver !== 'undefined') {
+    let raf = 0;
+    ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => game.scale?.refresh());
+    });
+    ro.observe(parent);
+  }
+
   const play = () => game.scene.getScene('Play') as PlayScene | null;
   const intro = () => game.scene.getScene('Intro') as IntroScene | null;
   const introRunning = () => game.scene.isActive('Intro');
@@ -160,9 +172,24 @@ export function createGame(parent: HTMLElement): GameController {
     grenade() {
       play()?.grenade();
     },
+    rexCommand() {
+      play()?.rexCommand();
+    },
+    setRexAuto(on) {
+      game.registry.set('rexAuto', on);
+      play()?.setRexAuto(on);
+    },
+    setRadioSound(on) {
+      sfx.radioSound = on;
+    },
+    answerMission(accept) {
+      play()?.answerMission(accept);
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      ro?.disconnect();
+      ro = null;
       events.clear();
       sfx.dispose();
       game.destroy(true);
@@ -197,6 +224,13 @@ export function createGame(parent: HTMLElement): GameController {
       save: () => loadSave(),
       cover: (down: boolean) => play()?.coverButton(down),
       killOthers: () => play()?.debugKillOthers(),
+      rex: () => play()?.debugRex() ?? null,
+      rexReady: () => play()?.debugRexReady(),
+      radio: () => play()?.debugRadio() ?? null,
+      offer: (id: string) => play()?.debugOffer(id as never),
+      detour: () => play()?.debugDetour() ?? null,
+      objectives: () => play()?.debugObjectives() ?? [],
+      collectObjectives: () => play()?.debugCollectObjectives(),
       spawnNow: () => play()?.debugSpawnNow(),
       intro: () => ({ running: introRunning(), frame: intro()?.frameIndex ?? -1, audio: sfx.introActive }),
       gameEventListeners: () => game.events.listenerCount('lo:begin'),
