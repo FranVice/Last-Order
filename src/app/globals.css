@@ -2596,6 +2596,11 @@ button {
   color: #ffd27a;
 }
 
+/* 0.16 · con un jefe en el desvío (el sargento), la insignia baja para no tapar su nombre. */
+body:has(.boss-bar) .detour-badge {
+  top: calc(var(--safe-top) + 9.2em);
+}
+
 /* ---------- Opciones (pausa) y diario ---------- */
 .options {
   margin: 1.1em 0 0;

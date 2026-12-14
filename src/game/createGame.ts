@@ -235,6 +235,7 @@ export function createGame(parent: HTMLElement): GameController {
       objectives: () => play()?.debugObjectives() ?? [],
       collectObjectives: () => play()?.debugCollectObjectives(),
       allies: () => play()?.debugAllies() ?? [],
+      enemies: () => play()?.debugEnemies() ?? [],
       escort: (o: { arrive?: boolean; hp?: number; near?: number }) => play()?.debugEscort(o),
       spawnNow: () => play()?.debugSpawnNow(),
       intro: () => ({ running: introRunning(), frame: intro()?.frameIndex ?? -1, audio: sfx.introActive }),

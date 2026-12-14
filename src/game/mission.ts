@@ -17,6 +17,7 @@ import { FIRST_INFECTED, FASE1, type Fase1StageId } from './data/fase1/etapas.ts
 import { FASE2, type Fase2StageId } from './data/fase2/etapas.ts';
 import type { ViewOverride } from './systems/perspective.ts';
 import { DETOUR_STAGES, type DetourStageId } from './data/misiones/misiones.ts';
+import type { SkinId, SkinSet } from './data/misiones/skins.ts';
 
 /** Puntos activos: Fase 1 (carretera y almacén) y Fase 2 (camino forestal). */
 export type RouteStageId = Fase1StageId | Fase2StageId;
@@ -37,6 +38,8 @@ export interface MissionSpawn {
   elite?: boolean;
   /** Manada (lobos): los miembros de una misma manada entran juntos aunque haya muchos vivos. */
   pack?: number;
+  /** 0.16 · aspecto propio (solo cambia las poses; el comportamiento es el de `kind`). */
+  skin?: SkinId;
 }
 
 export interface MissionWave {
@@ -95,6 +98,10 @@ export interface StageDef {
   glow?: { x: number; y: number; s: number; a: number };
   /** Máximo de infectados vivos a la vez en este punto. */
   maxAlive?: number;
+  /** 0.16 · aspectos de los infectados de la escena por tipo (desvíos con enemigos propios). */
+  skins?: SkinSet;
+  /** 0.16 · textura de las aves de la escena (murciélagos en el búnker); por defecto, cuervo. */
+  birdTexture?: string;
   /** Suministro al despejar cada oleada. */
   waveSupply: { pistol: number; shotgun: number; heal: number };
   waves: MissionWave[];

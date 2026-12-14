@@ -11,6 +11,8 @@ export interface AllyLook {
   /** Textura quieto y textura caminando (puede ser la misma). */
   idle: string;
   walk: string;
+  /** 0.16 · altura relativa a un adulto (el niño, menos). */
+  heightK?: number;
 }
 
 /**
@@ -128,7 +130,7 @@ export class Ally {
     if (!this.sprite.active) return;
     if (this.mode === 'escort' && !this.gone) {
       const p = project(this.distance, this.lane);
-      const h = BODY_METERS * p.pxPerMeter;
+      const h = BODY_METERS * (this.look.heightK ?? 1) * p.pxPerMeter;
       const bob = this.stopped ? 0 : Math.abs(Math.sin(this.phase)) * h * 0.014;
       this.sprite.setScale(h / this.sprite.height).setPosition(p.x, p.y - bob);
       this.sprite.setAngle(this.stopped ? Math.sin(now / 90) * 2 : Math.sin(this.phase) * 1.6);

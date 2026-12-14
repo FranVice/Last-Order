@@ -9,6 +9,8 @@ import { ENEMY_FRAMES as V08_FRAMES, type FrameBox } from '../data/comun/enemyFr
 import { FOREMAN_FRAMES } from '../data/fase1/foremanFrames';
 import { FOREST_FRAMES } from '../data/fase2/forestFrames';
 import { createMissPlan, nextShotMisses, type MissPlan } from '../systems/forest';
+import { SKIN_FRAMES, type SkinId } from '../data/misiones/skinFrames';
+import { skinFits, skinKey } from '../data/misiones/skins';
 
 /** Poses de la 0.8, empleados del almacén (0.10) y bosque (0.11). */
 const ENEMY_FRAMES = { ...V08_FRAMES, worker: FOREMAN_FRAMES.worker, clerk: FOREMAN_FRAMES.clerk, wolf: FOREST_FRAMES.wolf, hunter: FOREST_FRAMES.hunter };
@@ -74,6 +76,10 @@ export class Infected {
   /** Media anchura del cuerpo (m) para rodear el objeto de cobertura. */
   readonly bodyHalf: number;
   readonly sprite: Phaser.GameObjects.Image;
+  /** 0.16 · aspecto propio de una misión (mismo comportamiento que su tipo, otras poses). */
+  readonly skin: SkinId | null = null;
+  /** 0.16 · textura del objeto que lanza (lanzador con aspecto propio: frasco). */
+  readonly projectileTex: string | undefined;
   /** Animación por poses (0.8): `null` = figura fija de la 0.7 (respaldo). */
   private readonly anim: AnimDef | null = null;
   /** Pose anterior que se funde al cambiar (suaviza sin deformar). */
@@ -133,8 +139,13 @@ export class Infected {
     speedMultiplier: number,
     spawnDistance: number = GAME_CONFIG.spawn.farDistance,
     elite = false,
+    skin?: SkinId,
   ) {
     this.kind = (kind in LOOK ? kind : 'walker') as GroundKind;
+    if (skin && skinFits(skin, this.kind) && scene.textures.exists(skinKey(skin, 'fall'))) {
+      this.skin = skin;
+      this.projectileTex = this.kind === 'thrower' && scene.textures.exists('m16-frasco') ? 'm16-frasco' : undefined;
+    }
     const base = GAME_CONFIG.infected[this.kind];
     const E = GAME_CONFIG.colossus;
     this.elite = elite;
@@ -153,11 +164,11 @@ export class Infected {
     const look = LOOK[this.kind];
     this.ground = scene.add.graphics();
     const def = (ANIMS as Record<string, AnimDef | undefined>)[this.kind];
-    if (def && scene.textures.exists(poseKey(this.kind as AnimKind, def.ready))) {
+    if (def && scene.textures.exists(this.key(def.ready))) {
       // 0.8: poses recortadas de la lámina, mismo lienzo por tipo y pies anclados.
       this.anim = def;
-      this.ghost = scene.add.image(0, 0, poseKey(this.kind as AnimKind, def.ready)).setOrigin(0.5, 1).setAlpha(0);
-      this.sprite = scene.add.image(0, 0, poseKey(this.kind as AnimKind, def.ready)).setOrigin(0.5, 1);
+      this.ghost = scene.add.image(0, 0, this.key(def.ready)).setOrigin(0.5, 1).setAlpha(0);
+      this.sprite = scene.add.image(0, 0, this.key(def.ready)).setOrigin(0.5, 1);
       this.pose = def.ready;
     } else {
       this.sprite = scene.add.image(0, 0, look.texture).setOrigin(0.5, 1).setFlipX(look.flip);
@@ -205,7 +216,7 @@ export class Infected {
     const top = s.y - h;
     if (this.anim) {
       // Cajas medidas sobre la silueta de la pose que se ve en este momento.
-      const f = ENEMY_FRAMES[this.kind as AnimKind].poses[this.pose as 'idle'] ?? ENEMY_FRAMES[this.kind as AnimKind].poses.idle;
+      const f = this.frames().poses[this.pose as 'idle'] ?? this.frames().poses.idle;
       const fb = (b: FrameBox): Box => ({ x: left + b[0] * w, y: top + b[1] * h, w: b[2] * w, h: b[3] * h });
       return { id: this.id, distance: this.distance, alive: this.alive, body: fb(f.body), head: fb(f.head) };
     }
@@ -460,18 +471,28 @@ export class Infected {
     });
   }
 
+  /** Cajas y lienzo de las poses (las del aspecto propio si lo tiene). */
+  private frames(): { w: number; h: number; poses: Readonly<Record<string, { body: FrameBox; head: FrameBox; foot: number }>> } {
+    return this.skin ? SKIN_FRAMES[this.skin] : ENEMY_FRAMES[this.kind as AnimKind];
+  }
+
+  /** Clave de textura de una pose (la del aspecto propio si lo tiene). */
+  private key(pose: string): string {
+    return this.skin ? skinKey(this.skin, pose) : poseKey(this.kind as AnimKind, pose);
+  }
+
   /** Cambia de pose con un fundido cruzado corto (la pose anterior se desvanece encima). */
   private setPose(pose: string, now: number): void {
     if (!this.anim || pose === this.pose) return;
-    const key = poseKey(this.kind as AnimKind, pose);
+    const key = this.key(pose);
     if (!this.scene.textures.exists(key)) return;
     if (this.ghost && this.pose) {
-      this.ghost.setTexture(poseKey(this.kind as AnimKind, this.pose));
+      this.ghost.setTexture(this.key(this.pose));
       this.ghost.setData('from', now);
     }
     this.pose = pose;
     this.poseAt = now;
-    const f = ENEMY_FRAMES[this.kind as AnimKind].poses[pose as 'idle'];
+    const f = this.frames().poses[pose as 'idle'];
     this.sprite.setTexture(key).setOrigin(f?.foot ?? 0.5, 1);
   }
 
@@ -508,7 +529,7 @@ export class Infected {
 
   /** Escala por profundidad: la altura de pie de la figura (de la cabeza a los pies) mide `BODY_METERS`. */
   private animScale(pxPerMeter: number): number {
-    const fr = ENEMY_FRAMES[this.kind as AnimKind];
+    const fr = this.frames();
     const upright = (1 - fr.poses.idle.head[1]) * fr.h;
     return (BODY_METERS * this.stats.height * pxPerMeter) / upright;
   }
@@ -548,7 +569,7 @@ export class Infected {
     this.recoil = Math.max(0, this.recoil - 16 / 180);
     s.setScale(scale * (1 + this.lunge * 0.04));
     // La cabeza siempre dentro del encuadre (al rodear el objeto, los grandes se salían por un lado).
-    const f = ENEMY_FRAMES[this.kind as AnimKind].poses[this.pose as 'idle'] ?? ENEMY_FRAMES[this.kind as AnimKind].poses.idle;
+    const f = this.frames().poses[this.pose as 'idle'] ?? this.frames().poses.idle;
     const headOffset = (f.head[0] + f.head[2] / 2 - f.foot) * s.displayWidth;
     const px = keepHeadInView(p.x, headOffset);
     // Salto: arco por encima del suelo.
@@ -564,7 +585,7 @@ export class Infected {
       const from = (this.ghost.getData('from') as number | undefined) ?? -Infinity;
       const k = (now - from) / this.anim!.blendMs;
       this.ghost.setVisible(k < 1).setAlpha(Math.max(0, 1 - k) * s.alpha * 0.8);
-      const gf = ENEMY_FRAMES[this.kind as AnimKind].poses[this.ghost.texture.key.split('-').pop() as 'idle'];
+      const gf = this.frames().poses[this.ghost.texture.key.split('-').pop() as 'idle'];
       this.ghost.setOrigin(gf?.foot ?? 0.5, 1).setScale(s.scaleX).setPosition(s.x, s.y).setAngle(s.angle).setDepth(s.depth + 0.1);
       this.ghost.tint = s.tint;
     }

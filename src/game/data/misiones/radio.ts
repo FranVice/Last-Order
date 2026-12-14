@@ -46,6 +46,19 @@ export const THREAT_RADIO: Partial<Record<InfectedKind | 'elite' | 'pack', Radio
   foreman: { text: 'Ese era el encargado del almacén. Dispara cuando asome por el cajón.', mood: 'decided', kind: 'alert', voice: 'vega_threat_foreman', critical: true },
 };
 
+/**
+ * 0.16 · avisos propios de los infectados de las misiones (por aspecto; `bat` = murciélagos del
+ * búnker). Sustituyen al aviso genérico de su tipo («¡Coloso!» no vale para el sargento).
+ */
+export const SKIN_THREAT_RADIO: Record<string, RadioLine & { critical?: boolean }> = {
+  bk_sargento: { text: 'Es el sargento de la patrulla. Máscara rota y chaleco: a la cabeza.', mood: 'alert', kind: 'alert', voice: 'vega_threat_sergeant', critical: true },
+  bat: { text: 'Murciélagos en los conductos. Vigila el techo.', mood: 'alert', kind: 'alert', voice: 'vega_threat_bat' },
+  fm_cliente: { text: 'Esa lanza frascos de cristal. Cúbrete cuando eche el brazo atrás.', mood: 'info', kind: 'alert', voice: 'vega_threat_bottle' },
+  cs_abuelo: { text: 'El abuelo lleva una horca. No le dejes acercarse.', mood: 'alert', kind: 'alert', voice: 'vega_threat_pitchfork' },
+  fm_vigilante: { text: 'El vigilante de la tienda. Grande y con porra: mantén la distancia.', mood: 'alert', kind: 'alert', voice: 'vega_threat_guard' },
+  amb_conductor: { text: 'El conductor de la ambulancia. Grande: a la cabeza.', mood: 'alert', kind: 'alert', voice: 'vega_threat_driver' },
+};
+
 /** Apoyo posterior de una misión completada: lo que pasa al llegar a un punto. */
 export const MISSION_ECHOES: { mission: 'ambulancia' | 'casa' | 'patrulla' | 'farmacia'; at: string; heal: number; line: RadioLine }[] = [
   { mission: 'ambulancia', at: 'warehouse', heal: 15, line: { text: 'Los sanitarios que sacaste de la ambulancia te dejaron un botiquín en el muelle. Úsalo.', mood: 'info', kind: 'info', voice: 'vega_echo_ambulancia' } },

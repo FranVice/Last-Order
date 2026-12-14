@@ -546,6 +546,15 @@ export const GAME_CONFIG = {
       /** Lo que tardan los sanitarios en llegar al punto seguro andando sin parar (ms). */
       escortMs: 22000,
     },
+    /**
+     * 0.16 · «Rescate de supervivientes» (casa): madre e hijo bajan la ladera hasta ti. El niño
+     * aguanta algo menos y el camino es más corto que la evacuación de la ambulancia.
+     */
+    casa: {
+      reward: { coins: 75, pistol: 15, shotgun: 4, heal: 30 },
+      allyHp: 55,
+      escortMs: 20000,
+    },
   },
 
   waves: {

@@ -3,6 +3,8 @@ import type { Emitter, GameEvents } from '../bridge';
 import { FOREMAN_FRAMES } from '../data/fase1/foremanFrames';
 import { ENEMY_FRAMES } from '../data/comun/enemyFrames';
 import { FOREST_FRAMES } from '../data/fase2/forestFrames';
+import { SKIN_FRAMES } from '../data/misiones/skinFrames';
+import { BAT_TEXTURE, skinKey, type SkinId } from '../data/misiones/skins';
 import { REX_FRAME } from '../entities/RexView';
 
 const V08_POSES = Object.fromEntries(Object.entries(ENEMY_FRAMES).map(([k, v]) => [k, Object.keys(v.poses)]));
@@ -82,6 +84,21 @@ export class BootScene extends Phaser.Scene {
     this.load.image('ally-medico-quieto', 'misiones/ambulancia/paramedico-quieto.png');
     this.load.image('ally-medico-camina', 'misiones/ambulancia/paramedico-camina.png');
     this.load.image('ally-medica-quieta', 'misiones/ambulancia/paramedica-quieta.png');
+    // 0.16 · misiones opcionales con arte propio: fondos, infectados por misión, coberturas,
+    // objetos y supervivientes (tools/v16_prepare_misiones.py).
+    this.load.image('amb-amanecer', 'misiones/ambulancia/bg-amanecer.jpg');
+    for (const k of ['entrada', 'interior']) this.load.image(`m16-bunker-${k}`, `misiones/bunker/bg-${k}.jpg`);
+    for (const k of ['entrada', 'salon', 'cocina', 'salida']) this.load.image(`m16-casa-${k}`, `misiones/casa/bg-${k}.jpg`);
+    for (const k of ['exterior', 'interior']) this.load.image(`m16-farmacia-${k}`, `misiones/farmacia/bg-${k}.jpg`);
+    for (const k of ['bunker/cov-sacos', 'bunker/cov-caja', 'casa/cov-sofa', 'casa/cov-mesa', 'casa/cov-terraplen-entrada', 'casa/cov-terraplen-salida', 'farmacia/cov-mostrador', 'farmacia/cov-estanteria', 'ambulancia/cov-camilla', 'ambulancia/cov-barrera']) {
+      this.load.image(`m16-${k.split('/')[1]}`, `misiones/${k}.png`);
+    }
+    for (const k of ['diario', 'terminal', 'antibioticos', 'vendas', 'frasco']) this.load.image(`m16-${k}`, `misiones/objetos/${k}.png`);
+    for (const k of ['madre-quieta', 'madre-camina', 'hijo-quieto', 'hijo-camina']) this.load.image(`ally-${k}`, `misiones/casa/${k}.png`);
+    this.load.image(BAT_TEXTURE, 'misiones/enemigos/bk_murcielago.png');
+    for (const [skin, f] of Object.entries(SKIN_FRAMES)) {
+      for (const pose of Object.keys(f.poses)) this.load.image(skinKey(skin as SkinId, pose), `misiones/enemigos/${skin}-${pose}.png`);
+    }
 
     // ---------- Fase 2 · camino forestal ----------
     for (let i = 1; i <= 6; i++) {

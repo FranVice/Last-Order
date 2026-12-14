@@ -46,7 +46,7 @@ export function TitleScreen(props: {
         <h1 className="logo">
           Last <span>Order</span>
         </h1>
-        <p className="version-tag">v0.15.0 · Fases 1 y 2 · Rex, Vega y misiones</p>
+        <p className="version-tag">v0.16.0 · Fases 1 y 2 · Misiones con arte propio</p>
       </div>
       <div className="menu-actions">
         <p className="hint">

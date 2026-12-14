@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { GAME_CONFIG, type InfectedKind } from '../config';
 import type { Emitter, GameEvents, HudState, Prompt, ShopState } from '../bridge';
 import type { Sfx } from '../audio/Sfx';
+import { BAT_TEXTURE, bossName } from '../data/misiones/skins';
 import { Infected } from '../entities/Infected';
 import { Crow } from '../entities/Crow';
 import { Foreman, type ForemanTool } from '../entities/Foreman';
@@ -116,7 +117,7 @@ import { createRadio, pushRadio, silence, stepRadio, PRIORITY, type Radio, type 
 import { canOffer, claimReward, completedCount, settleInterrupted, transition, type LoreLog, type MissionLog } from '../systems/sidequests';
 import { ALLY_LOOKS, detourStage, missionAt, missionDef, type MissionId, type SideMissionDef } from '../data/misiones/misiones';
 import { storeMissions } from '../systems/save';
-import { MISSION_ECHOES, STATIC_LINE, THREAT_RADIO, ZONE_RADIO, ammoLine, type RadioLine } from '../data/misiones/radio';
+import { MISSION_ECHOES, STATIC_LINE, SKIN_THREAT_RADIO, THREAT_RADIO, ZONE_RADIO, ammoLine, type RadioLine } from '../data/misiones/radio';
 
 type Phase = 'idle' | 'break' | 'spawning' | 'moving' | 'reward' | 'over' | 'bonus';
 type Enemy = Infected | Crow | Foreman | Bear;
@@ -2040,7 +2041,9 @@ export class PlayScene extends Phaser.Scene {
       this.sfx.whoosh(this.panFor(e.sprite.x));
       return;
     }
-    this.projectiles.push(new Projectile(this, r.distance, r.lane, 'rock'));
+    // 0.16 · la clienta de la farmacia lanza frascos de cristal (mismo vuelo y reglas que el ladrillo).
+    const tex = e instanceof Infected ? e.projectileTex : undefined;
+    this.projectiles.push(tex ? new Projectile(this, r.distance, r.lane, 'rock', tex, 0.2) : new Projectile(this, r.distance, r.lane, 'rock'));
     this.sfx.whoosh(this.panFor(e.sprite.x));
   }
 
@@ -2798,6 +2801,13 @@ export class PlayScene extends Phaser.Scene {
 
   private threatRadio(order: MissionSpawn): void {
     if (!this.radioOnline) return;
+    // 0.16 · los infectados propios de una misión tienen su aviso (el sargento no es «el Coloso»).
+    const skin = order.kind === 'crow' ? (this.stage.birdTexture === BAT_TEXTURE ? 'bat' : null) : (order.skin ?? this.stage.skins?.[order.kind] ?? null);
+    const own = skin ? SKIN_THREAT_RADIO[skin] : undefined;
+    if (own) {
+      this.say(own, `threat:${skin}`, own.critical ? PRIORITY.critical : PRIORITY.high);
+      return;
+    }
     const k = order.elite ? 'elite' : order.pack ? 'pack' : order.kind;
     const line = THREAT_RADIO[k];
     if (line) this.say(line, `threat:${k}`, line.critical ? PRIORITY.critical : PRIORITY.high);
@@ -2898,7 +2908,8 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
     const label = obj.label;
-    this.objectives = obj.spots.map((p) => new Pickup(this, `obj-${obj.kind}`, p.x, p.y, 130, label));
+    // 0.16 · cada objeto con su propia imagen (diario, terminal, dos lotes de medicinas distintos).
+    this.objectives = obj.spots.map((p) => new Pickup(this, p.tex && this.textures.exists(p.tex) ? p.tex : `obj-${obj.kind}`, p.x, p.y, p.w ?? 130, p.label ?? label));
     this.sfx.balloonAppear();
     // Sin subtítulo: el objetivo lleva su propia etiqueta y la insignia del desvío dice qué hacer.
     this.emitHud(true);
@@ -2931,17 +2942,19 @@ export class PlayScene extends Phaser.Scene {
     if (obj.kind === 'escort') {
       const n = obj.escort?.length ?? 0;
       const safe = this.escort.filter((a) => !a.active && !a.down).length;
-      return this.escort.length ? `Escolta · a salvo ${safe}/${n}` : 'Escolta a los sanitarios';
+      return this.escort.length ? `Escolta · a salvo ${safe}/${n}` : obj.clearText ?? 'Escolta a los sanitarios';
     }
     if (obj.allies?.length) {
       const total = obj.allies.length;
       const done = this.objectives.length ? total - this.objectives.filter((o) => o.active).length : 0;
-      return this.objectives.length ? `Rescata ${done}/${total}` : 'Despeja las puertas';
+      return this.objectives.length ? `Rescata ${done}/${total}` : obj.clearText ?? 'Despeja las puertas';
     }
-    if (obj.kind === 'clear') return 'Despeja la carretera';
+    if (obj.kind === 'clear') return obj.clearText ?? 'Despeja la carretera';
+    // 0.16 · mientras se despeja la escena, qué hay que despejar (luego, el objetivo).
+    if (!this.objectives.length && obj.clearText) return obj.clearText;
     const total = obj.spots.length;
     const done = total - this.objectives.filter((o) => o.active).length;
-    const verb = { rescue: 'Evacua', medicine: 'Recoge las medicinas', intel: 'Recupera el diario', signal: 'Comprueba' }[obj.kind];
+    const verb = { rescue: 'Evacua', medicine: 'Recoge las medicinas', intel: 'Recupera la información', signal: 'Comprueba' }[obj.kind];
     return total > 1 ? `${verb} ${done}/${total}` : verb;
   }
 
@@ -2964,7 +2977,7 @@ export class PlayScene extends Phaser.Scene {
     const st = detourStage(this.stage.id);
     const list = st?.objective.escort;
     if (!list?.length || !this.detour || this.escort.length) return;
-    const hp = GAME_CONFIG.sideMissions.ambulancia.allyHp;
+    const hp = this.escortCfg().allyHp;
     this.escortDone = false;
     this.escort = list.map((e) => new Ally(this, e.id, ALLY_LOOKS[e.look], hp, 'escort', { distance: e.from.distance, lane: e.from.lane }));
     this.emitHud(true);
@@ -2975,7 +2988,7 @@ export class PlayScene extends Phaser.Scene {
     if (this.phase === 'over' || this.phase === 'moving') return;
     const paths = detourStage(this.stage.id)?.objective.escort;
     if (!paths) return;
-    const cfg = GAME_CONFIG.sideMissions.ambulancia;
+    const cfg = this.escortCfg();
     let pending = 0;
     for (const a of this.escort) {
       if (!a.active) continue;
@@ -3018,6 +3031,12 @@ export class PlayScene extends Phaser.Scene {
     if (st) this.sayText(st.objective.done, 'decided', 'mission', `obj:${st.id}`, PRIORITY.high);
     this.emitHud(true);
     this.time.delayedCall(1800, () => this.advanceDetour());
+  }
+
+  /** 0.16 · reglas de la escolta: las de la ambulancia, con los ajustes propios de la casa. */
+  private escortCfg() {
+    const SM = GAME_CONFIG.sideMissions;
+    return this.detour?.def.id === 'casa' ? { ...SM.ambulancia, allyHp: SM.casa.allyHp, escortMs: SM.casa.escortMs } : SM.ambulancia;
   }
 
   private clearEscort(): void {
@@ -3177,6 +3196,17 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
+  /** Solo pruebas (0.16): tipo, aspecto y textura de los enemigos vivos. */
+  debugEnemies() {
+    return this.enemies.filter((e) => e.alive).map((e) => ({
+      kind: e.kind,
+      skin: e instanceof Infected ? e.skin : null,
+      elite: e instanceof Infected ? e.elite : false,
+      texture: (e as { sprite?: Phaser.GameObjects.Image }).sprite?.texture.key ?? '',
+      distance: e.distance,
+    }));
+  }
+
   debugCollectObjectives(): void {
     for (const o of [...this.objectives]) if (o.active) this.collectObjective(o);
   }
@@ -3189,7 +3219,7 @@ export class PlayScene extends Phaser.Scene {
     const path = this.stage.path;
     if (path) order = { ...order, lane: Phaser.Math.Clamp(order.lane * path.spread + path.shift, -1, 1) };
     const speed = DIFFICULTY_TUNING[this.difficulty].speed;
-    if (order.kind === 'crow') this.enemies.push(new Crow(this, order.lane < 0 ? -1 : 1, speed));
+    if (order.kind === 'crow') this.enemies.push(new Crow(this, order.lane < 0 ? -1 : 1, speed, this.stage.birdTexture));
     else if (order.kind === 'bear') {
       if (this.bear?.alive) return;
       this.bear = new Bear(this, order.distance ?? GAME_CONFIG.bear.enterDistance, speed);
@@ -3207,7 +3237,8 @@ export class PlayScene extends Phaser.Scene {
       this.enemies.push(this.foreman);
       this.announceForeman();
     } else {
-      const inf = new Infected(this, order.kind, order.lane, speed, distance, order.elite === true);
+      // 0.16 · los desvíos visten a sus infectados (mismo comportamiento, otras poses).
+      const inf = new Infected(this, order.kind, order.lane, speed, distance, order.elite === true, order.skin ?? this.stage.skins?.[order.kind]);
       inf.pack = order.pack ?? 0;
       this.enemies.push(inf);
       if (order.pack && order.pack !== this.lastPack) {
@@ -3216,7 +3247,7 @@ export class PlayScene extends Phaser.Scene {
         this.packsSpawned += 1;
         this.sfx.groan(0.2, this.panFor(inf.sprite.x), 1.6);
       }
-      if (inf.elite) this.announceColossus();
+      if (inf.elite) this.announceColossus(inf);
     }
     this.spawnedTotal += 1;
     this.threatRadio(order);
@@ -3290,11 +3321,13 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /** El Coloso final sale de la niebla: rugido, sacudida y barra de jefe. */
-  private announceColossus(): void {
+  private announceColossus(inf?: Infected): void {
     this.sfx.bossRoar();
     this.cameras.main.shake(700, 0.012);
-    this.floatText(W / 2, H * 0.3, GAME_CONFIG.colossus.name.toUpperCase(), '#ffd27a', 52);
-    this.events$.emit('subtitle', { text: 'El Coloso vuelve a por ti. Aguanta mucho más que los otros: a la cabeza, y el hacha cuando prepare el golpe.', ms: 4200 });
+    // 0.16 · un jefe con aspecto propio (el sargento del búnker) se presenta con su nombre.
+    const own = inf?.skin ? bossName(inf.skin) : null;
+    this.floatText(W / 2, H * 0.3, (own ?? GAME_CONFIG.colossus.name).toUpperCase(), '#ffd27a', 52);
+    this.events$.emit('subtitle', { text: own ? `${own}: aguanta mucho más que los otros. A la cabeza, y cúbrete cuando cargue.` : 'El Coloso vuelve a por ti. Aguanta mucho más que los otros: a la cabeza, y el hacha cuando prepare el golpe.', ms: 4200 });
   }
 
   /**
@@ -3475,7 +3508,7 @@ export class PlayScene extends Phaser.Scene {
         : br
           ? { name: GAME_CONFIG.bear.name, hp: Math.ceil(br.hp), max: br.maxHp, state: br.phase, enraged: br.enraged }
         : elite
-          ? { name: GAME_CONFIG.colossus.name, hp: Math.ceil(elite.hp), max: elite.maxHp, state: now < elite.stunUntil ? 'stunned' : elite.state, enraged: elite.hp < elite.maxHp / 3 }
+          ? { name: elite.skin ? bossName(elite.skin) : GAME_CONFIG.colossus.name, hp: Math.ceil(elite.hp), max: elite.maxHp, state: now < elite.stunUntil ? 'stunned' : elite.state, enraged: elite.hp < elite.maxHp / 3 }
           : null,
       exitReady: this.exitReady && this.phase !== 'over',
       balloon: rb ? { reward: rb.reward, secondsLeft: Math.ceil((GAME_CONFIG.balloon.fallMs - rb.age) / 1000) } : null,

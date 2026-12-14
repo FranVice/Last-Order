@@ -50,7 +50,7 @@ export class Crow {
   private holdsTurn = false;
   markUntil = 0;
 
-  constructor(private scene: Phaser.Scene, readonly side: -1 | 1, speedMultiplier = 1) {
+  constructor(private scene: Phaser.Scene, readonly side: -1 | 1, speedMultiplier = 1, texture?: string) {
     this.hp = this.stats.hp;
     this.homeLane = -side * (0.15 + Math.random() * 0.4);
     this.homeD = 10 + Math.random() * 4;
@@ -59,7 +59,8 @@ export class Crow {
     this.stateMs = 1500 / speedMultiplier;
     this.from = { d: this.distance, lane: this.lane, h: C.height + 0.6 };
     this.to = { d: this.homeD, lane: this.homeLane, h: C.height };
-    this.sprite = scene.add.image(0, 0, 'infected-crow').setOrigin(0.5, 0.5);
+    // 0.16 · el búnker usa murciélagos de conducto: misma IA de ave, otra figura.
+    this.sprite = scene.add.image(0, 0, texture && scene.textures.exists(texture) ? texture : 'infected-crow').setOrigin(0.5, 0.5);
     this.shadow = scene.add.ellipse(0, 0, 10, 4, 0x000000, 0.3);
     this.ring = scene.add.graphics();
     this.layout(0);
@@ -230,7 +231,8 @@ export class Crow {
     const p = project(this.distance, this.lane);
     const s = this.sprite;
     const size = SIZE_M * p.pxPerMeter;
-    const scale = size / s.height;
+    // Por la mayor de alto y ancho (el murciélago es apaisado; el cuervo no cambia).
+    const scale = size / Math.max(s.height, s.width * 0.89);
     const flap = 0.74 + Math.abs(Math.sin(this.phase)) * 0.26;
     s.setScale(scale, scale * flap);
     s.setFlipX(this.dir < 0);
